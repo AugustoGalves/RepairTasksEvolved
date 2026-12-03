@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <contentpackage name="Repair Tasks Evolved" modversion="1.0.0" corepackage="False" gameversion="1.6.18.1">
+
   <!-- Localization -->
   <Text file="%ModDir%/Localization/English/English.xml" />
   <Text file="%ModDir%/Localization/Portuguese/PT-BR.xml" />
+  <Text file="%ModDir%/Localization/Russian/Russian.xml" />
 </contentpackage>

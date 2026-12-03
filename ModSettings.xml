@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RepairTasksEvolvedSettings
+  UnmoddedPolicy="AllowVanilla"
+  EnableHighSkillBypass="true"
+  BypassMinConditionFraction="0.40"
+  BypassMinSkillSurplus="30"
+  SubmarineMotionMultiplier="1.0"
+  EnableElectricalShockOnFailure="true"
+  HandshakeTimeoutSeconds="12" />

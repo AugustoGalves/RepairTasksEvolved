@@ -30,7 +30,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         {
             if (_activeValve != 0)
             {
-                if (!PlayerInput.PrimaryMouseButtonDown())
+                if (!IsPrimaryMouseDown())
                 {
                     _activeValve = 0;
                 }
@@ -70,20 +70,25 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
             if (commitBtn.Contains(mousePos))
             {
-                float mwTol = MathHelper.Lerp(0.18f, 0.30f, Context.EffectiveSkillFactor);
-                bool mwOk = MathF.Abs(OutputMw - _demandMw) <= mwTol;
-                bool pfOk = _powerFactorCos >= 0.96f;
-
-                if (mwOk && pfOk)
-                    CompleteSuccess();
-                else
-                    CompleteFailure();
+                OnConfirmShortcut();
             }
         }
 
         public override void OnMouseUp(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
             if (button == MinigameMouseButton.Left) _activeValve = 0;
+        }
+
+        protected override void OnConfirmShortcut()
+        {
+            float mwTol = MathHelper.Lerp(0.18f, 0.30f, Context.EffectiveSkillFactor);
+            bool mwOk = MathF.Abs(OutputMw - _demandMw) <= mwTol;
+            bool pfOk = _powerFactorCos >= 0.96f;
+
+            if (mwOk && pfOk)
+                CompleteSuccess();
+            else
+                CompleteFailure();
         }
 
         private void UpdateStatusReadout()

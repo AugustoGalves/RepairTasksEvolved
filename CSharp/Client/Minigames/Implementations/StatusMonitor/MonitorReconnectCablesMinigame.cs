@@ -22,6 +22,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         private int[] _terminalOrder = new int[4];
         private int[] _connectedToTerminal = { -1, -1, -1, -1 };
+        private readonly Rectangle[] _wireOrigins = new Rectangle[4];
+        private readonly Rectangle[] _termRects = new Rectangle[4];
+
         private bool _requiresTermination120Ohm;
         private bool _isTermination120OhmOn;
         private int _draggingWire = -1;
@@ -41,8 +44,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
             _waveAnim += deltaTime * 8f;
-            if (!PlayerInput.PrimaryMouseButtonDown())
+            if (_draggingWire >= 0 && !IsPrimaryMouseDown())
             {
+                GetLayout(canvasRect, out _, out _);
+                TrySnapWireToTerminal(_draggingWire, mousePos);
                 _draggingWire = -1;
             }
         }
@@ -51,7 +56,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         {
             if (button != MinigameMouseButton.Left) return;
 
-            GetLayout(canvasRect, out Rectangle termSwitchRect, out Rectangle[] wireOrigins, out Rectangle[] termRects, out Rectangle testBtn);
+            GetLayout(canvasRect, out Rectangle termSwitchRect, out Rectangle testBtn);
 
             if (termSwitchRect.Contains(mousePos))
             {
@@ -62,13 +67,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             if (testBtn.Contains(mousePos))
             {
-                EvaluateBusTest();
+                OnConfirmShortcut();
                 return;
             }
 
             for (int w = 0; w < 4; w++)
             {
-                if (wireOrigins[w].Contains(mousePos))
+                if (_wireOrigins[w].Contains(mousePos))
                 {
                     _connectedToTerminal[w] = -1;
                     _draggingWire = w;
@@ -82,12 +87,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         {
             if (button != MinigameMouseButton.Left || _draggingWire < 0) return;
 
-            GetLayout(canvasRect, out _, out _, out Rectangle[] termRects, out _);
+            GetLayout(canvasRect, out _, out _);
+            TrySnapWireToTerminal(_draggingWire, mousePos);
+            _draggingWire = -1;
+        }
+
+        private void TrySnapWireToTerminal(int wireIndex, Vector2 dropPos)
+        {
             float snapRadius = MathHelper.Lerp(S(14f), S(22f), Context.EffectiveSkillFactor);
 
             for (int slot = 0; slot < 4; slot++)
             {
-                if (Vector2.Distance(mousePos, termRects[slot].Center.ToVector2()) <= snapRadius)
+                if (_termRects[slot].Contains(dropPos) ||
+                    Vector2.Distance(dropPos, _termRects[slot].Center.ToVector2()) <= snapRadius)
                 {
                     for (int other = 0; other < 4; other++)
                     {
@@ -95,16 +107,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                             _connectedToTerminal[other] = -1;
                     }
 
-                    _connectedToTerminal[_draggingWire] = slot;
+                    _connectedToTerminal[wireIndex] = slot;
                     Context.Audio.PlayWireSnap();
-                    break;
+                    return;
                 }
             }
-
-            _draggingWire = -1;
         }
 
-        private void EvaluateBusTest()
+        protected override void OnConfirmShortcut()
         {
             for (int w = 0; w < 4; w++)
             {
@@ -135,7 +145,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            GetLayout(canvasRect, out Rectangle termSwitchRect, out Rectangle[] wireOrigins, out Rectangle[] termRects, out Rectangle testBtn);
+            GetLayout(canvasRect, out Rectangle termSwitchRect, out Rectangle testBtn);
 
             string topoText = _requiresTermination120Ohm ? T("rte.ui.mon_cab.topo_eol", "END OF LINE (120Ω)") : T("rte.ui.mon_cab.topo_stub", "STUB DROP (NO 120Ω)");
             MinigameRenderHelpers.DrawLeftText(sb, topoText, new Vector2(canvasRect.X + S(6), canvasRect.Y + S(5)), MinigameRenderHelpers.AmberAlert, 0.72f * Scale);
@@ -154,7 +164,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             for (int slot = 0; slot < 4; slot++)
             {
                 int pinIdx = _terminalOrder[slot];
-                Rectangle tRect = termRects[slot];
+                Rectangle tRect = _termRects[slot];
                 MinigameRenderHelpers.DrawPanelBox(sb, tRect, MinigameRenderHelpers.ChassisHeader, PinColors[pinIdx], 1);
                 MinigameRenderHelpers.DrawCenteredText(
                     sb,
@@ -166,7 +176,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             for (int w = 0; w < 4; w++)
             {
-                Rectangle wRect = wireOrigins[w];
+                Rectangle wRect = _wireOrigins[w];
                 MinigameRenderHelpers.DrawPanelBox(sb, wRect, MinigameRenderHelpers.ChassisHeader, PinColors[w], 1);
                 MinigameRenderHelpers.DrawCenteredText(
                     sb,
@@ -184,7 +194,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 else if (_connectedToTerminal[w] >= 0)
                 {
                     int slot = _connectedToTerminal[w];
-                    Vector2 end = new Vector2(termRects[slot].Left, termRects[slot].Center.Y);
+                    Vector2 end = new Vector2(_termRects[slot].Left, _termRects[slot].Center.Y);
                     MinigameRenderHelpers.DrawSegmentedWire(sb, start, end, PinColors[w], 3);
                 }
             }
@@ -228,14 +238,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private void GetLayout(
             Rectangle canvas,
             out Rectangle termSwitchRect,
-            out Rectangle[] wireOrigins,
-            out Rectangle[] termRects,
             out Rectangle testBtn)
         {
             termSwitchRect = new Rectangle(canvas.Right - Si(84), canvas.Y + Si(3), Si(78), Si(19));
-
-            wireOrigins = new Rectangle[4];
-            termRects = new Rectangle[4];
 
             int startY = canvas.Y + Si(62);
             int rowH = Si(22);
@@ -245,8 +250,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             for (int i = 0; i < 4; i++)
             {
                 int y = startY + i * (rowH + gap);
-                wireOrigins[i] = new Rectangle(canvas.X + Si(6), y, boxW, rowH);
-                termRects[i] = new Rectangle(canvas.Right - Si(6) - boxW, y, boxW, rowH);
+                _wireOrigins[i] = new Rectangle(canvas.X + Si(6), y, boxW, rowH);
+                _termRects[i] = new Rectangle(canvas.Right - Si(6) - boxW, y, boxW, rowH);
             }
 
             testBtn = new Rectangle(canvas.X + Si(24), canvas.Bottom - Si(25), canvas.Width - Si(48), Si(20));

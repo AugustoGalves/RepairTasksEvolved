@@ -27,6 +27,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             UpdateStatusReadout();
         }
 
+        private bool IsOnlyLeakIsolated =>
+            _loopIsolated[_leakingLoop] &&
+            Enumerable.Range(0, 3).All(idx => idx == _leakingLoop || !_loopIsolated[idx]);
+
+        private bool IsPressureNominal =>
+            _primaryPressureMpa >= 15.0f && _primaryPressureMpa <= 16.2f;
+
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
             bool leakIsolated = _loopIsolated[_leakingLoop];
@@ -74,15 +81,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
             if (verifyBtn.Contains(mousePos))
             {
-                bool onlyLeakIsolated = _loopIsolated[_leakingLoop] &&
-                                        Enumerable.Range(0, 3).All(idx => idx == _leakingLoop || !_loopIsolated[idx]);
-                bool pressureNominal = _primaryPressureMpa >= 15.0f && _primaryPressureMpa <= 16.2f;
-
-                if (onlyLeakIsolated && pressureNominal && _coreTempC < 500f)
-                    CompleteSuccess();
-                else
-                    CompleteFailure();
+                OnConfirmShortcut();
             }
+        }
+
+        protected override void OnConfirmShortcut()
+        {
+            if (IsOnlyLeakIsolated && IsPressureNominal && _coreTempC < 500f)
+                CompleteSuccess();
+            else
+                CompleteFailure();
         }
 
         private void UpdateStatusReadout()
@@ -95,7 +103,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             GetLayout(canvasRect, out Rectangle[] loopBtns, out Rectangle makeupBtn, out Rectangle verifyBtn);
 
             var pBar = new Rectangle(canvasRect.X + Si(10), canvasRect.Y + Si(6), canvasRect.Width - Si(20), Si(18));
-            bool pOk = _primaryPressureMpa >= 15.0f && _primaryPressureMpa <= 16.2f;
+            bool pOk = IsPressureNominal;
             MinigameRenderHelpers.DrawLinearGauge(sb, pBar, (_primaryPressureMpa - 8f) / 10f,
                 (15.0f - 8f) / 10f, (16.2f - 8f) / 10f,
                 pOk ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert, vertical: false);
@@ -124,7 +132,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 mousePos,
                 _makeupPumpOn ? MinigameRenderHelpers.CyanTelemetry : MinigameRenderHelpers.BorderHighlight);
 
-            bool ready = _loopIsolated[_leakingLoop] && pOk;
+            bool ready = IsOnlyLeakIsolated && pOk && _coreTempC < 500f;
             MinigameRenderHelpers.DrawActionButton(
                 sb, verifyBtn,
                 ready ? T("rte.ui.rx_cool.verify_ok", "STABILIZE LOOP [OK]") : T("rte.ui.rx_cool.verify", "STABILIZE LOOP"),

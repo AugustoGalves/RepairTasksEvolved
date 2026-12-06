@@ -37,10 +37,10 @@ namespace RepairTasksEvolved.Core
                 return EquipmentCategory.NuclearReactor;
             }
 
-            // 2. Navigation Terminal / Steering
+            // 2. Navigation Terminal / Steering (sem minigames ativos: retorna Unsupported para manter reparo vanilla)
             if (item.GetComponent<Steering>() != null || HasTagOrId("navterminal", "navigationterminal", "commandterminal"))
             {
-                return EquipmentCategory.NavigationTerminal;
+                return EquipmentCategory.Unsupported;
             }
 
             // 3. Status Monitor

@@ -11,7 +11,7 @@ namespace RepairTasksEvolved.Core
 {
     public static class DifficultyCalculator
     {
-        public static bool ShouldBypassMinigame(Character? character, Item? item, Repairable? repairable, Random rng)
+        public static bool ShouldBypassMinigame(Character? character, Item? item, Repairable? repairable)
         {
             if (!ModSettings.Current.EnableHighSkillBypass || character == null || item == null || repairable == null)
             {
@@ -75,7 +75,6 @@ namespace RepairTasksEvolved.Core
         // D-009 & D-010: Constant linear velocity does not penalize difficulty;
         // only linear acceleration and sudden impact spikes contribute to instability.
         public static float ComputeRawSubmarineInstability(
-            Vector2 linearVelocity,
             Vector2 linearAcceleration,
             float impactIntensity = 0f)
         {

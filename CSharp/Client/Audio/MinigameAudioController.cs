@@ -37,7 +37,10 @@ namespace RepairTasksEvolved.Client.Audio
 
         public void PlayBuzzError()
             => PlayThrottled("buzz_err", 0.15, 0.80f, 0.85f, uiFallback: false, "zap", "electric", "alarm");
-
+        
+        public void PlayScrapeTick()
+            => PlayThrottled("scrape_tick", 0.08, 0.45f, 1.12f, uiFallback: true, "scrape", "brush", "repair", "ui_click");
+        
         private void PlayThrottled(
             string channelKey,
             double minIntervalSeconds,

@@ -14,7 +14,7 @@ using RepairTasksEvolved.Minigames;
 
 namespace RepairTasksEvolved.Client.UI
 {
-    public sealed class CompactOverlayFrame
+    public sealed class CompactOverlayFrame : IDisposable
     {
         private static bool _isPositionLocked;
         private static Vector2? _lockedRelativeCenter;
@@ -179,6 +179,22 @@ namespace RepairTasksEvolved.Client.UI
             _minigame.Initialize(_context);
         }
 
+        public void Dispose()
+        {
+            (_minigame as IDisposable)?.Dispose();
+        }
+
+        private static bool IsPrimaryMouseDown()
+        {
+            if (GameMain.Instance != null && !GameMain.Instance.IsActive)
+            {
+                return false;
+            }
+
+            return PlayerInput.PrimaryMouseButtonDown() ||
+                   Mouse.GetState().LeftButton == ButtonState.Pressed;
+        }
+
         private static void EnsureVanillaSpritesResolved()
         {
             if (_vanillaSpritesResolved) return;
@@ -340,7 +356,7 @@ namespace RepairTasksEvolved.Client.UI
                 }
             }
 
-            bool rightDown = PlayerInput.SecondaryMouseButtonDown();
+            bool rightDown = PlayerInput.SecondaryMouseButtonDown() || Mouse.GetState().RightButton == ButtonState.Pressed;
             if (rightDown && !_wasRightDown)
             {
                 _wasRightDown = true;
@@ -365,7 +381,7 @@ namespace RepairTasksEvolved.Client.UI
             _wasEscapeDown = escDown;
 
             Rectangle canvasRect = GetCanvasRect();
-            bool leftDown = PlayerInput.PrimaryMouseButtonDown();
+            bool leftDown = IsPrimaryMouseDown();
 
             if (leftDown && !_wasLeftDown)
             {

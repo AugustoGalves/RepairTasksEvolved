@@ -22,6 +22,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         }
 
         private readonly ChipUnit[] _chips = new ChipUnit[2];
+        private readonly Rectangle[] _trayRects = new Rectangle[2];
+        private readonly Rectangle[] _socketRects = new Rectangle[2];
+
         private int _draggingChip = -1;
         private int _solderingChip = -1;
         private Rectangle _lastCanvasRect = Rectangle.Empty;
@@ -43,34 +46,39 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 };
             }
 
+            _draggingChip = -1;
+            _solderingChip = -1;
             StatusReadout = T("rte.ui.nav_comp.status", "EUTECTIC: 185-225°C");
         }
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
             _lastCanvasRect = canvasRect;
-            GetLayout(canvasRect, out Rectangle[] trayRects, out Rectangle[] socketRects);
+            UpdateLayout(canvasRect);
+
+            bool primaryDown = IsPrimaryMouseDown();
 
             for (int i = 0; i < 2; i++)
             {
                 if (!_chips[i].Seated && _draggingChip != i)
                 {
-                    _chips[i].CurrentPos = trayRects[i].Center.ToVector2();
+                    _chips[i].CurrentPos = _trayRects[i].Center.ToVector2();
                 }
                 else if (_chips[i].Seated)
                 {
-                    _chips[i].CurrentPos = socketRects[i].Center.ToVector2();
+                    _chips[i].CurrentPos = _socketRects[i].Center.ToVector2();
                 }
             }
 
             if (_draggingChip >= 0)
             {
-                if (PlayerInput.PrimaryMouseButtonDown())
+                if (primaryDown)
                 {
                     _chips[_draggingChip].CurrentPos = mousePos;
                 }
                 else
                 {
+                    TrySnapChipToSocket(_draggingChip, mousePos);
                     _draggingChip = -1;
                 }
             }
@@ -78,7 +86,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             if (_solderingChip >= 0)
             {
                 ChipUnit chip = _chips[_solderingChip];
-                if (!PlayerInput.PrimaryMouseButtonDown())
+                if (!primaryDown)
                 {
                     EvaluateSolderRelease(chip);
                     _solderingChip = -1;
@@ -86,7 +94,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 }
 
                 Vector2 tipPos = mousePos + Context.MotionTracker.MechanicalJitterPixels * (1f - 0.5f * Context.EffectiveSkillFactor);
-                if (socketRects[_solderingChip].Contains(tipPos))
+                if (_socketRects[_solderingChip].Contains(tipPos))
                 {
                     float heatRate = MathHelper.Lerp(115f, 75f, Context.EffectiveSkillFactor);
                     chip.TemperatureC += heatRate * deltaTime;
@@ -111,6 +119,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                         _chips[i].TemperatureC = Math.Max(25f, _chips[i].TemperatureC - 60f * deltaTime);
                     }
                 }
+            }
+        }
+
+        private void TrySnapChipToSocket(int chipIndex, Vector2 dropPos)
+        {
+            float snapDist = MathHelper.Lerp(S(16f), S(24f), Context.EffectiveSkillFactor);
+            if (Vector2.Distance(dropPos, _socketRects[chipIndex].Center.ToVector2()) <= snapDist)
+            {
+                _chips[chipIndex].Seated = true;
+                Context.Audio.PlayWireSnap();
             }
         }
 
@@ -142,20 +160,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         {
             _lastCanvasRect = canvasRect;
             if (button != MinigameMouseButton.Left) return;
-            GetLayout(canvasRect, out Rectangle[] trayRects, out Rectangle[] socketRects);
+            UpdateLayout(canvasRect);
 
             for (int i = 0; i < 2; i++)
             {
                 ChipUnit chip = _chips[i];
                 if (chip.Soldered) continue;
 
-                if (!chip.Seated && trayRects[i].Contains(mousePos))
+                if (!chip.Seated && _trayRects[i].Contains(mousePos))
                 {
                     _draggingChip = i;
                     return;
                 }
 
-                if (chip.Seated && socketRects[i].Contains(mousePos))
+                if (chip.Seated && _socketRects[i].Contains(mousePos))
                 {
                     _solderingChip = i;
                     return;
@@ -170,14 +188,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             if (_draggingChip >= 0)
             {
-                GetLayout(canvasRect, out _, out Rectangle[] socketRects);
-                float snapDist = MathHelper.Lerp(S(16f), S(24f), Context.EffectiveSkillFactor);
-                if (Vector2.Distance(mousePos, socketRects[_draggingChip].Center.ToVector2()) <= snapDist)
-                {
-                    _chips[_draggingChip].Seated = true;
-                    Context.Audio.PlayWireSnap();
-                }
+                UpdateLayout(canvasRect);
+                TrySnapChipToSocket(_draggingChip, mousePos);
                 _draggingChip = -1;
+            }
+
+            if (_solderingChip >= 0)
+            {
+                EvaluateSolderRelease(_chips[_solderingChip]);
+                _solderingChip = -1;
             }
         }
 
@@ -199,10 +218,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             int targetIdx = _draggingChip;
             if (targetIdx < 0 && canvasRect != Rectangle.Empty)
             {
-                GetLayout(canvasRect, out Rectangle[] trayRects, out Rectangle[] socketRects);
+                UpdateLayout(canvasRect);
                 for (int i = 0; i < 2; i++)
                 {
-                    if (!_chips[i].Soldered && (trayRects[i].Contains(mousePos) || socketRects[i].Contains(mousePos)))
+                    if (!_chips[i].Soldered && (_trayRects[i].Contains(mousePos) || _socketRects[i].Contains(mousePos)))
                     {
                         targetIdx = i;
                         break;
@@ -220,7 +239,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
             _lastCanvasRect = canvasRect;
-            GetLayout(canvasRect, out Rectangle[] trayRects, out Rectangle[] socketRects);
+            UpdateLayout(canvasRect);
 
             MinigameRenderHelpers.DrawLeftText(
                 sb,
@@ -231,7 +250,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             for (int i = 0; i < 2; i++)
             {
-                Rectangle sRect = socketRects[i];
+                Rectangle sRect = _socketRects[i];
                 MinigameRenderHelpers.DrawPanelBox(sb, sRect, new Color(12, 34, 24, 250), MinigameRenderHelpers.NominalGreen, 1);
                 DrawNotchMarker(sb, sRect, _chips[i].TargetOrientation, MinigameRenderHelpers.NominalGreen);
                 MinigameRenderHelpers.DrawCenteredText(sb, Tf("rte.ui.nav_comp.socket", "SOCKET U{0}", i + 1), new Vector2(sRect.Center.X, sRect.Bottom + S(8)), MinigameRenderHelpers.TextMuted, 0.66f * Scale);
@@ -239,7 +258,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             for (int i = 0; i < 2; i++)
             {
-                MinigameRenderHelpers.DrawPanelBox(sb, trayRects[i], MinigameRenderHelpers.ChassisHeader, MinigameRenderHelpers.BorderSteel, 1);
+                MinigameRenderHelpers.DrawPanelBox(sb, _trayRects[i], MinigameRenderHelpers.ChassisHeader, MinigameRenderHelpers.BorderSteel, 1);
 
                 ChipUnit chip = _chips[i];
                 int chipSize = Si(38);
@@ -282,20 +301,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             GUI.DrawRectangle(sb, notch, color, isFilled: true);
         }
 
-        private void GetLayout(Rectangle canvas, out Rectangle[] trayRects, out Rectangle[] socketRects)
+        private void UpdateLayout(Rectangle canvas)
         {
             int size = Si(42);
-            trayRects = new[]
-            {
-                new Rectangle(canvas.X + Si(18), canvas.Y + Si(24), size, size),
-                new Rectangle(canvas.X + Si(18), canvas.Y + Si(82), size, size)
-            };
+            _trayRects[0] = new Rectangle(canvas.X + Si(18), canvas.Y + Si(24), size, size);
+            _trayRects[1] = new Rectangle(canvas.X + Si(18), canvas.Y + Si(82), size, size);
 
-            socketRects = new[]
-            {
-                new Rectangle(canvas.Right - Si(66), canvas.Y + Si(24), size, size),
-                new Rectangle(canvas.Right - Si(66), canvas.Y + Si(82), size, size)
-            };
+            _socketRects[0] = new Rectangle(canvas.Right - Si(66), canvas.Y + Si(24), size, size);
+            _socketRects[1] = new Rectangle(canvas.Right - Si(66), canvas.Y + Si(82), size, size);
         }
     }
 }

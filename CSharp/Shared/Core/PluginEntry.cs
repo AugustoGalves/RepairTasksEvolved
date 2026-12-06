@@ -41,7 +41,7 @@ namespace RepairTasksEvolved.Core
 #if CLIENT
             InitializeClient();
 #endif
-            DebugConsole.NewMessage("[RepairTasksEvolved] Initialized (28 Engineering Minigames Ready).", Microsoft.Xna.Framework.Color.Cyan);
+            DebugConsole.NewMessage("[RepairTasksEvolved] Initialized (16 Engineering Minigames Ready).", Microsoft.Xna.Framework.Color.Cyan);
         }
 
         public void OnLoadCompleted()
@@ -103,40 +103,50 @@ namespace RepairTasksEvolved.Core
         private static DateTime _lastTickUtc = DateTime.UtcNow;
 #if CLIENT
         private static object? _lastClientInstance;
+        private static float _helloRetryTimer;
 #endif
 
         [HarmonyPostfix]
         private static void Postfix()
         {
             DateTime now = DateTime.UtcNow;
+            float dt = (float)Math.Clamp((now - _lastTickUtc).TotalSeconds, 0.001, 0.25);
+            _lastTickUtc = now;
 
 #if CLIENT
+            PluginEntry? plugin = PluginEntry.Instance;
             if (!ReferenceEquals(GameMain.Client, _lastClientInstance))
             {
                 _lastClientInstance = GameMain.Client;
+                _helloRetryTimer = 0f;
+                plugin?.Network.ResetHandshakeState();
                 if (GameMain.Client != null)
                 {
-                    PluginEntry.Instance?.Network.SendClientHello();
+                    plugin?.Network.SendClientHello();
+                }
+            }
+            else if (GameMain.Client != null && plugin != null && !plugin.Network.IsClientHandshakeAcknowledged)
+            {
+                _helloRetryTimer += dt;
+                if (_helloRetryTimer >= 1.5f)
+                {
+                    _helloRetryTimer = 0f;
+                    plugin.Network.SendClientHello();
                 }
             }
 
             if (GameMain.Instance?.Paused == true)
             {
-                _lastTickUtc = now;
                 return;
             }
 #endif
-
-            float dt = (float)Math.Clamp((now - _lastTickUtc).TotalSeconds, 0.001, 0.25);
-            _lastTickUtc = now;
 
             PluginEntry.Instance?.OnGameTick(dt);
         }
     }
 
-#if CLIENT
     [HarmonyPatch]
-    internal static class ClientRoundStartHandshakePatch
+    internal static class RoundStartCleanupPatch
     {
         [HarmonyTargetMethods]
         private static IEnumerable<MethodBase> TargetMethods()
@@ -149,8 +159,14 @@ namespace RepairTasksEvolved.Core
         [HarmonyPostfix]
         private static void Postfix()
         {
-            PluginEntry.Instance?.Network.SendClientHello();
+            PluginEntry? plugin = PluginEntry.Instance;
+            if (plugin == null) return;
+
+            plugin.Sessions.Clear();
+#if CLIENT
+            plugin.ClientController.ResetForRound();
+            plugin.Network.SendClientHello();
+#endif
         }
     }
-#endif
 }

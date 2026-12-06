@@ -14,8 +14,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private float _driftRateDegPerMin;
         private float _counterTorqueDegPerMin;
 
-        private int _activeDial = -1;
-        private float _lastDragY;
+        private readonly Vector2[] _dialCenters = new Vector2[3];
 
         protected override void OnInitialize()
         {
@@ -31,21 +30,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            if (_activeDial >= 0 && PlayerInput.PrimaryMouseButtonDown())
-            {
-                float dy = _lastDragY - mousePos.Y;
-                if (MathF.Abs(dy) >= S(3f))
-                {
-                    int steps = (int)(dy / S(3f));
-                    _lastDragY -= steps * S(3f);
-                    StepDial(_activeDial, steps);
-                }
-            }
-            else if (!PlayerInput.PrimaryMouseButtonDown())
-            {
-                _activeDial = -1;
-            }
-
+            UpdateDialDrag(mousePos, StepDial);
             UpdateStatusReadout();
         }
 
@@ -53,43 +38,30 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         {
             if (button != MinigameMouseButton.Left) return;
 
-            GetLayout(canvasRect, out _, out Vector2[] dialCenters, out float dialRadius, out Rectangle lockBtn);
-            for (int i = 0; i < 3; i++)
+            GetLayout(canvasRect, out _, out float dialRadius, out Rectangle lockBtn);
+            if (TryBeginDialDrag(mousePos, _dialCenters, dialRadius))
             {
-                if (Vector2.Distance(mousePos, dialCenters[i]) <= dialRadius + S(6f))
-                {
-                    _activeDial = i;
-                    _lastDragY = mousePos.Y;
-                    return;
-                }
+                return;
             }
 
             if (lockBtn.Contains(mousePos))
             {
-                if (IsGyroAligned())
-                    CompleteSuccess();
-                else
-                    CompleteFailure();
+                OnConfirmShortcut();
             }
-        }
-
-        public override void OnMouseUp(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
-        {
-            if (button == MinigameMouseButton.Left) _activeDial = -1;
         }
 
         public override void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect)
         {
-            GetLayout(canvasRect, out _, out Vector2[] dialCenters, out float dialRadius, out _);
-            int dir = scrollDelta > 0 ? 1 : -1;
-            for (int i = 0; i < 3; i++)
-            {
-                if (Vector2.Distance(mousePos, dialCenters[i]) <= dialRadius + S(8f))
-                {
-                    StepDial(i, dir);
-                    return;
-                }
-            }
+            GetLayout(canvasRect, out _, out float dialRadius, out _);
+            HandleDialScroll(scrollDelta, mousePos, _dialCenters, dialRadius, StepDial);
+        }
+
+        protected override void OnConfirmShortcut()
+        {
+            if (IsGyroAligned())
+                CompleteSuccess();
+            else
+                CompleteFailure();
         }
 
         private void StepDial(int dial, int steps)
@@ -119,7 +91,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            GetLayout(canvasRect, out Rectangle horizonRect, out Vector2[] dialCenters, out float dialRadius, out Rectangle lockBtn);
+            GetLayout(canvasRect, out Rectangle horizonRect, out float dialRadius, out Rectangle lockBtn);
             bool aligned = IsGyroAligned();
 
             MinigameRenderHelpers.DrawPanelBox(sb, horizonRect, new Color(10, 20, 28, 250), MinigameRenderHelpers.BorderSteel, 1);
@@ -157,20 +129,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 0.68f * Scale);
 
             float angleTol = MathHelper.Lerp(1.2f, 2.5f, Context.EffectiveSkillFactor);
-            MinigameRenderHelpers.DrawRotaryDial(sb, dialCenters[0], dialRadius, (_pitchOffsetDeg + 25f) / 50f,
+            MinigameRenderHelpers.DrawRotaryDial(sb, _dialCenters[0], dialRadius, (_pitchOffsetDeg + 25f) / 50f,
                 "PITCH", $"{_pitchOffsetDeg:+0;-0;0}°",
                 MathF.Abs(_pitchOffsetDeg) <= angleTol ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry,
-                _activeDial == 0);
+                ActiveDialIndex == 0);
 
-            MinigameRenderHelpers.DrawRotaryDial(sb, dialCenters[1], dialRadius, (_rollOffsetDeg + 25f) / 50f,
+            MinigameRenderHelpers.DrawRotaryDial(sb, _dialCenters[1], dialRadius, (_rollOffsetDeg + 25f) / 50f,
                 "ROLL", $"{_rollOffsetDeg:+0;-0;0}°",
                 MathF.Abs(_rollOffsetDeg) <= angleTol ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry,
-                _activeDial == 1);
+                ActiveDialIndex == 1);
 
-            MinigameRenderHelpers.DrawRotaryDial(sb, dialCenters[2], dialRadius, (_counterTorqueDegPerMin + 10f) / 20f,
+            MinigameRenderHelpers.DrawRotaryDial(sb, _dialCenters[2], dialRadius, (_counterTorqueDegPerMin + 10f) / 20f,
                 "TORQUE", $"{_counterTorqueDegPerMin:+0.0;-0.0;0.0}",
                 MathF.Abs(ResidualDrift) <= 0.30f ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert,
-                _activeDial == 2);
+                ActiveDialIndex == 2);
 
             MinigameRenderHelpers.DrawActionButton(
                 sb,
@@ -183,7 +155,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private void GetLayout(
             Rectangle canvas,
             out Rectangle horizonRect,
-            out Vector2[] dialCenters,
             out float dialRadius,
             out Rectangle lockBtn)
         {
@@ -193,12 +164,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             dialRadius = S(18f);
             float dialY = horizonRect.Bottom + S(34f);
             float spacing = canvas.Width / 3f;
-            dialCenters = new[]
-            {
-                new Vector2(canvas.X + spacing * 0.5f, dialY),
-                new Vector2(canvas.X + spacing * 1.5f, dialY),
-                new Vector2(canvas.X + spacing * 2.5f, dialY)
-            };
+            _dialCenters[0] = new Vector2(canvas.X + spacing * 0.5f, dialY);
+            _dialCenters[1] = new Vector2(canvas.X + spacing * 1.5f, dialY);
+            _dialCenters[2] = new Vector2(canvas.X + spacing * 2.5f, dialY);
 
             lockBtn = new Rectangle(canvas.X + Si(24), canvas.Bottom - Si(27), canvas.Width - Si(48), Si(21));
         }

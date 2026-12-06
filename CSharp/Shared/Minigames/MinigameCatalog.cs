@@ -36,15 +36,13 @@ namespace RepairTasksEvolved.Minigames
             // 5.7 Batteries (1)
             Register(new MinigameDescriptor(MinigameId.Battery_BalanceCells, EquipmentCategory.Battery, "rte.mg.bat_cells", "electrical", 1.0f, 1.2f, 0.60f, 268, 234));
 
-            // 5.8 Oxygen Generator (3)
+            // 5.8 Oxygen Generator (2)
             Register(new MinigameDescriptor(MinigameId.O2_CalibrateMix, EquipmentCategory.OxygenGenerator, "rte.mg.o2_mix", "mechanical", 1.1f, 1.1f, 0.65f, 264, 230));
-            Register(new MinigameDescriptor(MinigameId.O2_CleanFilters, EquipmentCategory.OxygenGenerator, "rte.mg.o2_filters", "mechanical", 1.1f, 1.2f, 0.55f, 264, 230));
             Register(new MinigameDescriptor(MinigameId.O2_SealLeaks, EquipmentCategory.OxygenGenerator, "rte.mg.o2_seals", "mechanical", 1.0f, 1.2f, 0.85f, 268, 234));
 
-            // 5.9 Nuclear Reactor (4)
+            // 5.9 Nuclear Reactor (3)
             Register(new MinigameDescriptor(MinigameId.Reactor_StabilizeCoolant, EquipmentCategory.NuclearReactor, "rte.mg.rx_coolant", "electrical", 1.1f, 1.2f, 0.75f, 272, 238));
             Register(new MinigameDescriptor(MinigameId.Reactor_CalibrateRods, EquipmentCategory.NuclearReactor, "rte.mg.rx_rods", "electrical", 1.1f, 1.1f, 0.85f, 268, 234));
-            Register(new MinigameDescriptor(MinigameId.Reactor_SyncTurbine, EquipmentCategory.NuclearReactor, "rte.mg.rx_turbine", "electrical", 1.0f, 1.1f, 0.90f, 272, 238));
             Register(new MinigameDescriptor(MinigameId.Reactor_BalanceOutput, EquipmentCategory.NuclearReactor, "rte.mg.rx_output", "electrical", 1.0f, 1.1f, 0.70f, 268, 234));
         }
 

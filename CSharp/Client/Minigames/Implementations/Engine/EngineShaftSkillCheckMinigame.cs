@@ -10,442 +10,264 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
 {
     public sealed class EngineShaftSkillCheckMinigame : RepairMinigameBase
     {
-        private const int MaxFaults = 3;
+        private const int RequiredLocks = 5;
 
-        private enum FeedbackKind
-        {
-            None,
-            Hit,
-            GreatHit,
-            Miss
-        }
-
-        private enum TerminalState
-        {
-            Running,
-            Succeeded,
-            Failed
-        }
-
-        private int _requiredHits;
-        private int _hitsCompleted;
-        private int _faultCount;
-
-        private float _needleAngleDeg;
-        private float _angularSpeedDegPerSec;
+        private int _locksCompleted;
+        private float _cursorPos;
         private int _direction;
-
-        private float _zoneStartDeg;
-        private float _zoneWidthDeg;
-        private bool _enteredCurrentZone;
-
-        private float _inputCooldownTimer;
-        private float _feedbackTimer;
-        private FeedbackKind _feedbackKind;
-        private float _missShakeTimer;
-
-        private TerminalState _terminalState;
-        private float _terminalTimer;
+        private float _targetCenter;
+        private float _targetHalfWidth;
+        private float _sweepSpeed;
+        private float _hitFlashTimer;
 
         protected override void OnInitialize()
         {
-            _requiredHits = Context.EffectiveSkillFactor >= 0.70f ? 4 : 5;
-            _hitsCompleted = 0;
-            _faultCount = 0;
+            _locksCompleted = 0;
+            _cursorPos = 0.08f;
+            _direction = 1;
+            _hitFlashTimer = 0f;
 
-            _needleAngleDeg = (float)(Rng.NextDouble() * 360.0);
-            _direction = Rng.Next(2) == 0 ? 1 : -1;
+            float skill = Context.EffectiveSkillFactor;
+            _targetHalfWidth = MathHelper.Lerp(0.065f, 0.125f, skill);
+            _sweepSpeed = MathHelper.Lerp(0.95f, 0.62f, skill) * MathHelper.Lerp(0.88f, 1.22f, Context.FinalDifficulty);
 
-            float baseSpeed = MathHelper.Lerp(232f, 184f, Context.EffectiveSkillFactor);
-            _angularSpeedDegPerSec = baseSpeed;
-
-            _zoneWidthDeg = MathHelper.Lerp(44f, 60f, Context.EffectiveSkillFactor);
-            _enteredCurrentZone = false;
-
-            _inputCooldownTimer = 0.12f;
-            _feedbackTimer = 0f;
-            _feedbackKind = FeedbackKind.None;
-            _missShakeTimer = 0f;
-
-            _terminalState = TerminalState.Running;
-            _terminalTimer = 0f;
-
-            PickNextTargetZone(initial: true);
+            PickNextTargetZone();
             UpdateStatusReadout();
         }
 
-        private void PickNextTargetZone(bool initial = false)
+        private void PickNextTargetZone()
         {
-            float baseWidth = MathHelper.Lerp(44f, 60f, Context.EffectiveSkillFactor);
-            float instabilityShrink = Context.SubmarineInstability * 6f;
-            _zoneWidthDeg = Math.Clamp(baseWidth - instabilityShrink, 38f, 62f);
+            float margin = _targetHalfWidth + 0.10f;
+            float min = margin;
+            float max = 1f - margin;
 
-            float minLeadDeg = initial ? 105f : 115f;
-            float randomSpanDeg = 165f;
-            float offset = minLeadDeg + (float)(Rng.NextDouble() * randomSpanDeg);
+            float candidate = min + (float)Rng.NextDouble() * Math.Max(0.05f, max - min);
+            if (MathF.Abs(candidate - _cursorPos) < _targetHalfWidth + 0.18f)
+            {
+                candidate = _cursorPos < 0.5f
+                    ? Math.Min(max, _cursorPos + 0.34f)
+                    : Math.Max(min, _cursorPos - 0.34f);
+            }
 
-            _zoneStartDeg = WrapAngleDegrees(_needleAngleDeg + _direction * offset);
-            _enteredCurrentZone = false;
+            _targetCenter = Math.Clamp(candidate, min, max);
+        }
+
+        private bool IsCursorInTargetZone()
+        {
+            return MathF.Abs(_cursorPos - _targetCenter) <= _targetHalfWidth;
         }
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            if (_feedbackTimer > 0f)
+            if (_hitFlashTimer > 0f)
             {
-                _feedbackTimer = Math.Max(0f, _feedbackTimer - deltaTime);
-                if (_feedbackTimer <= 0f)
-                {
-                    _feedbackKind = FeedbackKind.None;
-                }
+                _hitFlashTimer = Math.Max(0f, _hitFlashTimer - deltaTime);
             }
 
-            if (_missShakeTimer > 0f)
+            float stageMultiplier = 1f + (_locksCompleted * 0.12f);
+            _cursorPos += _direction * _sweepSpeed * stageMultiplier * deltaTime;
+
+            if (_cursorPos >= 1f)
             {
-                _missShakeTimer = Math.Max(0f, _missShakeTimer - deltaTime);
+                _cursorPos = 1f;
+                _direction = -1;
+            }
+            else if (_cursorPos <= 0f)
+            {
+                _cursorPos = 0f;
+                _direction = 1;
             }
 
-            if (_inputCooldownTimer > 0f)
-            {
-                _inputCooldownTimer = Math.Max(0f, _inputCooldownTimer - deltaTime);
-            }
-
-            if (_terminalState != TerminalState.Running)
-            {
-                _terminalTimer += deltaTime;
-                if (_terminalTimer >= 0.35f)
-                {
-                    if (_terminalState == TerminalState.Succeeded)
-                    {
-                        CompleteSuccess();
-                    }
-                    else
-                    {
-                        CompleteFailure();
-                    }
-                }
-                return;
-            }
-
-            float motionBoost = Context.SubmarineInstability * 38f;
-            float currentSpeed = _angularSpeedDegPerSec + motionBoost;
-
-            float prevOffsetFromStart = WrapAngleDegrees(_needleAngleDeg - _zoneStartDeg);
-            float zoneEndDeg = WrapAngleDegrees(_zoneStartDeg + _zoneWidthDeg);
-            float prevDistFromEnd = WrapAngleDegrees(zoneEndDeg - _needleAngleDeg);
-
-            _needleAngleDeg = WrapAngleDegrees(_needleAngleDeg + currentSpeed * _direction * deltaTime);
-
-            if (_direction > 0)
-            {
-                float newOffsetFromStart = WrapAngleDegrees(_needleAngleDeg - _zoneStartDeg);
-                if (newOffsetFromStart <= _zoneWidthDeg)
-                {
-                    _enteredCurrentZone = true;
-                }
-                else if (_enteredCurrentZone)
-                {
-                    RegisterMiss();
-                }
-                else if (prevOffsetFromStart > 180f && newOffsetFromStart > _zoneWidthDeg && newOffsetFromStart < 180f)
-                {
-                    RegisterMiss();
-                }
-            }
-            else
-            {
-                float newDistFromEnd = WrapAngleDegrees(zoneEndDeg - _needleAngleDeg);
-                if (newDistFromEnd <= _zoneWidthDeg)
-                {
-                    _enteredCurrentZone = true;
-                }
-                else if (_enteredCurrentZone)
-                {
-                    RegisterMiss();
-                }
-                else if (prevDistFromEnd > 180f && newDistFromEnd > _zoneWidthDeg && newDistFromEnd < 180f)
-                {
-                    RegisterMiss();
-                }
-            }
+            UpdateStatusReadout();
         }
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (button != MinigameMouseButton.Left)
-            {
-                return;
-            }
+            if (button != MinigameMouseButton.Left) return;
 
-            TriggerSkillCheck();
+            GetLayout(canvasRect, out Rectangle housingRect, out Rectangle engageBtn);
+            if (engageBtn.Contains(mousePos) || housingRect.Contains(mousePos))
+            {
+                AttemptCouplingLock();
+            }
         }
 
         public override void OnKeyDown(Keys key)
         {
-            if (key == Keys.Space)
+            if (key == Keys.Space || key == Keys.Enter)
             {
-                TriggerSkillCheck();
+                AttemptCouplingLock();
             }
         }
 
-        private void TriggerSkillCheck()
+        protected override void OnConfirmShortcut()
         {
-            if (_terminalState != TerminalState.Running || _inputCooldownTimer > 0f)
-            {
-                return;
-            }
+            AttemptCouplingLock();
+        }
 
-            _inputCooldownTimer = 0.08f;
-
-            float offset = WrapAngleDegrees(_needleAngleDeg - _zoneStartDeg);
-            if (offset <= _zoneWidthDeg)
+        private void AttemptCouplingLock()
+        {
+            if (IsCursorInTargetZone())
             {
-                float coreStart = _zoneWidthDeg * 0.35f;
-                float coreEnd = _zoneWidthDeg * 0.65f;
-                bool isGreat = offset >= coreStart && offset <= coreEnd;
-                RegisterHit(isGreat);
+                _locksCompleted++;
+                _hitFlashTimer = 0.28f;
+                Context.Audio.PlayTorqueClick();
+
+                if (_locksCompleted >= RequiredLocks)
+                {
+                    UpdateStatusReadout();
+                    CompleteSuccess();
+                    return;
+                }
+
+                _direction = -_direction;
+                PickNextTargetZone();
+                UpdateStatusReadout();
             }
             else
             {
-                RegisterMiss();
+                Context.Audio.PlayBuzzError();
+                CompleteFailure();
             }
-        }
-
-        private void RegisterHit(bool isGreat)
-        {
-            _hitsCompleted = Math.Min(_requiredHits, _hitsCompleted + 1);
-            _feedbackKind = isGreat ? FeedbackKind.GreatHit : FeedbackKind.Hit;
-            _feedbackTimer = 0.42f;
-
-            Context.Audio.PlayTorqueClick();
-            Context.Audio.PlayBeepSuccess();
-
-            if (_hitsCompleted >= _requiredHits)
-            {
-                _terminalState = TerminalState.Succeeded;
-                _terminalTimer = 0f;
-                StatusReadout = T("rte.ui.eng_check.complete", "SHAFT ALIGNED [OK]");
-                return;
-            }
-
-            if (_hitsCompleted % 2 == 0)
-            {
-                _direction = -_direction;
-            }
-
-            PickNextTargetZone();
-            UpdateStatusReadout();
-        }
-
-        private void RegisterMiss()
-        {
-            _faultCount++;
-            _hitsCompleted = Math.Max(0, _hitsCompleted - 1);
-            _feedbackKind = FeedbackKind.Miss;
-            _feedbackTimer = 0.48f;
-            _missShakeTimer = 0.25f;
-
-            Context.Audio.PlayBuzzError();
-
-            if (_faultCount >= MaxFaults)
-            {
-                _terminalState = TerminalState.Failed;
-                _terminalTimer = 0f;
-                StatusReadout = T("rte.ui.eng_check.failed", "ALIGNMENT FAILED");
-                return;
-            }
-
-            PickNextTargetZone();
-            UpdateStatusReadout();
         }
 
         private void UpdateStatusReadout()
         {
-            StatusReadout = Tf(
-                "rte.ui.eng_check.status",
-                "ALIGN: {0}/{1} | FAULTS: {2}/{3}",
-                _hitsCompleted,
-                _requiredHits,
-                _faultCount,
-                MaxFaults);
+            int rpm = 420 + _locksCompleted * 150 + (int)(_cursorPos * 95);
+            StatusReadout = Tf("rte.ui.eng_shaft.status", "SYNC: {0}/{1} | {2} RPM", _locksCompleted, RequiredLocks, rpm);
         }
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            Vector2 jitter = Context.SubmarineInstability > 0.5f
-                ? Context.MotionTracker.MechanicalJitterPixels * 0.30f
-                : Vector2.Zero;
+            GetLayout(canvasRect, out Rectangle housingRect, out Rectangle engageBtn);
 
-            if (_missShakeTimer > 0f)
+            // 1. Painel superior de telemetria + LEDs de estágio
+            var topStrip = new Rectangle(canvasRect.X + Si(8), canvasRect.Y + Si(6), canvasRect.Width - Si(16), Si(22));
+            MinigameRenderHelpers.DrawPanelBox(sb, topStrip, MinigameRenderHelpers.ChassisHeader, MinigameRenderHelpers.BorderSteel, 1);
+
+            MinigameRenderHelpers.DrawLeftText(
+                sb,
+                T("rte.ui.eng_shaft.header", "DRIVE SHAFT COUPLING"),
+                new Vector2(topStrip.X + S(7), topStrip.Y + S(5)),
+                MinigameRenderHelpers.TextMuted,
+                0.62f * Scale);
+
+            int pipW = Si(11);
+            int pipH = Si(10);
+            int pipGap = Si(3);
+            int totalPipW = RequiredLocks * pipW + (RequiredLocks - 1) * pipGap;
+            int pipStartX = topStrip.Right - Si(7) - totalPipW;
+            int pipY = topStrip.Center.Y - pipH / 2;
+
+            for (int i = 0; i < RequiredLocks; i++)
             {
-                float shakeAmp = S(4.5f) * (_missShakeTimer / 0.25f);
-                jitter.X += MathF.Sin(_missShakeTimer * 75f) * shakeAmp;
+                bool locked = i < _locksCompleted;
+                var pipRect = new Rectangle(pipStartX + i * (pipW + pipGap), pipY, pipW, pipH);
+                Color pipFill = locked ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.RecessBg;
+                Color pipBorder = locked ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.BorderSteel;
+                MinigameRenderHelpers.DrawPanelBox(sb, pipRect, pipFill, pipBorder, 1);
             }
 
-            // Barra superior: pips de progresso (esquerda) e indicadores de falha (direita)
-            int topBarY = canvasRect.Y + Si(8) + (int)jitter.Y;
-            int pipW = Si(14);
-            int pipH = Si(7);
-            int pipGap = Si(4);
-            int startPipX = canvasRect.X + Si(12) + (int)jitter.X;
+            // 2. Calha óptica principal do eixo (com micro-vibração mecânica do submarino)
+            Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (0.35f * (1f - 0.5f * Context.EffectiveSkillFactor));
+            var jitteredHousing = new Rectangle(
+                housingRect.X + (int)MathF.Round(jitter.X),
+                housingRect.Y + (int)MathF.Round(jitter.Y),
+                housingRect.Width,
+                housingRect.Height);
 
-            for (int i = 0; i < _requiredHits; i++)
-            {
-                bool filled = i < _hitsCompleted;
-                Color fill = filled
-                    ? MinigameRenderHelpers.NominalGreen
-                    : MinigameRenderHelpers.RecessBg;
-                Color border = filled
-                    ? MinigameRenderHelpers.NominalGreen
-                    : MinigameRenderHelpers.BorderSteel;
-
-                var pipRect = new Rectangle(startPipX + i * (pipW + pipGap), topBarY, pipW, pipH);
-                MinigameRenderHelpers.DrawPanelBox(sb, pipRect, fill, border, 1);
-            }
-
-            float ledRadius = S(3.5f);
-            float ledSpacing = S(11f);
-            float rightEdgeX = canvasRect.Right - Si(14) + jitter.X;
-            for (int f = 0; f < MaxFaults; f++)
-            {
-                int idxFromRight = MaxFaults - 1 - f;
-                bool faulted = f < _faultCount;
-                Vector2 ledPos = new Vector2(rightEdgeX - idxFromRight * ledSpacing, topBarY + pipH * 0.5f);
-                MinigameRenderHelpers.DrawStatusLed(sb, ledPos, ledRadius, MinigameRenderHelpers.CriticalRed, faulted);
-            }
-
-            // Mostrador circular central estilo Dead by Daylight
-            Vector2 center = new Vector2(
-                canvasRect.Center.X + jitter.X,
-                canvasRect.Center.Y + S(2f) + jitter.Y);
-
-            float maxRadius = Math.Min(canvasRect.Width * 0.34f, canvasRect.Height * 0.34f);
-            float outerRadius = Math.Max(S(36f), maxRadius);
-            float trackRadius = outerRadius * 0.80f;
-            float innerRadius = outerRadius * 0.62f;
-
-            Color bezelColor = _terminalState == TerminalState.Succeeded || _feedbackKind == FeedbackKind.Hit || _feedbackKind == FeedbackKind.GreatHit
+            bool inZone = IsCursorInTargetZone();
+            Color housingBorder = _hitFlashTimer > 0f
                 ? MinigameRenderHelpers.NominalGreen
-                : (_terminalState == TerminalState.Failed || _feedbackKind == FeedbackKind.Miss
-                    ? MinigameRenderHelpers.CriticalRed
-                    : MinigameRenderHelpers.BorderSteel);
+                : (inZone ? MinigameRenderHelpers.CyanTelemetry : MinigameRenderHelpers.BorderSteel);
 
-            MinigameRenderHelpers.DrawCircleOutline(sb, center, outerRadius, bezelColor, segments: 48, width: 2);
-            MinigameRenderHelpers.DrawCircleOutline(sb, center, trackRadius, new Color(42, 54, 64, 255), segments: 44, width: Math.Max(4, Si(6)));
-            MinigameRenderHelpers.DrawCircleOutline(sb, center, innerRadius, MinigameRenderHelpers.BorderHighlight, segments: 36, width: 1);
+            MinigameRenderHelpers.DrawPanelBox(sb, jitteredHousing, MinigameRenderHelpers.RecessBg, housingBorder, 2);
 
-            // Marcações radiais de referência (12 divisões de 30°)
-            for (int t = 0; t < 12; t++)
+            // Trilho interno do eixo
+            int trackPadX = Si(10);
+            int trackPadY = Si(12);
+            var trackRect = new Rectangle(
+                jitteredHousing.X + trackPadX,
+                jitteredHousing.Y + trackPadY,
+                Math.Max(20, jitteredHousing.Width - trackPadX * 2),
+                Math.Max(18, jitteredHousing.Height - trackPadY * 2));
+
+            GUI.DrawRectangle(sb, trackRect, new Color(14, 20, 24, 255), isFilled: true);
+            GUI.DrawRectangle(sb, trackRect, MinigameRenderHelpers.BorderSteel * 0.65f, isFilled: false);
+
+            // Escala vernier superior e inferior
+            for (int tick = 0; tick <= 20; tick++)
             {
-                float tickRad = MathHelper.ToRadians(t * 30f - 90f);
-                Vector2 dir = new Vector2(MathF.Cos(tickRad), MathF.Sin(tickRad));
-                Vector2 p0 = center + dir * (innerRadius * 0.86f);
-                Vector2 p1 = center + dir * innerRadius;
-                GUI.DrawLine(sb, p0, p1, MinigameRenderHelpers.TextMuted, width: 1);
+                float t = tick / 20f;
+                int tx = (int)MathF.Round(trackRect.X + t * trackRect.Width);
+                bool major = tick % 5 == 0;
+                int tickLen = major ? Si(6) : Si(3);
+                Color tickCol = major ? MinigameRenderHelpers.TextMuted : MinigameRenderHelpers.BorderSteel;
+
+                GUI.DrawLine(sb, new Vector2(tx, jitteredHousing.Y + 2), new Vector2(tx, jitteredHousing.Y + 2 + tickLen), tickCol, 1);
+                GUI.DrawLine(sb, new Vector2(tx, jitteredHousing.Bottom - 2 - tickLen), new Vector2(tx, jitteredHousing.Bottom - 2), tickCol, 1);
             }
 
-            // Arco da zona de acerto (verde) + núcleo de precisão (branco/ciano)
-            Color zoneColor = _feedbackKind == FeedbackKind.Miss
-                ? MinigameRenderHelpers.AmberAlert
-                : MinigameRenderHelpers.NominalGreen;
-            int zoneThickness = Math.Max(5, Si(7));
+            // Janela alvo de acoplamento (Verde)
+            float zoneMin = Math.Clamp(_targetCenter - _targetHalfWidth, 0f, 1f);
+            float zoneMax = Math.Clamp(_targetCenter + _targetHalfWidth, 0f, 1f);
+            int zoneX = (int)MathF.Round(trackRect.X + zoneMin * trackRect.Width);
+            int zoneW = Math.Max(6, (int)MathF.Round((zoneMax - zoneMin) * trackRect.Width));
+            var zoneRect = new Rectangle(zoneX, trackRect.Y + 1, zoneW, trackRect.Height - 2);
 
-            DrawArcRing(sb, center, trackRadius, _zoneStartDeg, _zoneWidthDeg, zoneColor, zoneThickness, segments: 16);
+            GUI.DrawRectangle(sb, zoneRect, MinigameRenderHelpers.NominalGreen * 0.28f, isFilled: true);
+            GUI.DrawRectangle(sb, new Rectangle(zoneRect.X, zoneRect.Y, zoneRect.Width, Si(3)), MinigameRenderHelpers.NominalGreen, isFilled: true);
+            GUI.DrawRectangle(sb, new Rectangle(zoneRect.X, zoneRect.Bottom - Si(3), zoneRect.Width, Si(3)), MinigameRenderHelpers.NominalGreen, isFilled: true);
 
-            float coreStartDeg = WrapAngleDegrees(_zoneStartDeg + _zoneWidthDeg * 0.35f);
-            float coreWidthDeg = _zoneWidthDeg * 0.30f;
-            DrawArcRing(sb, center, trackRadius, coreStartDeg, coreWidthDeg, new Color(220, 255, 235, 255), Math.Max(3, zoneThickness - 2), segments: 6);
+            // Linha central de precisão dentro da janela alvo
+            int targetCenterX = (int)MathF.Round(trackRect.X + _targetCenter * trackRect.Width);
+            GUI.DrawLine(sb, new Vector2(targetCenterX, trackRect.Y + 2), new Vector2(targetCenterX, trackRect.Bottom - 2), MinigameRenderHelpers.NominalGreen * 0.85f, 1);
 
-            // Ponteiro giratório
-            float needleRad = MathHelper.ToRadians(_needleAngleDeg - 90f);
-            Vector2 needleDir = new Vector2(MathF.Cos(needleRad), MathF.Sin(needleRad));
+            // Cursor da chaveta do eixo
+            int cursorCenterX = (int)MathF.Round(trackRect.X + _cursorPos * trackRect.Width);
+            int keyW = Si(8);
+            var keyRect = new Rectangle(cursorCenterX - keyW / 2, trackRect.Y - Si(3), keyW, trackRect.Height + Si(6));
+            Color keyColor = inZone ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert;
 
-            bool insideZoneNow = WrapAngleDegrees(_needleAngleDeg - _zoneStartDeg) <= _zoneWidthDeg;
-            Color needleColor = _feedbackKind == FeedbackKind.Miss
-                ? MinigameRenderHelpers.CriticalRed
-                : (insideZoneNow ? new Color(235, 255, 240, 255) : MinigameRenderHelpers.CriticalRed);
+            GUI.DrawRectangle(sb, keyRect, keyColor, isFilled: true);
+            GUI.DrawRectangle(sb, keyRect, Color.Black * 0.7f, isFilled: false);
+            GUI.DrawLine(sb, new Vector2(cursorCenterX, keyRect.Y + 1), new Vector2(cursorCenterX, keyRect.Bottom - 1), Color.White, 1);
 
-            Vector2 needleStart = center - needleDir * (innerRadius * 0.22f);
-            Vector2 needleTip = center + needleDir * (outerRadius - S(2f));
-            GUI.DrawLine(sb, needleStart, needleTip, needleColor, width: Math.Max(2, Si(2.5f)));
+            // 3. Barra de progresso de sincronização
+            var stageBar = new Rectangle(canvasRect.X + Si(8), housingRect.Bottom + Si(6), canvasRect.Width - Si(16), Si(12));
+            float progressNorm = (float)_locksCompleted / RequiredLocks;
+            MinigameRenderHelpers.DrawLinearGauge(sb, stageBar, progressNorm, null, null, MinigameRenderHelpers.NominalGreen, vertical: false);
 
-            // Cubo central do eixo
-            int hubSize = Math.Max(6, Si(8));
-            GUI.DrawRectangle(
+            // 4. Botão industrial de engate
+            string btnLabel = inZone
+                ? T("rte.ui.eng_shaft.engage_ready", "LOCK COUPLING NOW [SPACE]")
+                : T("rte.ui.eng_shaft.engage", "ENGAGE COUPLING [SPACE]");
+
+            MinigameRenderHelpers.DrawActionButton(
                 sb,
-                new Rectangle((int)(center.X - hubSize * 0.5f), (int)(center.Y - hubSize * 0.5f), hubSize, hubSize),
-                MinigameRenderHelpers.TextPrimary,
-                isFilled: true);
-            MinigameRenderHelpers.DrawCircleOutline(sb, center, hubSize * 0.85f, MinigameRenderHelpers.CyanTelemetry, segments: 16, width: 1);
-
-            // Legenda inferior de ação / feedback
-            string bottomText;
-            Color bottomColor;
-            if (_terminalState == TerminalState.Succeeded)
-            {
-                bottomText = T("rte.ui.eng_check.complete", "SHAFT ALIGNED [OK]");
-                bottomColor = MinigameRenderHelpers.NominalGreen;
-            }
-            else if (_terminalState == TerminalState.Failed)
-            {
-                bottomText = T("rte.ui.eng_check.failed", "ALIGNMENT FAILED");
-                bottomColor = MinigameRenderHelpers.CriticalRed;
-            }
-            else if (_feedbackKind == FeedbackKind.GreatHit)
-            {
-                bottomText = T("rte.ui.eng_check.great", "PERFECT ALIGNMENT!");
-                bottomColor = MinigameRenderHelpers.CyanTelemetry;
-            }
-            else if (_feedbackKind == FeedbackKind.Hit)
-            {
-                bottomText = T("rte.ui.eng_check.hit", "ALIGNED!");
-                bottomColor = MinigameRenderHelpers.NominalGreen;
-            }
-            else if (_feedbackKind == FeedbackKind.Miss)
-            {
-                bottomText = T("rte.ui.eng_check.miss", "MISALIGNED! (-1)");
-                bottomColor = MinigameRenderHelpers.CriticalRed;
-            }
-            else
-            {
-                bottomText = T("rte.ui.eng_check.hint", "[SPACE] / [LMB] ALIGN");
-                bottomColor = MinigameRenderHelpers.TextMuted;
-            }
-
-            MinigameRenderHelpers.DrawCenteredText(
-                sb,
-                bottomText,
-                new Vector2(canvasRect.Center.X + jitter.X, canvasRect.Bottom - S(11f) + jitter.Y),
-                bottomColor,
-                0.64f * Scale);
+                engageBtn,
+                btnLabel,
+                mousePos,
+                inZone ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry);
         }
 
-        private static void DrawArcRing(
-            SpriteBatch sb,
-            Vector2 center,
-            float radius,
-            float startDeg,
-            float sweepDeg,
-            Color color,
-            int thickness,
-            int segments)
+        private void GetLayout(Rectangle canvas, out Rectangle housingRect, out Rectangle engageBtn)
         {
-            if (sweepDeg <= 0.1f || segments <= 0)
-            {
-                return;
-            }
+            int padX = Si(8);
+            int topOffset = Si(33);
+            int bottomReserve = Si(46);
 
-            float prevRad = MathHelper.ToRadians(startDeg - 90f);
-            Vector2 prevPt = center + new Vector2(MathF.Cos(prevRad) * radius, MathF.Sin(prevRad) * radius);
+            housingRect = new Rectangle(
+                canvas.X + padX,
+                canvas.Y + topOffset,
+                canvas.Width - padX * 2,
+                Math.Max(Si(44), canvas.Height - topOffset - bottomReserve));
 
-            for (int i = 1; i <= segments; i++)
-            {
-                float t = i / (float)segments;
-                float curDeg = startDeg + sweepDeg * t;
-                float curRad = MathHelper.ToRadians(curDeg - 90f);
-                Vector2 curPt = center + new Vector2(MathF.Cos(curRad) * radius, MathF.Sin(curRad) * radius);
-                GUI.DrawLine(sb, prevPt, curPt, color, width: thickness);
-                prevPt = curPt;
-            }
+            engageBtn = new Rectangle(
+                canvas.X + padX,
+                canvas.Bottom - Si(25),
+                canvas.Width - padX * 2,
+                Si(21));
         }
     }
 }

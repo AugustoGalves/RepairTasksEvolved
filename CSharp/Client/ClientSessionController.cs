@@ -26,10 +26,7 @@ namespace RepairTasksEvolved.Client
 
         public void Initialize()
         {
-            Stage4MinigameRegistrar.RegisterAll();
-            Stage5MinigameRegistrar.RegisterAll();
-            Stage6MinigameRegistrar.RegisterAll();
-            Stage7MinigameRegistrar.RegisterAll();
+            MinigameRegistrar.RegisterAll();
 
             ModNetworkHandler.OnClientStartMinigame += HandleStartMinigame;
             ModNetworkHandler.OnClientEndMinigame += HandleEndMinigame;

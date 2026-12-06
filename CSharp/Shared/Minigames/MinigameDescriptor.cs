@@ -38,15 +38,13 @@ namespace RepairTasksEvolved.Minigames
         // 5.7 Batteries (1)
         Battery_BalanceCells = 19,
 
-        // 5.8 Oxygen Generator (3)
+        // 5.8 Oxygen Generator (2)
         O2_CalibrateMix = 22,
-        O2_CleanFilters = 23,
         O2_SealLeaks = 24,
 
-        // 5.9 Nuclear Reactor (4)
+        // 5.9 Nuclear Reactor (3)
         Reactor_StabilizeCoolant = 25,
         Reactor_CalibrateRods = 26,
-        Reactor_SyncTurbine = 27,
         Reactor_BalanceOutput = 28
     }
 

@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RunConfig>
-  <Server>
-    <Script folder="CSharp/Shared" />
-  </Server>
   <Client>
-    <Script folder="CSharp/Shared" />
-    <Script folder="CSharp/Client" />
+    <Folder path="CSharp/Shared" />
+    <Folder path="CSharp/Client" />
   </Client>
+  <Server>
+    <Folder path="CSharp/Shared" />
+  </Server>
 </RunConfig>

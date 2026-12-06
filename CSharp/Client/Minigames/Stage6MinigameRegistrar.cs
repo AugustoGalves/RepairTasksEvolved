@@ -10,8 +10,7 @@ namespace RepairTasksEvolved.Client.Minigames
         public static void RegisterAll()
         {
             ClientMinigameFactory.Register(MinigameId.LargePump_PipeGrid4x4, () => new LargePumpPipeGrid4x4Minigame());
-            ClientMinigameFactory.Register(MinigameId.LargePump_BalancePressures, () => new LargePumpBalancePressuresMinigame());
-            ClientMinigameFactory.Register(MinigameId.LargePump_RebuildActuator, () => new LargePumpRebuildActuatorMinigame());
+            ClientMinigameFactory.Register(MinigameId.LargePump_CleanFilter, () => new LargePumpCleanFilterMinigame());
 
             ClientMinigameFactory.Register(MinigameId.Battery_BalanceCells, () => new BatteryBalanceCellsMinigame());
             ClientMinigameFactory.Register(MinigameId.Battery_ReplaceBusLinks, () => new BatteryReplaceBusLinksMinigame());

@@ -42,8 +42,7 @@ namespace RepairTasksEvolved.Minigames
 
             // 5.6 Ballast / Large Pumps A & B
             Register(new MinigameDescriptor(MinigameId.LargePump_PipeGrid4x4, EquipmentCategory.LargePump, "rte.mg.lpump_grid", "mechanical", 1.1f, 1.1f, 0.55f, 272, 240));
-            Register(new MinigameDescriptor(MinigameId.LargePump_BalancePressures, EquipmentCategory.LargePump, "rte.mg.lpump_pressure", "mechanical", 1.1f, 1.2f, 0.80f, 268, 234));
-            Register(new MinigameDescriptor(MinigameId.LargePump_RebuildActuator, EquipmentCategory.LargePump, "rte.mg.lpump_actuator", "mechanical", 1.0f, 1.2f, 0.75f, 268, 234));
+            Register(new MinigameDescriptor(MinigameId.LargePump_CleanFilter, EquipmentCategory.LargePump, "rte.mg.lpump_filter", "mechanical", 1.0f, 1.2f, 0.55f, 272, 240));
 
             // 5.7 Batteries
             Register(new MinigameDescriptor(MinigameId.Battery_BalanceCells, EquipmentCategory.Battery, "rte.mg.bat_cells", "electrical", 1.1f, 1.2f, 0.60f, 268, 234));
@@ -87,7 +86,7 @@ namespace RepairTasksEvolved.Minigames
                 throw new InvalidOperationException($"No minigames registered for category {category}.");
             }
 
-            float conditionFraction = item.MaxCondition > 0f
+            float conditionFraction = (item != null && item.MaxCondition > 0f)
                 ? Math.Clamp(item.Condition / item.MaxCondition, 0f, 1f)
                 : 0f;
 
@@ -105,7 +104,6 @@ namespace RepairTasksEvolved.Minigames
                         candidate.Id == MinigameId.Engine_ReplaceBearings ||
                         candidate.Id == MinigameId.SmallPump_UnclogImpeller ||
                         candidate.Id == MinigameId.SmallPump_ReplaceMechanicalSeal ||
-                        candidate.Id == MinigameId.LargePump_RebuildActuator ||
                         candidate.Id == MinigameId.Battery_ReplaceBusLinks ||
                         candidate.Id == MinigameId.O2_SealLeaks ||
                         candidate.Id == MinigameId.Reactor_StabilizeCoolant ||
@@ -123,7 +121,6 @@ namespace RepairTasksEvolved.Minigames
                         candidate.Id == MinigameId.Nav_CalibrateGyroscope ||
                         candidate.Id == MinigameId.Dist_TightenTerminals ||
                         candidate.Id == MinigameId.Engine_AlignShaftAndRotor ||
-                        candidate.Id == MinigameId.LargePump_BalancePressures ||
                         candidate.Id == MinigameId.Battery_CalibrateCharger ||
                         candidate.Id == MinigameId.O2_CalibrateMix ||
                         candidate.Id == MinigameId.Reactor_CalibrateRods ||

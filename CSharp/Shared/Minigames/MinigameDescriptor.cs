@@ -43,10 +43,9 @@ namespace RepairTasksEvolved.Minigames
         SmallPump_CleanFilter = 14,
         SmallPump_ReplaceMechanicalSeal = 15,
 
-        // 5.6 Ballast / Large Pumps A & B (3)
+        // 5.6 Ballast / Large Pumps A & B (2)
         LargePump_PipeGrid4x4 = 16,
-        LargePump_BalancePressures = 17,
-        LargePump_RebuildActuator = 18,
+        LargePump_CleanFilter = 17,
 
         // 5.7 Batteries (3)
         Battery_BalanceCells = 19,

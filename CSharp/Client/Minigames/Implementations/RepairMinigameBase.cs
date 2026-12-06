@@ -23,6 +23,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected int ActiveDialIndex { get; set; } = -1;
         private float _lastDialDragY;
+        private bool _isPrimaryMouseHeld;
 
         protected static string T(string key, string fallback)
         {
@@ -41,6 +42,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             Context = context;
             PendingOutcome = null;
             ActiveDialIndex = -1;
+            _isPrimaryMouseHeld = false;
             OnInitialize();
         }
 
@@ -48,6 +50,24 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public abstract void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos);
         public abstract void Draw(SpriteBatch spriteBatch, Rectangle canvasRect, Vector2 mousePos);
+
+        void IRepairMinigame.OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
+        {
+            if (button == MinigameMouseButton.Left)
+            {
+                _isPrimaryMouseHeld = true;
+            }
+            OnMouseDown(button, mousePos, canvasRect);
+        }
+
+        void IRepairMinigame.OnMouseUp(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
+        {
+            if (button == MinigameMouseButton.Left)
+            {
+                _isPrimaryMouseHeld = false;
+            }
+            OnMouseUp(button, mousePos, canvasRect);
+        }
 
         public virtual void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect) { }
         public virtual void OnMouseUp(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
@@ -67,6 +87,31 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         }
 
         protected virtual void OnConfirmShortcut() { }
+
+        protected bool IsPrimaryMouseDown()
+        {
+            if (GameMain.Instance != null && !GameMain.Instance.IsActive)
+            {
+                _isPrimaryMouseHeld = false;
+                return false;
+            }
+
+            bool rawLeftDown = Mouse.GetState().LeftButton == ButtonState.Pressed;
+            bool barotraumaLeftDown = PlayerInput.PrimaryMouseButtonDown();
+
+            if (!rawLeftDown && !barotraumaLeftDown)
+            {
+                _isPrimaryMouseHeld = false;
+                return false;
+            }
+
+            if (barotraumaLeftDown)
+            {
+                _isPrimaryMouseHeld = true;
+            }
+
+            return _isPrimaryMouseHeld || rawLeftDown;
+        }
 
         protected bool TryBeginDialDrag(Vector2 mousePos, Vector2[] dialCenters, float dialRadius)
         {
@@ -89,7 +134,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                 return false;
             }
 
-            if (!PlayerInput.PrimaryMouseButtonDown())
+            if (!IsPrimaryMouseDown())
             {
                 ActiveDialIndex = -1;
                 return false;
@@ -153,7 +198,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected bool IsMouseHeldInCanvas(Rectangle canvasRect, Vector2 mousePos)
         {
-            return PlayerInput.PrimaryMouseButtonDown() && canvasRect.Contains(mousePos);
+            return IsPrimaryMouseDown() && canvasRect.Contains(mousePos);
         }
     }
 }

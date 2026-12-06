@@ -19,6 +19,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             _bankAInsertionPct = Rng.Next(20, 36);
             _bankBInsertionPct = Rng.Next(70, 86);
 
+            // Garante que k_eff inicial nunca exceda o limite de SCRAM (1.045) no primeiro frame
+            while (ComputeKeff() > 1.030f && (_bankAInsertionPct < 90f || _bankBInsertionPct < 95f))
+            {
+                if (_bankAInsertionPct < 90f)
+                {
+                    _bankAInsertionPct = Math.Min(90f, _bankAInsertionPct + 4f);
+                }
+                else
+                {
+                    _bankBInsertionPct = Math.Min(95f, _bankBInsertionPct + 4f);
+                }
+            }
+
             UpdateStatusReadout();
         }
 
@@ -54,15 +67,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
             if (scramLockBtn.Contains(mousePos))
             {
-                float keffTol = MathHelper.Lerp(0.004f, 0.007f, Context.EffectiveSkillFactor);
-                bool criticalOk = MathF.Abs(ComputeKeff() - 1.000f) <= keffTol;
-                bool symmetryOk = RadialTiltPct <= 22f;
-
-                if (criticalOk && symmetryOk)
-                    CompleteSuccess();
-                else
-                    CompleteFailure();
+                OnConfirmShortcut();
             }
+        }
+
+        protected override void OnConfirmShortcut()
+        {
+            float keffTol = MathHelper.Lerp(0.004f, 0.007f, Context.EffectiveSkillFactor);
+            bool criticalOk = MathF.Abs(ComputeKeff() - 1.000f) <= keffTol;
+            bool symmetryOk = RadialTiltPct <= 22f;
+
+            if (criticalOk && symmetryOk)
+                CompleteSuccess();
+            else
+                CompleteFailure();
         }
 
         public override void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect)

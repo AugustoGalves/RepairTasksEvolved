@@ -76,7 +76,7 @@ namespace RepairTasksEvolved.Client.Physics
             LinearVelocity = currentVel;
             LinearAcceleration = accel;
 
-            float rawInstability = DifficultyCalculator.ComputeRawSubmarineInstability(currentVel, accel, _impactIntensity);
+            float rawInstability = DifficultyCalculator.ComputeRawSubmarineInstability(accel, _impactIntensity);
             float alpha = 1f - MathF.Exp(-9.5f * deltaTime);
             SmoothedInstability = MathHelper.Clamp(
                 SmoothedInstability + alpha * (rawInstability - SmoothedInstability),

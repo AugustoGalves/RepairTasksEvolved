@@ -13,8 +13,6 @@ namespace RepairTasksEvolved.Client.Minigames
             ClientMinigameFactory.Register(MinigameId.LargePump_CleanFilter, () => new LargePumpCleanFilterMinigame());
 
             ClientMinigameFactory.Register(MinigameId.Battery_BalanceCells, () => new BatteryBalanceCellsMinigame());
-            ClientMinigameFactory.Register(MinigameId.Battery_ReplaceBusLinks, () => new BatteryReplaceBusLinksMinigame());
-            ClientMinigameFactory.Register(MinigameId.Battery_CalibrateCharger, () => new BatteryCalibrateChargerMinigame());
         }
     }
 }

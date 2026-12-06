@@ -42,9 +42,20 @@ namespace RepairTasksEvolved.Client
             CloseOverlay();
         }
 
+        public void ResetForRound()
+        {
+            CloseOverlay();
+        }
+
         private void CloseOverlay()
         {
-            _activeOverlay = null;
+            if (_activeOverlay != null)
+            {
+                PluginEntry.Instance?.Sessions.Remove(_activeOverlay.Session.SessionId, out _);
+                _activeOverlay.Dispose();
+                _activeOverlay = null;
+            }
+
             _outcomeSubmitted = false;
             MotionTracker.Reset();
             GUI.PreventPauseMenuToggle = false;
@@ -65,8 +76,7 @@ namespace RepairTasksEvolved.Client
                 return;
             }
 
-            MotionTracker.Reset();
-            _outcomeSubmitted = false;
+            CloseOverlay();
             _activeOverlay = new CompactOverlayFrame(session, descriptor, MotionTracker, Audio);
             Audio.PlaySwitchToggle();
         }
@@ -104,7 +114,6 @@ namespace RepairTasksEvolved.Client
 
             if (Screen.Selected != GameMain.GameScreen || Level.Loaded == null)
             {
-                PluginEntry.Instance?.Sessions.Remove(_activeOverlay.Session.SessionId, out _);
                 CloseOverlay();
                 return;
             }
@@ -136,7 +145,6 @@ namespace RepairTasksEvolved.Client
                         Audio.PlayBuzzError();
                     }
 
-                    PluginEntry.Instance?.Sessions.Remove(session.SessionId, out _);
                     CloseOverlay();
                 }
             }

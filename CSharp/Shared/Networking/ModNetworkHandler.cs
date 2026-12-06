@@ -16,6 +16,13 @@ namespace RepairTasksEvolved.Networking
         public static event Action<RepairSession>? OnClientStartMinigame;
         public static event Action<Guid, RepairSessionOutcome>? OnClientEndMinigame;
 
+        public bool IsClientHandshakeAcknowledged { get; private set; }
+
+        public void ResetHandshakeState()
+        {
+            IsClientHandshakeAcknowledged = false;
+        }
+
         public void RegisterReceivers()
         {
 #if SERVER
@@ -40,6 +47,7 @@ namespace RepairTasksEvolved.Networking
 
         public void UnregisterReceivers()
         {
+            IsClientHandshakeAcknowledged = false;
         }
 
 #if CLIENT
@@ -99,6 +107,7 @@ namespace RepairTasksEvolved.Networking
             switch (packetType)
             {
                 case NetPacketType.SyncSettings:
+                    IsClientHandshakeAcknowledged = true;
                     ModSettings.Current.UnmoddedPolicy = (UnmoddedClientPolicy)msg.ReadByte();
                     ModSettings.Current.EnableHighSkillBypass = msg.ReadBoolean();
                     ModSettings.Current.BypassMinConditionFraction = msg.ReadSingle();
@@ -204,27 +213,6 @@ namespace RepairTasksEvolved.Networking
                     }
 
                     RepairSessionOutcome outcome = (RepairSessionOutcome)rawOutcome;
-                    var sessions = PluginEntry.Instance?.Sessions;
-                    if (sessions != null && sessions.TryGetById(sessionId, out RepairSession session))
-                    {
-                        // Verify sender owns the character in this repair session
-                        if (sender.Character == null || sender.Character.ID != session.CharacterEntityId)
-                        {
-                            return;
-                        }
-
-                        // Enforce minimum plausible completion duration against packet spoofing
-                        if (outcome == RepairSessionOutcome.Success &&
-                            MinigameCatalog.TryGet(session.MinigameId, out MinigameDescriptor desc))
-                        {
-                            double elapsed = (DateTime.UtcNow - session.CreatedAtUtc).TotalSeconds;
-                            if (elapsed < desc.MinCompletionSeconds * 0.75)
-                            {
-                                outcome = RepairSessionOutcome.Failed;
-                            }
-                        }
-                    }
-
                     PluginEntry.Instance?.ServerController.HandleSubmitResult(sender, sessionId, outcome);
                     break;
                 }

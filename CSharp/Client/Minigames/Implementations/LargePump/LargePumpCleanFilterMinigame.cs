@@ -16,6 +16,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
         private const float TargetCleanRatio = 0.85f;
         private const int WorkingTextureSize = 320;
 
+        // Cache estático para evitar recarregar PNGs e refazer flood-fill/reamostragem a cada reparo
+        private static bool _templateCached;
+        private static Color[]? _cachedCleanPixels;
+        private static Color[]? _cachedDirtyTemplatePixels;
+        private static float _cachedAspect = 1f;
+        private static int _cachedTotalDirtyPixels = 1;
+
         private Texture2D? _cleanTexture;
         private Texture2D? _dirtyWorkingTexture;
         private Color[] _dirtyPixels = Array.Empty<Color>();
@@ -60,9 +67,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             UpdateStatusReadout();
         }
 
-        private void LoadAndPrepareTextures()
+        private void EnsureTemplatePixelsLoaded()
         {
-            DisposeTextures();
+            if (_templateCached && _cachedCleanPixels != null && _cachedDirtyTemplatePixels != null)
+            {
+                return;
+            }
 
             string modRoot = GetModRootDirectory();
             string cleanPath = Path.Combine(modRoot, "Sprites", "LargePump", "BallardTankFilterClean.png");
@@ -74,6 +84,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             }
 
             Color[] cleanPixels;
+            Color[] dirtyPixels;
+            float aspect = 1f;
+
             if (File.Exists(cleanPath) && File.Exists(dirtyPath))
             {
                 using Texture2D? rawClean = TextureLoader.FromFile(cleanPath, compress: false);
@@ -104,53 +117,66 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                     }
 
                     Rectangle contentBounds = FindOpaqueBounds(fullClean, srcW, srcH);
-                    _textureAspect = contentBounds.Height > 0 ? (float)contentBounds.Width / contentBounds.Height : 1f;
+                    aspect = contentBounds.Height > 0 ? (float)contentBounds.Width / contentBounds.Height : 1f;
 
                     cleanPixels = ResampleArrayRegion(fullClean, srcW, contentBounds, WorkingTextureSize, WorkingTextureSize);
-                    _dirtyPixels = ResampleArrayRegion(fullDirty, srcW, contentBounds, WorkingTextureSize, WorkingTextureSize);
+                    dirtyPixels = ResampleArrayRegion(fullDirty, srcW, contentBounds, WorkingTextureSize, WorkingTextureSize);
                 }
                 else
                 {
-                    _textureAspect = 1f;
-                    GenerateProceduralFallback(out cleanPixels, out _dirtyPixels);
+                    GenerateProceduralFallback(out cleanPixels, out dirtyPixels);
                 }
             }
             else
             {
-                _textureAspect = 1f;
-                GenerateProceduralFallback(out cleanPixels, out _dirtyPixels);
+                GenerateProceduralFallback(out cleanPixels, out dirtyPixels);
             }
 
-            _totalDirtyPixels = 0;
-            _cleanedDirtyPixels = 0;
-
-            for (int i = 0; i < _dirtyPixels.Length; i++)
+            int totalDirty = 0;
+            for (int i = 0; i < dirtyPixels.Length; i++)
             {
                 Color c = cleanPixels[i];
-                Color d = _dirtyPixels[i];
+                Color d = dirtyPixels[i];
 
                 if (c.A <= 12)
                 {
                     cleanPixels[i] = Color.Transparent;
-                    _dirtyPixels[i] = Color.Transparent;
+                    dirtyPixels[i] = Color.Transparent;
                     continue;
                 }
 
                 if (d.A <= 20)
                 {
-                    _dirtyPixels[i] = Color.Transparent;
+                    dirtyPixels[i] = Color.Transparent;
                 }
                 else
                 {
-                    _totalDirtyPixels++;
+                    totalDirty++;
                 }
             }
 
-            _totalDirtyPixels = Math.Max(1, _totalDirtyPixels);
+            _cachedCleanPixels = cleanPixels;
+            _cachedDirtyTemplatePixels = dirtyPixels;
+            _cachedAspect = aspect;
+            _cachedTotalDirtyPixels = Math.Max(1, totalDirty);
+            _templateCached = true;
+        }
+
+        private void LoadAndPrepareTextures()
+        {
+            DisposeTextures();
+            EnsureTemplatePixelsLoaded();
+
+            _textureAspect = _cachedAspect;
+            _totalDirtyPixels = _cachedTotalDirtyPixels;
+            _cleanedDirtyPixels = 0;
+
+            _dirtyPixels = new Color[_cachedDirtyTemplatePixels!.Length];
+            Array.Copy(_cachedDirtyTemplatePixels, _dirtyPixels, _dirtyPixels.Length);
 
             var gd = GameMain.Instance.GraphicsDevice;
             _cleanTexture = new Texture2D(gd, WorkingTextureSize, WorkingTextureSize);
-            _cleanTexture.SetData(cleanPixels);
+            _cleanTexture.SetData(_cachedCleanPixels);
 
             _dirtyWorkingTexture = new Texture2D(gd, WorkingTextureSize, WorkingTextureSize);
             _dirtyWorkingTexture.SetData(_dirtyPixels);
@@ -492,6 +518,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             return _isMouseHeld || rawLeftDown;
         }
 
+        private Vector2 GetSubmarineJitter()
+        {
+            return Context.MotionTracker.MechanicalJitterPixels * (0.45f * (1f - 0.5f * Context.EffectiveSkillFactor));
+        }
+
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
             if (_completedTriggered || _dirtyWorkingTexture == null)
@@ -508,14 +539,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 
             Rectangle filterRect = GetFilterScreenRect(canvasRect);
             bool isDown = IsPrimaryButtonPressed();
-            Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (0.45f * (1f - 0.5f * Context.EffectiveSkillFactor));
-            Vector2 effectiveMouse = mousePos + jitter;
 
             if (isDown)
             {
-                if (filterRect.Contains(effectiveMouse))
+                if (filterRect.Contains(mousePos))
                 {
-                    Vector2 currentTexPos = ScreenToTexture(effectiveMouse, filterRect);
+                    Vector2 currentTexPos = ScreenToTexture(mousePos, filterRect);
 
                     if (!_hasLastBrushPos)
                     {
@@ -803,9 +832,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 drawW = Math.Max(1, (int)MathF.Round(drawH * _textureAspect));
             }
 
+            Vector2 jitter = GetSubmarineJitter();
             return new Rectangle(
-                canvasRect.Center.X - drawW / 2,
-                canvasRect.Y + Si(2) + (maxH - drawH) / 2,
+                canvasRect.Center.X - drawW / 2 + (int)MathF.Round(jitter.X),
+                canvasRect.Y + Si(2) + (maxH - drawH) / 2 + (int)MathF.Round(jitter.Y),
                 drawW,
                 drawH);
         }

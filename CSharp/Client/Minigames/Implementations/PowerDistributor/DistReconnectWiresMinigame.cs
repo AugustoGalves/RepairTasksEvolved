@@ -21,6 +21,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         private int[] _lugPhaseOrder = new int[3];
         private readonly bool[] _connected = new bool[3];
         private readonly bool[] _latched = new bool[3];
+        private readonly Rectangle[] _latchRects = new Rectangle[3];
+        private readonly Rectangle[] _lugRects = new Rectangle[3];
+        private readonly Rectangle[] _wireBaseRects = new Rectangle[3];
+
         private int _selectedPhase = -1;
         private bool _isDragging;
 
@@ -37,7 +41,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            if (_isDragging && !PlayerInput.PrimaryMouseButtonDown())
+            if (_isDragging && !IsPrimaryMouseDown())
             {
                 _isDragging = false;
             }
@@ -50,12 +54,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         {
             if (button != MinigameMouseButton.Left) return;
 
-            GetLayout(canvasRect, out Rectangle[] latchRects, out Rectangle[] lugRects, out Rectangle[] wireBaseRects);
+            UpdateLayout(canvasRect);
 
             for (int slot = 0; slot < 3; slot++)
             {
                 int phase = _lugPhaseOrder[slot];
-                if (_connected[phase] && !_latched[phase] && latchRects[slot].Contains(mousePos))
+                if (_connected[phase] && !_latched[phase] && _latchRects[slot].Contains(mousePos))
                 {
                     _latched[phase] = true;
                     Context.Audio.PlayTorqueClick();
@@ -68,12 +72,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 }
             }
 
-            // Support click-to-connect if a wire was already selected
             if (_selectedPhase >= 0 && !_isDragging)
             {
                 for (int slot = 0; slot < 3; slot++)
                 {
-                    if (lugRects[slot].Contains(mousePos))
+                    if (_lugRects[slot].Contains(mousePos))
                     {
                         TryConnectWireToSlot(_selectedPhase, slot);
                         _selectedPhase = -1;
@@ -84,7 +87,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
             for (int phase = 0; phase < 3; phase++)
             {
-                if (!_connected[phase] && wireBaseRects[phase].Contains(mousePos))
+                if (!_connected[phase] && _wireBaseRects[phase].Contains(mousePos))
                 {
                     _selectedPhase = phase;
                     _isDragging = true;
@@ -101,13 +104,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             if (button != MinigameMouseButton.Left || _selectedPhase < 0 || !_isDragging) return;
 
             _isDragging = false;
-            GetLayout(canvasRect, out _, out Rectangle[] lugRects, out Rectangle[] wireBaseRects);
-
-            // If released right on the origin box, keep it selected for click-to-place mode
-            if (wireBaseRects[_selectedPhase].Contains(mousePos))
-            {
-                return;
-            }
+            UpdateLayout(canvasRect);
 
             Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (1f - 0.55f * Context.EffectiveSkillFactor);
             Vector2 dropPos = mousePos + jitter;
@@ -115,8 +112,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
             for (int slot = 0; slot < 3; slot++)
             {
-                if (lugRects[slot].Contains(dropPos) ||
-                    Vector2.Distance(dropPos, lugRects[slot].Center.ToVector2()) <= snapRadius)
+                if (_lugRects[slot].Contains(dropPos) ||
+                    Vector2.Distance(dropPos, _lugRects[slot].Center.ToVector2()) <= snapRadius)
                 {
                     TryConnectWireToSlot(_selectedPhase, slot);
                     _selectedPhase = -1;
@@ -124,7 +121,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 }
             }
 
-            _selectedPhase = -1;
+            // Mantém _selectedPhase ativo caso o jogador tenha apenas clicado para selecionar e depois clicar no terminal
         }
 
         private void TryConnectWireToSlot(int phase, int slot)
@@ -143,7 +140,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            GetLayout(canvasRect, out Rectangle[] latchRects, out Rectangle[] lugRects, out Rectangle[] wireBaseRects);
+            UpdateLayout(canvasRect);
 
             MinigameRenderHelpers.DrawLeftText(
                 sb,
@@ -158,7 +155,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 bool isConn = _connected[phase];
                 bool isLocked = _latched[phase];
 
-                Rectangle latchR = latchRects[slot];
+                Rectangle latchR = _latchRects[slot];
                 Color latchCol = isLocked
                     ? MinigameRenderHelpers.NominalGreen
                     : (isConn ? MinigameRenderHelpers.AmberAlert : MinigameRenderHelpers.BorderSteel);
@@ -166,7 +163,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 MinigameRenderHelpers.DrawPanelBox(sb, latchR, MinigameRenderHelpers.ChassisHeader, latchCol, 1);
                 MinigameRenderHelpers.DrawCenteredText(sb, isLocked ? "LOCK" : "OPEN", latchR.Center.ToVector2(), latchCol, 0.64f * Scale);
 
-                Rectangle lugR = lugRects[slot];
+                Rectangle lugR = _lugRects[slot];
                 bool lugHover = _selectedPhase >= 0 && lugR.Contains(mousePos);
                 MinigameRenderHelpers.DrawPanelBox(sb, lugR, MinigameRenderHelpers.RecessBg, PhaseColors[phase], lugHover ? 3 : 2);
                 MinigameRenderHelpers.DrawCenteredText(sb, PhaseNames[phase], lugR.Center.ToVector2(), PhaseColors[phase], 0.72f * Scale);
@@ -174,7 +171,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
             for (int phase = 0; phase < 3; phase++)
             {
-                Rectangle baseR = wireBaseRects[phase];
+                Rectangle baseR = _wireBaseRects[phase];
                 bool isSel = _selectedPhase == phase;
                 MinigameRenderHelpers.DrawPanelBox(sb, baseR, MinigameRenderHelpers.ChassisHeader, PhaseColors[phase], isSel ? 2 : 1);
                 MinigameRenderHelpers.DrawCenteredText(sb, PhaseNames[phase], baseR.Center.ToVector2(), PhaseColors[phase], 0.72f * Scale);
@@ -188,27 +185,23 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 else if (_connected[phase])
                 {
                     int slot = Array.IndexOf(_lugPhaseOrder, phase);
-                    Vector2 end = new Vector2(lugRects[slot].Center.X, lugRects[slot].Bottom);
+                    Vector2 end = new Vector2(_lugRects[slot].Center.X, _lugRects[slot].Bottom);
                     MinigameRenderHelpers.DrawSegmentedWire(sb, start, end, PhaseColors[phase], 4);
                 }
             }
         }
 
-        private void GetLayout(Rectangle canvas, out Rectangle[] latchRects, out Rectangle[] lugRects, out Rectangle[] wireBaseRects)
+        private void UpdateLayout(Rectangle canvas)
         {
-            latchRects = new Rectangle[3];
-            lugRects = new Rectangle[3];
-            wireBaseRects = new Rectangle[3];
-
             float colW = canvas.Width / 3f;
             int boxW = Si(58);
 
             for (int i = 0; i < 3; i++)
             {
                 int cx = (int)(canvas.X + colW * (i + 0.5f));
-                latchRects[i] = new Rectangle(cx - boxW / 2, canvas.Y + Si(24), boxW, Si(19));
-                lugRects[i] = new Rectangle(cx - boxW / 2, canvas.Y + Si(46), boxW, Si(26));
-                wireBaseRects[i] = new Rectangle(cx - boxW / 2, canvas.Bottom - Si(32), boxW, Si(26));
+                _latchRects[i] = new Rectangle(cx - boxW / 2, canvas.Y + Si(24), boxW, Si(19));
+                _lugRects[i] = new Rectangle(cx - boxW / 2, canvas.Y + Si(46), boxW, Si(26));
+                _wireBaseRects[i] = new Rectangle(cx - boxW / 2, canvas.Bottom - Si(32), boxW, Si(26));
             }
         }
     }

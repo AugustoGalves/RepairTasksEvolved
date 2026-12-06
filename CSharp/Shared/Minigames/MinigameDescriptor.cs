@@ -4,7 +4,6 @@ namespace RepairTasksEvolved.Minigames
     {
         Unsupported = 0,
         StatusMonitor = 1,
-        NavigationTerminal = 2,
         PowerDistributor = 3,
         Engine = 4,
         SmallPump = 5,
@@ -22,35 +21,22 @@ namespace RepairTasksEvolved.Minigames
         Monitor_CalibrateSensors = 1,
         Monitor_ReconnectCables = 2,
 
-        // 5.2 Navigation Terminal (3)
-        Nav_CalibrateGyroscope = 3,
-        Nav_AlignCoordinates = 4,
-        Nav_ReconnectComponents = 5,
-
-        // 5.3 Power Distributor / Junction Box (3)
+        // 5.3 Power Distributor / Junction Box (2)
         Dist_ReconnectWires = 6,
         Dist_TightenTerminals = 7,
-        Dist_ReplaceFuses = 8,
 
-        // 5.4 Engine (3)
-        Engine_AlignShaftAndRotor = 9,
-        Engine_ReplaceBearings = 10,
-        Engine_LubricateComponents = 11,
+        // 5.4 Engine (1)
+        Engine_ShaftSkillCheck = 9,
 
-        // 5.5 Small Pump (4)
+        // 5.5 Small Pump (1)
         SmallPump_PipeGrid3x3 = 12,
-        SmallPump_UnclogImpeller = 13,
-        SmallPump_CleanFilter = 14,
-        SmallPump_ReplaceMechanicalSeal = 15,
 
         // 5.6 Ballast / Large Pumps A & B (2)
         LargePump_PipeGrid4x4 = 16,
         LargePump_CleanFilter = 17,
 
-        // 5.7 Batteries (3)
+        // 5.7 Batteries (1)
         Battery_BalanceCells = 19,
-        Battery_ReplaceBusLinks = 20,
-        Battery_CalibrateCharger = 21,
 
         // 5.8 Oxygen Generator (3)
         O2_CalibrateMix = 22,

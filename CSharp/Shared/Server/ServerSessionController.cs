@@ -112,7 +112,7 @@ namespace RepairTasksEvolved.Server
                 return true;
             }
 
-            if (DifficultyCalculator.ShouldBypassMinigame(character, item, repairable, _rng))
+            if (DifficultyCalculator.ShouldBypassMinigame(character, item, repairable))
             {
                 return false;
             }
@@ -213,9 +213,11 @@ namespace RepairTasksEvolved.Server
                 if (MinigameCatalog.TryGet(session.MinigameId, out MinigameDescriptor descriptor))
                 {
                     double elapsedSeconds = (DateTime.UtcNow - session.CreatedAtUtc).TotalSeconds;
-                    if (elapsedSeconds < descriptor.MinCompletionSeconds * 0.80)
+                    if (elapsedSeconds < descriptor.MinCompletionSeconds * 0.75)
                     {
-                        PluginEntry.Instance?.Network.DispatchEndMinigame(sender, sessionId, RepairSessionOutcome.Cancelled);
+                        sessions.ClearPersistedForItem(session.ItemEntityId);
+                        FailurePenaltyService.ApplyFailurePenalty(item, repairable, character);
+                        PluginEntry.Instance?.Network.DispatchEndMinigame(sender, sessionId, RepairSessionOutcome.Failed);
                         return;
                     }
                 }

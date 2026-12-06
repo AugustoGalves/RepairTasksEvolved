@@ -52,7 +52,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            bool mouseHeld = _activeBolt >= 0 && PlayerInput.PrimaryMouseButtonDown();
+            bool primaryDown = IsPrimaryMouseDown();
+            bool mouseHeld = _activeBolt >= 0 && primaryDown;
             bool spaceHeld = PlayerInput.KeyDown(Keys.Space) && !_boltCompleted[_focusedBolt];
 
             int holdingBolt = mouseHeld ? _activeBolt : (spaceHeld ? _focusedBolt : -1);
@@ -88,7 +89,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             }
             else
             {
-                if (_activeBolt >= 0 && !PlayerInput.PrimaryMouseButtonDown())
+                if (_activeBolt >= 0 && !primaryDown)
                 {
                     EvaluateBoltRelease(_activeBolt);
                     _activeBolt = -1;

@@ -39,8 +39,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                     CompleteFailure();
                     return;
                 }
+                if (_bedPressureBar > 0.055f)
+                {
+                    Context.Audio.PlayLiquidOrAir();
+                }
                 _bedPressureBar = Math.Max(0.05f, _bedPressureBar - 0.35f * deltaTime);
-                Context.Audio.PlayLiquidOrAir();
             }
             else if (!_isolated)
             {
@@ -123,11 +126,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
             if (finishBtn.Contains(mousePos))
             {
-                if (_co2SaturationPct <= 5f && !_isolated && _bedTempC <= 65f)
-                    CompleteSuccess();
-                else
-                    CompleteFailure();
+                OnConfirmShortcut();
             }
+        }
+
+        protected override void OnConfirmShortcut()
+        {
+            if (_co2SaturationPct <= 5f && !_isolated && _bedTempC <= 65f)
+                CompleteSuccess();
+            else
+                CompleteFailure();
         }
 
         private void UpdateStatusReadout()

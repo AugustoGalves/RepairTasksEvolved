@@ -12,15 +12,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private float _cellCurrentA;
         private float _diluentFlowLpm;
         private bool _recombinerOn;
-        private int _activeDial = -1;
-        private float _lastDragY;
+
+        private readonly Vector2[] _dialCenters = new Vector2[2];
 
         protected override void OnInitialize()
         {
             _cellCurrentA = Rng.Next(0, 2) == 0 ? 40f : 105f;
             _diluentFlowLpm = Rng.Next(0, 2) == 0 ? 70f : 165f;
             _recombinerOn = false;
-            _activeDial = -1;
 
             UpdateStatusReadout();
         }
@@ -45,21 +44,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            if (_activeDial >= 0 && PlayerInput.PrimaryMouseButtonDown())
-            {
-                float dy = _lastDragY - mousePos.Y;
-                if (MathF.Abs(dy) >= S(3f))
-                {
-                    int steps = (int)(dy / S(3f));
-                    _lastDragY -= steps * S(3f);
-                    StepDial(_activeDial, steps);
-                }
-            }
-            else if (!PlayerInput.PrimaryMouseButtonDown())
-            {
-                _activeDial = -1;
-            }
-
+            UpdateDialDrag(mousePos, StepDial);
             UpdateStatusReadout();
         }
 
@@ -67,16 +52,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         {
             if (button != MinigameMouseButton.Left) return;
 
-            GetLayout(canvasRect, out Vector2[] dialCenters, out float dialRadius, out Rectangle recombBtn, out Rectangle lockBtn);
+            GetLayout(canvasRect, out float dialRadius, out Rectangle recombBtn, out Rectangle lockBtn);
 
-            for (int i = 0; i < 2; i++)
+            if (TryBeginDialDrag(mousePos, _dialCenters, dialRadius))
             {
-                if (Vector2.Distance(mousePos, dialCenters[i]) <= dialRadius + S(6f))
-                {
-                    _activeDial = i;
-                    _lastDragY = mousePos.Y;
-                    return;
-                }
+                return;
             }
 
             if (recombBtn.Contains(mousePos))
@@ -88,34 +68,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
             if (lockBtn.Contains(mousePos))
             {
-                float o2Tol = MathHelper.Lerp(0.8f, 1.4f, Context.EffectiveSkillFactor);
-                bool o2Ok = MathF.Abs(O2Percent - 21.0f) <= o2Tol;
-                bool h2Safe = H2Percent < 4.0f;
-
-                if (o2Ok && h2Safe)
-                    CompleteSuccess();
-                else
-                    CompleteFailure();
+                OnConfirmShortcut();
             }
-        }
-
-        public override void OnMouseUp(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
-        {
-            if (button == MinigameMouseButton.Left) _activeDial = -1;
         }
 
         public override void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect)
         {
-            GetLayout(canvasRect, out Vector2[] dialCenters, out float dialRadius, out _, out _);
-            int dir = scrollDelta > 0 ? 1 : -1;
-            for (int i = 0; i < 2; i++)
-            {
-                if (Vector2.Distance(mousePos, dialCenters[i]) <= dialRadius + S(8f))
-                {
-                    StepDial(i, dir);
-                    return;
-                }
-            }
+            GetLayout(canvasRect, out float dialRadius, out _, out _);
+            HandleDialScroll(scrollDelta, mousePos, _dialCenters, dialRadius, StepDial);
+        }
+
+        protected override void OnConfirmShortcut()
+        {
+            float o2Tol = MathHelper.Lerp(0.8f, 1.4f, Context.EffectiveSkillFactor);
+            bool o2Ok = MathF.Abs(O2Percent - 21.0f) <= o2Tol;
+            bool h2Safe = H2Percent < 4.0f;
+
+            if (o2Ok && h2Safe)
+                CompleteSuccess();
+            else
+                CompleteFailure();
         }
 
         private void StepDial(int dial, int steps)
@@ -136,7 +108,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            GetLayout(canvasRect, out Vector2[] dialCenters, out float dialRadius, out Rectangle recombBtn, out Rectangle lockBtn);
+            GetLayout(canvasRect, out float dialRadius, out Rectangle recombBtn, out Rectangle lockBtn);
 
             float o2Tol = MathHelper.Lerp(0.8f, 1.4f, Context.EffectiveSkillFactor);
             bool o2Ok = MathF.Abs(O2Percent - 21.0f) <= o2Tol;
@@ -161,11 +133,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 vertical: false);
             MinigameRenderHelpers.DrawCenteredText(sb, Tf("rte.ui.o2_mix.h2", "HYDROGEN H2: {0:0.1}% (LIMIT <4.0%)", H2Percent), h2Bar.Center.ToVector2(), MinigameRenderHelpers.TextPrimary, 0.65f * Scale);
 
-            MinigameRenderHelpers.DrawRotaryDial(sb, dialCenters[0], dialRadius, (_cellCurrentA - 20f) / 100f,
-                T("rte.ui.o2_mix.current", "CURRENT"), $"{_cellCurrentA:0}A", MinigameRenderHelpers.CyanTelemetry, _activeDial == 0);
+            MinigameRenderHelpers.DrawRotaryDial(sb, _dialCenters[0], dialRadius, (_cellCurrentA - 20f) / 100f,
+                T("rte.ui.o2_mix.current", "CURRENT"), $"{_cellCurrentA:0}A", MinigameRenderHelpers.CyanTelemetry, ActiveDialIndex == 0);
 
-            MinigameRenderHelpers.DrawRotaryDial(sb, dialCenters[1], dialRadius, (_diluentFlowLpm - 40f) / 160f,
-                T("rte.ui.o2_mix.diluent", "DILUENT"), $"{_diluentFlowLpm:0}L/m", MinigameRenderHelpers.AmberAlert, _activeDial == 1);
+            MinigameRenderHelpers.DrawRotaryDial(sb, _dialCenters[1], dialRadius, (_diluentFlowLpm - 40f) / 160f,
+                T("rte.ui.o2_mix.diluent", "DILUENT"), $"{_diluentFlowLpm:0}L/m", MinigameRenderHelpers.AmberAlert, ActiveDialIndex == 1);
 
             MinigameRenderHelpers.DrawActionButton(
                 sb, recombBtn,
@@ -183,18 +155,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         private void GetLayout(
             Rectangle canvas,
-            out Vector2[] dialCenters,
             out float dialRadius,
             out Rectangle recombBtn,
             out Rectangle lockBtn)
         {
             dialRadius = S(18f);
             float dialY = canvas.Y + S(82f);
-            dialCenters = new[]
-            {
-                new Vector2(canvas.X + canvas.Width * 0.28f, dialY),
-                new Vector2(canvas.X + canvas.Width * 0.72f, dialY)
-            };
+            _dialCenters[0] = new Vector2(canvas.X + canvas.Width * 0.28f, dialY);
+            _dialCenters[1] = new Vector2(canvas.X + canvas.Width * 0.72f, dialY);
 
             recombBtn = new Rectangle(canvas.X + Si(14), canvas.Bottom - Si(48), canvas.Width - Si(28), Si(19));
             lockBtn = new Rectangle(canvas.X + Si(14), canvas.Bottom - Si(25), canvas.Width - Si(28), Si(19));

@@ -9,6 +9,10 @@ using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations
 {
+    /// <summary>
+    /// Classe base para minigames de reparo no cliente.
+    /// Centraliza escala de UI, localização, entrada de mouse/teclado e vibração do submarino.
+    /// </summary>
     public abstract class RepairMinigameBase : IRepairMinigame
     {
         protected MinigameContext Context { get; private set; } = null!;
@@ -32,9 +36,25 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         }
 
         protected static string Tf(string key, string fallback, params object[] args)
+            => string.Format(CultureInfo.InvariantCulture, T(key, fallback), args);
+
+        /// <summary>
+        /// Calcula o deslocamento visual de vibração do submarino atenuado pela habilidade.
+        /// </summary>
+        protected Vector2 GetJitter(float strength)
         {
-            string format = T(key, fallback);
-            return string.Format(CultureInfo.InvariantCulture, format, args);
+            float skillAttenuation = 1f - 0.5f * Context.EffectiveSkillFactor;
+            return Context.MotionTracker.MechanicalJitterPixels * (strength * skillAttenuation);
+        }
+
+        protected static int CountTrue(bool[] flags)
+        {
+            int count = 0;
+            for (int i = 0; i < flags.Length; i++)
+            {
+                if (flags[i]) count++;
+            }
+            return count;
         }
 
         public void Initialize(MinigameContext context)
@@ -70,6 +90,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         }
 
         public virtual void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect) { }
+
         public virtual void OnMouseUp(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
             if (button == MinigameMouseButton.Left)
@@ -77,7 +98,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                 ActiveDialIndex = -1;
             }
         }
+
         public virtual void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect) { }
+
         public virtual void OnKeyDown(Keys key)
         {
             if (key == Keys.Space || key == Keys.Enter)
@@ -115,9 +138,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected bool TryBeginDialDrag(Vector2 mousePos, Vector2[] dialCenters, float dialRadius)
         {
+            float hitRadius = dialRadius + S(6f);
             for (int i = 0; i < dialCenters.Length; i++)
             {
-                if (Vector2.Distance(mousePos, dialCenters[i]) <= dialRadius + S(6f))
+                if (Vector2.Distance(mousePos, dialCenters[i]) <= hitRadius)
                 {
                     ActiveDialIndex = i;
                     _lastDialDragY = mousePos.Y;
@@ -142,23 +166,24 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
             float dy = _lastDialDragY - mousePos.Y;
             float threshold = S(3f);
-            if (MathF.Abs(dy) >= threshold)
+            if (MathF.Abs(dy) < threshold)
             {
-                int steps = (int)(dy / threshold);
-                _lastDialDragY -= steps * threshold;
-                stepDial(ActiveDialIndex, steps);
-                return true;
+                return false;
             }
 
-            return false;
+            int steps = (int)(dy / threshold);
+            _lastDialDragY -= steps * threshold;
+            stepDial(ActiveDialIndex, steps);
+            return true;
         }
 
         protected bool HandleDialScroll(int scrollDelta, Vector2 mousePos, Vector2[] dialCenters, float dialRadius, Action<int, int> stepDial)
         {
             int dir = scrollDelta > 0 ? 1 : -1;
+            float hitRadius = dialRadius + S(8f);
             for (int i = 0; i < dialCenters.Length; i++)
             {
-                if (Vector2.Distance(mousePos, dialCenters[i]) <= dialRadius + S(8f))
+                if (Vector2.Distance(mousePos, dialCenters[i]) <= hitRadius)
                 {
                     stepDial(i, dir);
                     return true;
@@ -167,38 +192,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             return false;
         }
 
-        protected void CompleteSuccess()
-        {
-            if (!PendingOutcome.HasValue)
-            {
-                PendingOutcome = RepairSessionOutcome.Success;
-            }
-        }
-
-        protected void CompleteFailure()
-        {
-            if (!PendingOutcome.HasValue)
-            {
-                PendingOutcome = RepairSessionOutcome.Failed;
-            }
-        }
+        protected void CompleteSuccess() => PendingOutcome ??= RepairSessionOutcome.Success;
+        protected void CompleteFailure() => PendingOutcome ??= RepairSessionOutcome.Failed;
 
         protected static float WrapAngleDegrees(float deg)
         {
             deg %= 360f;
-            if (deg < 0f) deg += 360f;
-            return deg;
+            return deg < 0f ? deg + 360f : deg;
         }
 
         protected static float ShortestAngleDiffDegrees(float a, float b)
         {
             float diff = (a - b + 180f) % 360f - 180f;
             return diff < -180f ? diff + 360f : diff;
-        }
-
-        protected bool IsMouseHeldInCanvas(Rectangle canvasRect, Vector2 mousePos)
-        {
-            return IsPrimaryMouseDown() && canvasRect.Contains(mousePos);
         }
     }
 }

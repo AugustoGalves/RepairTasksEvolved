@@ -1,6 +1,5 @@
 #if CLIENT
 using System;
-using System.Linq;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -28,8 +27,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         }
 
         private bool IsOnlyLeakIsolated =>
-            _loopIsolated[_leakingLoop] &&
-            Enumerable.Range(0, 3).All(idx => idx == _leakingLoop || !_loopIsolated[idx]);
+            _loopIsolated[_leakingLoop] && CountTrue(_loopIsolated) == 1;
 
         private bool IsPressureNominal =>
             _primaryPressureMpa >= 15.0f && _primaryPressureMpa <= 16.2f;
@@ -37,7 +35,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
             bool leakIsolated = _loopIsolated[_leakingLoop];
-            int openLoops = _loopIsolated.Count(iso => !iso);
+            int openLoops = 3 - CountTrue(_loopIsolated);
 
             float leakLoss = leakIsolated ? 0f : 0.75f;
             float makeupGain = _makeupPumpOn ? MathHelper.Lerp(0.85f, 1.15f, Context.EffectiveSkillFactor) : 0f;

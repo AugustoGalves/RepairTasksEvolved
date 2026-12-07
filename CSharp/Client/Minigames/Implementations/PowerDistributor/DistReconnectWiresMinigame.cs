@@ -46,8 +46,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 _isDragging = false;
             }
 
-            int count = _latched.Count(l => l);
-            StatusReadout = Tf("rte.ui.dist_wires.status", "PHASES LOCKED: {0}/3", count);
+            StatusReadout = Tf("rte.ui.dist_wires.status", "PHASES LOCKED: {0}/3", CountTrue(_latched));
         }
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
@@ -65,7 +64,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     _latched[phase] = true;
                     Context.Audio.PlayTorqueClick();
 
-                    if (_latched.All(l => l))
+                    if (CountTrue(_latched) == 3)
                     {
                         CompleteSuccess();
                     }
@@ -109,8 +108,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             _isDragging = false;
             UpdateLayout(canvasRect);
 
-            Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (1f - 0.55f * Context.EffectiveSkillFactor);
-            Vector2 dropPos = mousePos + jitter;
+            Vector2 dropPos = mousePos + GetJitter(1.0f);
             float snapRadius = MathHelper.Lerp(S(24f), S(32f), Context.EffectiveSkillFactor);
 
             for (int slot = 0; slot < 3; slot++)
@@ -150,7 +148,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 MinigameRenderHelpers.TextMuted,
                 0.68f * Scale);
 
-            // Desenha os bornes de destino e travas na parte inferior
             for (int slot = 0; slot < 3; slot++)
             {
                 int phase = _lugPhaseOrder[slot];
@@ -171,7 +168,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 MinigameRenderHelpers.DrawCenteredText(sb, isLocked ? "LOCK" : "OPEN", latchR.Center.ToVector2(), latchCol, 0.64f * Scale);
             }
 
-            // Desenha os terminais de origem no topo e os fios descendo para baixo
             for (int phase = 0; phase < 3; phase++)
             {
                 Rectangle baseR = _wireBaseRects[phase];
@@ -182,8 +178,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 Vector2 start = new Vector2(baseR.Center.X, baseR.Bottom);
                 if (isSel)
                 {
-                    Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (1f - 0.55f * Context.EffectiveSkillFactor);
-                    MinigameRenderHelpers.DrawSegmentedWire(sb, start, mousePos + jitter, PhaseColors[phase], 4);
+                    MinigameRenderHelpers.DrawSegmentedWire(sb, start, mousePos + GetJitter(1.0f), PhaseColors[phase], 4);
                 }
                 else if (_connected[phase])
                 {
@@ -201,7 +196,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
             for (int i = 0; i < 3; i++)
             {
-                int cx = (int)(canvas.X + colW * (i + 0.5f));
+                int cx = (int)MathF.Round(canvas.X + colW * (i + 0.5f));
                 _wireBaseRects[i] = new Rectangle(cx - boxW / 2, canvas.Y + Si(23), boxW, Si(25));
                 _lugRects[i] = new Rectangle(cx - boxW / 2, canvas.Bottom - Si(53), boxW, Si(25));
                 _latchRects[i] = new Rectangle(cx - boxW / 2, canvas.Bottom - Si(25), boxW, Si(19));

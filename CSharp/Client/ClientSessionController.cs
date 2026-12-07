@@ -13,6 +13,10 @@ using RepairTasksEvolved.Networking;
 
 namespace RepairTasksEvolved.Client
 {
+    /// <summary>
+    /// Controlador principal do lado do cliente: gerencia o ciclo de vida do overlay,
+    /// bloqueio de controles do personagem e envio de resultados ao servidor.
+    /// </summary>
     public sealed class ClientSessionController
     {
         public SubmarineMotionTracker MotionTracker { get; } = new SubmarineMotionTracker();
@@ -121,17 +125,19 @@ namespace RepairTasksEvolved.Client
                 _controlsLockedByMod = true;
             }
 
-            RepairSession session = _activeOverlay.Session;
+            CompactOverlayFrame overlay = _activeOverlay;
+            RepairSession session = overlay.Session;
             MotionTracker.Update(deltaTime, session.Item, session.Character);
-            _activeOverlay.Update(deltaTime);
+            overlay.Update(deltaTime);
 
-            if (_activeOverlay.ResolvedOutcome.HasValue && !_outcomeSubmitted)
+            if (overlay.ResolvedOutcome.HasValue && !_outcomeSubmitted)
             {
                 _outcomeSubmitted = true;
-                RepairSessionOutcome finalOutcome = _activeOverlay.ResolvedOutcome.Value;
+                RepairSessionOutcome finalOutcome = overlay.ResolvedOutcome.Value;
                 PluginEntry.Instance?.Network.SendSubmitResult(session.SessionId, finalOutcome);
 
-                if (!GameMain.IsSingleplayer)
+                // Em multiplayer fecha imediatamente; em singleplayer HandleEndMinigame já fechou o overlay.
+                if (!GameMain.IsSingleplayer && _activeOverlay == overlay)
                 {
                     if (finalOutcome == RepairSessionOutcome.Success)
                     {

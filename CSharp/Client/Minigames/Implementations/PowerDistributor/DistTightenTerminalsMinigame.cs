@@ -1,6 +1,5 @@
 #if CLIENT
 using System;
-using System.Linq;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -21,7 +20,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         private float _shearLimitNm;
         private int _activeBolt = -1;
-        private int _focusedBolt = 0;
+        private int _focusedBolt;
         private bool _wasSpaceHolding;
         private bool _clickSoundPlayedForCurrentHold;
         private float _wrenchAnimAngle;
@@ -115,7 +114,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 _boltCompleted[boltIndex] = true;
                 Context.Audio.PlayBeepSuccess();
 
-                if (_boltCompleted.All(b => b))
+                if (CountTrue(_boltCompleted) == 4)
                 {
                     CompleteSuccess();
                     return;
@@ -180,9 +179,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         private void UpdateStatusReadout()
         {
-            int done = _boltCompleted.Count(b => b);
             int idx = _activeBolt >= 0 ? _activeBolt : _focusedBolt;
-            StatusReadout = Tf("rte.ui.dist_term.status", "LUGS:{0}/4 | T{1}: {2:0}-{3:0}N·m", done, idx + 1, _targetMinNm[idx], _targetMaxNm[idx]);
+            StatusReadout = Tf("rte.ui.dist_term.status", "LUGS:{0}/4 | T{1}: {2:0}-{3:0}N·m", CountTrue(_boltCompleted), idx + 1, _targetMinNm[idx], _targetMaxNm[idx]);
         }
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)

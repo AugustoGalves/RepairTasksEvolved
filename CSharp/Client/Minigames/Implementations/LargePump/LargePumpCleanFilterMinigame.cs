@@ -2,12 +2,11 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Input;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 {
@@ -34,7 +33,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
         private float _currentProgress;
 
         private float _brushRadiusTex;
-        private bool _isMouseHeld;
         private bool _hasLastBrushPos;
         private Vector2 _lastBrushTexPos;
         private bool _completedTriggered;
@@ -55,7 +53,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
         protected override void OnInitialize()
         {
             _completedTriggered = false;
-            _isMouseHeld = false;
             _hasLastBrushPos = false;
             _audioCooldown = 0f;
             _particles.Clear();
@@ -74,7 +71,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 return;
             }
 
-            string modRoot = GetModRootDirectory();
+            string modRoot = PluginEntry.GetModRootDirectory();
             string cleanPath = Path.Combine(modRoot, "Sprites", "LargePump", "BallardTankFilterClean.png");
             string dirtyPath = Path.Combine(modRoot, "Sprites", "LargePump", "BallardTankFilterDirty.png");
 
@@ -485,44 +482,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             }
         }
 
-        public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
-        {
-            if (button == MinigameMouseButton.Left)
-            {
-                _isMouseHeld = true;
-            }
-        }
-
-        private bool IsPrimaryButtonPressed()
-        {
-            if (GameMain.Instance != null && !GameMain.Instance.IsActive)
-            {
-                _isMouseHeld = false;
-                return false;
-            }
-
-            bool rawLeftDown = Mouse.GetState().LeftButton == ButtonState.Pressed;
-            bool barotraumaLeftDown = PlayerInput.PrimaryMouseButtonDown();
-
-            if (!rawLeftDown && !barotraumaLeftDown)
-            {
-                _isMouseHeld = false;
-                return false;
-            }
-
-            if (barotraumaLeftDown)
-            {
-                _isMouseHeld = true;
-            }
-
-            return _isMouseHeld || rawLeftDown;
-        }
-
-        private Vector2 GetSubmarineJitter()
-        {
-            return Context.MotionTracker.MechanicalJitterPixels * (0.45f * (1f - 0.5f * Context.EffectiveSkillFactor));
-        }
-
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
             if (_completedTriggered || _dirtyWorkingTexture == null)
@@ -538,30 +497,23 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             UpdateParticles(deltaTime);
 
             Rectangle filterRect = GetFilterScreenRect(canvasRect);
-            bool isDown = IsPrimaryButtonPressed();
+            bool isDown = IsPrimaryMouseDown();
 
-            if (isDown)
+            if (isDown && filterRect.Contains(mousePos))
             {
-                if (filterRect.Contains(mousePos))
+                Vector2 currentTexPos = ScreenToTexture(mousePos, filterRect);
+
+                if (!_hasLastBrushPos)
                 {
-                    Vector2 currentTexPos = ScreenToTexture(mousePos, filterRect);
-
-                    if (!_hasLastBrushPos)
-                    {
-                        ApplyBrushStroke(currentTexPos, currentTexPos, filterRect);
-                        _hasLastBrushPos = true;
-                    }
-                    else
-                    {
-                        ApplyBrushStroke(_lastBrushTexPos, currentTexPos, filterRect);
-                    }
-
-                    _lastBrushTexPos = currentTexPos;
+                    ApplyBrushStroke(currentTexPos, currentTexPos, filterRect);
+                    _hasLastBrushPos = true;
                 }
                 else
                 {
-                    _hasLastBrushPos = false;
+                    ApplyBrushStroke(_lastBrushTexPos, currentTexPos, filterRect);
                 }
+
+                _lastBrushTexPos = currentTexPos;
             }
             else
             {
@@ -739,7 +691,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             if (filterRect.Contains(mousePos))
             {
                 float screenRadius = _brushRadiusTex * ((float)filterRect.Width / WorkingTextureSize);
-                bool active = IsPrimaryButtonPressed();
+                bool active = IsPrimaryMouseDown();
                 Color ringColor = active ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry;
                 MinigameRenderHelpers.DrawCircleOutline(sb, mousePos, screenRadius, ringColor, segments: 28, width: 2);
             }
@@ -832,7 +784,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 drawW = Math.Max(1, (int)MathF.Round(drawH * _textureAspect));
             }
 
-            Vector2 jitter = GetSubmarineJitter();
+            Vector2 jitter = GetJitter(0.45f);
             return new Rectangle(
                 canvasRect.Center.X - drawW / 2 + (int)MathF.Round(jitter.X),
                 canvasRect.Y + Si(2) + (maxH - drawH) / 2 + (int)MathF.Round(jitter.Y),
@@ -853,20 +805,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
         {
             int pct = (int)MathF.Floor(_currentProgress * 100f);
             StatusReadout = Tf("rte.ui.lpump_flt.status", "FILTER: {0}% / 85%", pct);
-        }
-
-        private static string GetModRootDirectory()
-        {
-            ContentPackage? pkg = ContentPackageManager.EnabledPackages.All.FirstOrDefault(p =>
-                p != null && (p.Name.Equals("Repair Tasks Evolved", StringComparison.OrdinalIgnoreCase) ||
-                              p.Name.Contains("RepairTasksEvolved", StringComparison.OrdinalIgnoreCase)));
-
-            if (pkg != null && !string.IsNullOrEmpty(pkg.Dir))
-            {
-                return pkg.Dir;
-            }
-
-            return Path.Combine("LocalMods", "RepairTasksEvolved");
         }
 
         private void DisposeTextures()

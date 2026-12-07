@@ -1,9 +1,9 @@
 using System;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Xml.Linq;
 using Barotrauma;
+using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Config
 {
@@ -14,6 +14,9 @@ namespace RepairTasksEvolved.Config
         KickClient = 2
     }
 
+    /// <summary>
+    /// Carrega e salva as configurações persistentes do mod em LocalApplicationData.
+    /// </summary>
     public sealed class ModSettings
     {
         public static ModSettings Current { get; private set; } = new ModSettings();
@@ -27,16 +30,7 @@ namespace RepairTasksEvolved.Config
         public float HandshakeTimeoutSeconds { get; set; } = 12f;
 
         private static string GetPackageDefaultsPath()
-        {
-            ContentPackage? pkg = ContentPackageManager.EnabledPackages.All
-                .FirstOrDefault(p => p.Name.Equals("Repair Tasks Evolved", StringComparison.OrdinalIgnoreCase));
-
-            string baseDir = pkg != null && !string.IsNullOrEmpty(pkg.Dir)
-                ? pkg.Dir
-                : Path.Combine("LocalMods", "RepairTasksEvolved");
-
-            return Path.Combine(baseDir, "ModSettings.xml");
-        }
+            => Path.Combine(PluginEntry.GetModRootDirectory(), "ModSettings.xml");
 
         private static string GetSettingsFilePath()
         {

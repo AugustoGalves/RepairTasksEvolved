@@ -44,6 +44,7 @@ namespace RepairTasksEvolved.Client.Minigames
             ClientMinigameFactory.Register(MinigameId.Reactor_StabilizeCoolant, () => new ReactorStabilizeCoolantMinigame());
             ClientMinigameFactory.Register(MinigameId.Reactor_CalibrateRods, () => new ReactorCalibrateRodsMinigame());
             ClientMinigameFactory.Register(MinigameId.Reactor_BalanceOutput, () => new ReactorBalanceOutputMinigame());
+            ClientMinigameFactory.Register(MinigameId.Reactor_SyncTurbine, () => new ReactorSyncTurbineMinigame());
         }
     }
 }

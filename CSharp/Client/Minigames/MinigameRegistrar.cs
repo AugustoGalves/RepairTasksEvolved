@@ -27,10 +27,10 @@ namespace RepairTasksEvolved.Client.Minigames
             ClientMinigameFactory.Register(MinigameId.Engine_ShaftSkillCheck, () => new EngineShaftSkillCheckMinigame());
 
             // Small Pump
-            ClientMinigameFactory.Register(MinigameId.SmallPump_PipeGrid3x3, () => new SmallPumpPipeGrid3x3Minigame());
+            ClientMinigameFactory.Register(MinigameId.SmallPump_PipeGrid5x5, () => new SmallPumpPipeGrid5x5Minigame());
 
             // Large / Ballast Pump
-            ClientMinigameFactory.Register(MinigameId.LargePump_PipeGrid4x4, () => new LargePumpPipeGrid4x4Minigame());
+            ClientMinigameFactory.Register(MinigameId.LargePump_PipeGrid5x5, () => new LargePumpPipeGrid5x5Minigame());
             ClientMinigameFactory.Register(MinigameId.LargePump_CleanFilter, () => new LargePumpCleanFilterMinigame());
 
             // Battery
@@ -44,7 +44,6 @@ namespace RepairTasksEvolved.Client.Minigames
             ClientMinigameFactory.Register(MinigameId.Reactor_StabilizeCoolant, () => new ReactorStabilizeCoolantMinigame());
             ClientMinigameFactory.Register(MinigameId.Reactor_CalibrateRods, () => new ReactorCalibrateRodsMinigame());
             ClientMinigameFactory.Register(MinigameId.Reactor_BalanceOutput, () => new ReactorBalanceOutputMinigame());
-            ClientMinigameFactory.Register(MinigameId.Reactor_SyncTurbine, () => new ReactorSyncTurbineMinigame());
         }
     }
 }

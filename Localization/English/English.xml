@@ -39,7 +39,7 @@
   <rte.cat.nuclear_reactor>Nuclear Reactor</rte.cat.nuclear_reactor>
 
   <!-- ===================================================================== -->
-  <!-- 3. TITLES OF THE 27 MINIGAMES (Aligned with MinigameCatalog.cs)       -->
+  <!-- 3. TITLES OF THE MINIGAMES (Aligned with MinigameCatalog.cs)          -->
   <!-- ===================================================================== -->
 
   <!-- 5.1 Status Monitor (2) -->
@@ -62,13 +62,13 @@
   <rte.mg.engine_lubricate>ISO VG Viscosity &amp; Line Bleeding</rte.mg.engine_lubricate>
 
   <!-- 5.5 Small Pump (4) -->
-  <rte.mg.spump_grid>3×3 Hydraulic Pipe Grid</rte.mg.spump_grid>
+  <rte.mg.spump_grid>5×5 Hydraulic Pipe Grid</rte.mg.spump_grid>
   <rte.mg.spump_impeller>Impeller Rotation &amp; Centrifugal Priming</rte.mg.spump_impeller>
   <rte.mg.spump_filter>ΔP Bypass &amp; Filter Backwash</rte.mg.spump_filter>
   <rte.mg.spump_seal>Mechanical Seal Axial Preload</rte.mg.spump_seal>
 
   <!-- 5.6 Ballast / Large Pumps (2) -->
-  <rte.mg.lpump_grid>4×4 Ballast Grid &amp; NRV Check Valve</rte.mg.lpump_grid>
+  <rte.mg.lpump_grid>5×5 Ballast Grid &amp; NRV Check Valve</rte.mg.lpump_grid>
   <rte.mg.lpump_filter>Ballast Tank Filter Cleaning</rte.mg.lpump_filter>
 
   <!-- 5.7 Batteries (3) -->
@@ -81,10 +81,9 @@
   <rte.mg.o2_filters>Molecular Sieve Purge &amp; Regeneration</rte.mg.o2_filters>
   <rte.mg.o2_seals>High-Pressure O₂ Line Sealing</rte.mg.o2_seals>
 
-  <!-- 5.9 Nuclear Reactor (4) -->
+  <!-- 5.9 Nuclear Reactor (3) -->
   <rte.mg.rx_coolant>Primary ΔT &amp; Subcooling Margin</rte.mg.rx_coolant>
   <rte.mg.rx_rods>Control Rod Calibration &amp; SCRAM</rte.mg.rx_rods>
-  <rte.mg.rx_turbine>Turbine Phase Synchronization</rte.mg.rx_turbine>
   <rte.mg.rx_output>Load &amp; Output Power Balancing (kW)</rte.mg.rx_output>
 
   <!-- ===================================================================== -->
@@ -178,7 +177,7 @@
   <rte.ui.eng_lub.purge_closed>BLEED:CL</rte.ui.eng_lub.purge_closed>
   <rte.ui.eng_lub.pump>PUMP</rte.ui.eng_lub.pump>
 
-  <!-- 5.5 Small Pump: 3x3 Hydraulic Grid (SmallPump_PipeGrid3x3) -->
+  <!-- 5.5 Small Pump: Hydraulic Grid (SmallPump_PipeGrid5x5) -->
   <rte.ui.spump_g.status>SUCTION -&gt; DISCHARGE</rte.ui.spump_g.status>
   <rte.ui.spump_g.test>TEST FLOW [SPACE]</rte.ui.spump_g.test>
 
@@ -218,8 +217,8 @@
   <rte.ui.spump_seal.spring>2. SPRING: {0:0.0} / 3.5mm</rte.ui.spump_seal.spring>
   <rte.ui.spump_seal.cross>3. CROSS</rte.ui.spump_seal.cross>
 
-  <!-- 5.6 Ballast / Large Pumps: 4x4 Ballast Grid (LargePump_PipeGrid4x4) -->
-  <rte.ui.lpump_g.status>BALLAST 4x4 + NRV CHECK</rte.ui.lpump_g.status>
+  <!-- 5.6 Ballast / Large Pumps: 5x5 Ballast Grid (LargePump_PipeGrid5x5) -->
+  <rte.ui.lpump_g.status>BALLAST 5x5 + NRV CHECK</rte.ui.lpump_g.status>
   <rte.ui.lpump_g.pressurize>PRESSURIZE BALLAST [SPACE]</rte.ui.lpump_g.pressurize>
 
   <!-- 5.7 Batteries: Cell Balancing (Battery_BalanceCells) -->
@@ -304,9 +303,6 @@
   <rte.ui.rx_rods.tilt>ASYMMETRY</rte.ui.rx_rods.tilt>
   <rte.ui.rx_rods.lock_ok>LOCK CRITICALITY [OK]</rte.ui.rx_rods.lock_ok>
   <rte.ui.rx_rods.lock>LOCK CRITICALITY</rte.ui.rx_rods.lock>
-
-  <!-- 5.9 Nuclear Reactor: Turbine Sync (Reactor_SyncTurbine) -->
-  <rte.ui.rx_turb.close>CLOSE BREAKER [SPACE]</rte.ui.rx_turb.close>
 
   <!-- 5.9 Nuclear Reactor: Load Balancing (Reactor_BalanceOutput) -->
   <rte.ui.rx_out.power>OUTPUT: {0:0.0} MW (LOAD: {1:0.0} MW)</rte.ui.rx_out.power>

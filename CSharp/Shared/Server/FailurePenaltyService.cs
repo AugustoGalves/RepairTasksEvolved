@@ -1,4 +1,3 @@
-using System.Linq;
 using Barotrauma;
 using Barotrauma.Items.Components;
 using RepairTasksEvolved.Config;
@@ -7,6 +6,10 @@ namespace RepairTasksEvolved.Server
 {
     public static class FailurePenaltyService
     {
+        private static readonly Identifier ElectricShockId = "electricshock".ToIdentifier();
+        private static readonly Identifier BurnId = "burn".ToIdentifier();
+        private static readonly Identifier StunId = "stun".ToIdentifier();
+
         public static void ApplyFailurePenalty(Item item, Repairable repairable, Character? character)
         {
             if (item == null || item.Removed)
@@ -53,19 +56,17 @@ namespace RepairTasksEvolved.Server
 
             Limb targetLimb = character.AnimController.MainLimb;
 
-            AfflictionPrefab? shockPrefab = AfflictionPrefab.Prefabs.FirstOrDefault(p =>
-                p.Identifier == "electricshock" || p.Identifier == "burn");
-
-            if (shockPrefab != null)
+            if (AfflictionPrefab.Prefabs.TryGet(ElectricShockId, out AfflictionPrefab? shockPrefab) ||
+                AfflictionPrefab.Prefabs.TryGet(BurnId, out shockPrefab))
             {
-                Affliction shock = shockPrefab.Instantiate(18f);
-                character.CharacterHealth.ApplyAffliction(targetLimb, shock, allowStacking: true);
+                if (shockPrefab != null)
+                {
+                    Affliction shock = shockPrefab.Instantiate(18f);
+                    character.CharacterHealth.ApplyAffliction(targetLimb, shock, allowStacking: true);
+                }
             }
 
-            AfflictionPrefab? stunPrefab = AfflictionPrefab.Prefabs.FirstOrDefault(p =>
-                p.Identifier == "stun");
-
-            if (stunPrefab != null)
+            if (AfflictionPrefab.Prefabs.TryGet(StunId, out AfflictionPrefab? stunPrefab) && stunPrefab != null)
             {
                 Affliction stun = stunPrefab.Instantiate(2.5f);
                 character.CharacterHealth.ApplyAffliction(targetLimb, stun, allowStacking: true);

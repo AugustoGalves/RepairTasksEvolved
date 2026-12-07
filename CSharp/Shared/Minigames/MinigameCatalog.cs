@@ -34,10 +34,10 @@ namespace RepairTasksEvolved.Minigames
         Engine_ShaftSkillCheck = 9,
 
         // Small Pump (1)
-        SmallPump_PipeGrid3x3 = 12,
+        SmallPump_PipeGrid5x5 = 12,
 
         // Ballast / Large Pumps (2)
-        LargePump_PipeGrid4x4 = 16,
+        LargePump_PipeGrid5x5 = 16,
         LargePump_CleanFilter = 17,
 
         // Batteries (1)
@@ -117,10 +117,10 @@ namespace RepairTasksEvolved.Minigames
             Register(new MinigameDescriptor(MinigameId.Engine_ShaftSkillCheck, EquipmentCategory.Engine, "rte.mg.engine_shaft_check", "mechanical", 1.0f, 1.5f, 0.75f, 268, 244));
 
             // Small Pump (1)
-            Register(new MinigameDescriptor(MinigameId.SmallPump_PipeGrid3x3, EquipmentCategory.SmallPump, "rte.mg.spump_grid", "mechanical", 1.0f, 0.9f, 0.50f, 264, 236));
+            Register(new MinigameDescriptor(MinigameId.SmallPump_PipeGrid5x5, EquipmentCategory.SmallPump, "rte.mg.spump_grid", "mechanical", 1.0f, 0.9f, 0.50f, 264, 236));
 
             // Ballast / Large Pumps (2)
-            Register(new MinigameDescriptor(MinigameId.LargePump_PipeGrid4x4, EquipmentCategory.LargePump, "rte.mg.lpump_grid", "mechanical", 1.1f, 1.1f, 0.55f, 272, 240));
+            Register(new MinigameDescriptor(MinigameId.LargePump_PipeGrid5x5, EquipmentCategory.LargePump, "rte.mg.lpump_grid", "mechanical", 1.1f, 1.1f, 0.55f, 272, 240));
             Register(new MinigameDescriptor(MinigameId.LargePump_CleanFilter, EquipmentCategory.LargePump, "rte.mg.lpump_filter", "mechanical", 1.0f, 1.2f, 0.55f, 272, 240));
 
             // Batteries (1)

@@ -181,7 +181,14 @@ namespace RepairTasksEvolved.Client.UI
 
         public void Dispose()
         {
+            GUI.PreventPauseMenuToggle = false;
             (_minigame as IDisposable)?.Dispose();
+        }
+
+        private void SetOutcome(RepairSessionOutcome outcome)
+        {
+            ResolvedOutcome = outcome;
+            GUI.PreventPauseMenuToggle = false;
         }
 
         private static bool IsPrimaryMouseDown()
@@ -362,7 +369,7 @@ namespace RepairTasksEvolved.Client.UI
                 _wasRightDown = true;
                 if (activeMenu == null)
                 {
-                    ResolvedOutcome = RepairSessionOutcome.Cancelled;
+                    SetOutcome(RepairSessionOutcome.Cancelled);
                     return;
                 }
             }
@@ -374,7 +381,7 @@ namespace RepairTasksEvolved.Client.UI
                 _wasEscapeDown = true;
                 if (activeMenu == null)
                 {
-                    ResolvedOutcome = RepairSessionOutcome.Cancelled;
+                    SetOutcome(RepairSessionOutcome.Cancelled);
                     return;
                 }
             }
@@ -426,7 +433,7 @@ namespace RepairTasksEvolved.Client.UI
 
             if (_minigame.PendingOutcome.HasValue)
             {
-                ResolvedOutcome = _minigame.PendingOutcome.Value;
+                SetOutcome(_minigame.PendingOutcome.Value);
             }
         }
 

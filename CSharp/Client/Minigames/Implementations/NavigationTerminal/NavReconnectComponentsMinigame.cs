@@ -216,9 +216,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private void RotateHoveredOrActiveChip(Vector2 mousePos, Rectangle canvasRect, int dir)
         {
             int targetIdx = _draggingChip;
-            if (targetIdx < 0 && canvasRect != Rectangle.Empty)
+            if (targetIdx < 0)
             {
-                UpdateLayout(canvasRect);
+                if (canvasRect != Rectangle.Empty)
+                {
+                    UpdateLayout(canvasRect);
+                }
+
                 for (int i = 0; i < 2; i++)
                 {
                     if (!_chips[i].Soldered && (_trayRects[i].Contains(mousePos) || _socketRects[i].Contains(mousePos)))

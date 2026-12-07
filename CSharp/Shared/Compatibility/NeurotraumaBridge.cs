@@ -48,25 +48,29 @@ namespace RepairTasksEvolved.Compatibility
                 string id = affliction.Identifier.Value;
                 float normStrength = affliction.Strength / Math.Max(1f, affliction.Prefab.MaxStrength);
 
-                if (id.IndexOf("tremor", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    id.IndexOf("seizure", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    id.IndexOf("psychosis", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    id.IndexOf("concussion", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    id.IndexOf("drunk", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                    id.IndexOf("opiatewithdrawal", StringComparison.OrdinalIgnoreCase) >= 0)
+                if (ContainsAny(id, "tremor", "seizure", "psychosis", "concussion", "drunk", "opiatewithdrawal"))
                 {
                     penalty += 0.25f * normStrength;
                 }
-                else if (id.IndexOf("fracture", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         id.IndexOf("dislocation", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         id.IndexOf("burn", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         id.IndexOf("laceration", StringComparison.OrdinalIgnoreCase) >= 0)
+                else if (ContainsAny(id, "fracture", "dislocation", "burn", "laceration"))
                 {
                     penalty += 0.15f * normStrength;
                 }
             }
 
             return Math.Clamp(penalty, 0f, 0.35f);
+        }
+
+        private static bool ContainsAny(string source, params string[] tokens)
+        {
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                if (source.IndexOf(tokens[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 }

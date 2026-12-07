@@ -26,7 +26,7 @@
   <rte.cat.nuclear_reactor>Reator Nuclear</rte.cat.nuclear_reactor>
 
   <!-- ===================================================================== -->
-  <!-- 3. TÍTULOS DOS 27 MINIGAMES (Alinhados com MinigameCatalog.cs)        -->
+  <!-- 3. TÍTULOS DOS MINIGAMES (Alinhados com MinigameCatalog.cs)           -->
   <!-- ===================================================================== -->
 
   <!-- 5.1 Status Monitor (2) -->
@@ -49,7 +49,7 @@
   <rte.mg.engine_lubricate>Viscosidade ISO VG e Purga de Linha</rte.mg.engine_lubricate>
 
   <!-- 5.5 Small Pump (4) -->
-  <rte.mg.spump_grid>Circuito Hidráulico em Grade 3×3</rte.mg.spump_grid>
+  <rte.mg.spump_grid>Circuito Hidráulico em Grade 5×5</rte.mg.spump_grid>
   <rte.mg.spump_impeller>Rotação de Pás e Escorva Centrífuga</rte.mg.spump_impeller>
   <rte.mg.spump_filter>Bypass e Retrolavagem por ΔP</rte.mg.spump_filter>
   <rte.mg.spump_seal>Pré-Carga Axial de Selo Mecânico</rte.mg.spump_seal>
@@ -68,10 +68,9 @@
   <rte.mg.o2_filters>Purga e Troca de Filtros Moleculares</rte.mg.o2_filters>
   <rte.mg.o2_seals>Vedação de Linha de Alta Pressão O₂</rte.mg.o2_seals>
 
-  <!-- 5.9 Nuclear Reactor (4) -->
+  <!-- 5.9 Nuclear Reactor (3) -->
   <rte.mg.rx_coolant>ΔT Primário e Margem de Sub-Resfriamento</rte.mg.rx_coolant>
   <rte.mg.rx_rods>Calibração de Barras de Controle e SCRAM</rte.mg.rx_rods>
-  <rte.mg.rx_turbine>Sincronismo de Fase da Turbina</rte.mg.rx_turbine>
   <rte.mg.rx_output>Balanceamento de Carga e Saída (kW)</rte.mg.rx_output>
 
   <!-- ===================================================================== -->
@@ -165,7 +164,7 @@
   <rte.ui.eng_lub.purge_closed>PURGA:FC</rte.ui.eng_lub.purge_closed>
   <rte.ui.eng_lub.pump>BOMBEAR</rte.ui.eng_lub.pump>
 
-  <!-- 5.5 Small Pump: Grade Hidráulica 3x3 (SmallPump_PipeGrid3x3) -->
+  <!-- 5.5 Small Pump: Grade Hidráulica (SmallPump_PipeGrid5x5) -->
   <rte.ui.spump_g.status>SUCÇÃO -&gt; RECALQUE</rte.ui.spump_g.status>
   <rte.ui.spump_g.test>TESTAR FLUXO [ESPAÇO]</rte.ui.spump_g.test>
 
@@ -205,8 +204,8 @@
   <rte.ui.spump_seal.spring>2. MOLA: {0:0.0} / 3.5mm</rte.ui.spump_seal.spring>
   <rte.ui.spump_seal.cross>3. CRUZADO</rte.ui.spump_seal.cross>
 
-  <!-- 5.6 Ballast / Large Pumps: Grade de Lastro 4x4 (LargePump_PipeGrid4x4) -->
-  <rte.ui.lpump_g.status>LASTRO 4x4 + RET. NRV</rte.ui.lpump_g.status>
+  <!-- 5.6 Ballast / Large Pumps: Grade de Lastro 5x5 (LargePump_PipeGrid4x4) -->
+  <rte.ui.lpump_g.status>LASTRO 5x5 + RET. NRV</rte.ui.lpump_g.status>
   <rte.ui.lpump_g.pressurize>PRESSURIZAR LASTRO [ESPAÇO]</rte.ui.lpump_g.pressurize>
 
   <!-- 5.7 Batteries: Balanceamento de Células (Battery_BalanceCells) -->
@@ -291,9 +290,6 @@
   <rte.ui.rx_rods.tilt>ASSIMETRIA</rte.ui.rx_rods.tilt>
   <rte.ui.rx_rods.lock_ok>TRAVAR CRITICIDADE [OK]</rte.ui.rx_rods.lock_ok>
   <rte.ui.rx_rods.lock>TRAVAR CRITICIDADE</rte.ui.rx_rods.lock>
-
-  <!-- 5.9 Nuclear Reactor: Sincronismo de Turbina (Reactor_SyncTurbine) -->
-  <rte.ui.rx_turb.close>FECHAR DISJUNTOR [ESPAÇO]</rte.ui.rx_turb.close>
 
   <!-- 5.9 Nuclear Reactor: Balanceamento de Carga (Reactor_BalanceOutput) -->
   <rte.ui.rx_out.power>POTÊNCIA: {0:0.0} MW (CARGA: {1:0.0} MW)</rte.ui.rx_out.power>

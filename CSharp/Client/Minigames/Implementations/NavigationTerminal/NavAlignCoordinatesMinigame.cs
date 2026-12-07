@@ -78,10 +78,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             GetLayout(canvasRect, out Rectangle gridRect, out Rectangle r1Minus, out Rectangle r1Plus, out Rectangle r2Minus, out Rectangle r2Plus);
 
-            if (r1Minus.Contains(mousePos)) { AdjustR1(-25f); return; }
-            if (r1Plus.Contains(mousePos)) { AdjustR1(25f); return; }
-            if (r2Minus.Contains(mousePos)) { AdjustR2(-25f); return; }
-            if (r2Plus.Contains(mousePos)) { AdjustR2(25f); return; }
+            if (r1Minus.Contains(mousePos)) { AdjustRadius(ref _selectedR1Meters, -25f); return; }
+            if (r1Plus.Contains(mousePos)) { AdjustRadius(ref _selectedR1Meters, 25f); return; }
+            if (r2Minus.Contains(mousePos)) { AdjustRadius(ref _selectedR2Meters, -25f); return; }
+            if (r2Plus.Contains(mousePos)) { AdjustRadius(ref _selectedR2Meters, 25f); return; }
 
             if (gridRect.Contains(mousePos))
             {
@@ -102,20 +102,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         {
             int dir = scrollDelta > 0 ? 1 : -1;
             if (mousePos.Y < canvasRect.Center.Y)
-                AdjustR1(dir * 25f);
+                AdjustRadius(ref _selectedR1Meters, dir * 25f);
             else
-                AdjustR2(dir * 25f);
+                AdjustRadius(ref _selectedR2Meters, dir * 25f);
         }
 
-        private void AdjustR1(float delta)
+        private void AdjustRadius(ref float radius, float delta)
         {
-            _selectedR1Meters = Math.Clamp(_selectedR1Meters + delta, 50f, 550f);
-            Context.Audio.PlayDialTick();
-        }
-
-        private void AdjustR2(float delta)
-        {
-            _selectedR2Meters = Math.Clamp(_selectedR2Meters + delta, 50f, 550f);
+            radius = Math.Clamp(radius + delta, 50f, 550f);
             Context.Audio.PlayDialTick();
         }
 

@@ -1,17 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  =============================================================================
-  Repair Tasks Evolved — Локализация на русском языке (RU)
-  =============================================================================
-  Важные правила:
-  1. Плейсхолдеры ({0}, {1}, {0:0.0} и т. д.) форматируются через string.Format()
-     в C#. Не удаляйте и не меняйте порядок числовых индексов.
-  2. Символы '<' и '>' внутри текста ДОЛЖНЫ быть экранированы как '&lt;' и
-     '&gt;', чтобы XML оставался корректным для парсера Barotrauma.
-  3. Тексты внутреннего интерфейса (rte.ui.*) адаптированы по длине, чтобы
-     помещаться в панели мини-игр без выхода за границы элементов.
-  =============================================================================
--->
 <infotexts language="Russian" nowhitespace="false" translatedname="Русский">
 
   <!-- ===================================================================== -->
@@ -21,6 +8,7 @@
   <rte.cancel_hint>ПКМ / ESC: Отмена</rte.cancel_hint>
   <rte.unmodded_blocked>На этом сервере для ремонта оборудования требуется мод «Repair Tasks Evolved».</rte.unmodded_blocked>
   <rte.unmodded_kick>Отключено: сервер требует мод «Repair Tasks Evolved».</rte.unmodded_kick>
+  <rte.kick_reason>Отключено: сервер требует мод «Repair Tasks Evolved».</rte.kick_reason>
   <rte.item_busy>Это оборудование уже ремонтируется другим членом экипажа.</rte.item_busy>
 
   <!-- ===================================================================== -->
@@ -39,53 +27,42 @@
   <rte.cat.nuclear_reactor>Ядерный реактор</rte.cat.nuclear_reactor>
 
   <!-- ===================================================================== -->
-  <!-- 3. НАЗВАНИЯ 27 МИНИ-ИГР (Соответствуют MinigameCatalog.cs)            -->
+  <!-- 3. НАЗВАНИЯ 16 АКТИВНЫХ МИНИ-ИГР (Соответствуют MinigameCatalog.cs)   -->
   <!-- ===================================================================== -->
 
-  <!-- 5.1 Status Monitor (2) -->
-  <rte.mg.monitor_calibrate>Синтез сигнала (A / λ / φ)</rte.mg.monitor_calibrate>
+  <!-- 3.1 Status Monitor (2) -->
+  <rte.mg.monitor_calibrate>Синтез сигнала (A / f / φ)</rte.mg.monitor_calibrate>
   <rte.mg.monitor_cables>Шина RS-485 и терминатор 120 Ом</rte.mg.monitor_cables>
 
-  <!-- 5.2 Navigation Terminal (3) -->
+  <!-- 3.2 Navigation Terminal (3) -->
   <rte.mg.nav_gyroscope>Юстировка прецессии гироскопа (ИНС)</rte.mg.nav_gyroscope>
   <rte.mg.nav_coordinates>Гидроакустическая триангуляция сонара</rte.mg.nav_coordinates>
   <rte.mg.nav_components>Ориентация ИС и эвтектическая пайка</rte.mg.nav_components>
 
-  <!-- 5.3 Power Distributor / Junction Box (3) -->
+  <!-- 3.3 Power Distributor / Junction Box (2) -->
   <rte.mg.dist_wires>Блокировка трёхфазной шины</rte.mg.dist_wires>
   <rte.mg.dist_terminals>Затяжка динамометрическим ключом (Н·м)</rte.mg.dist_terminals>
-  <rte.mg.dist_fuses>Подбор предохранителей (I = P/V)</rte.mg.dist_fuses>
 
-  <!-- 5.4 Engine (3) -->
-  <rte.mg.engine_shaft>Центровка вала индикатором часового типа</rte.mg.engine_shaft>
-  <rte.mg.engine_bearings>Индукционный нагрев и посадка подшипника</rte.mg.engine_bearings>
-  <rte.mg.engine_lubricate>Вязкость ISO VG и прокачка магистрали</rte.mg.engine_lubricate>
+  <!-- 3.4 Engine (1) -->
+  <rte.mg.engine_shaft_check>Муфта вала и синхронизация фазы</rte.mg.engine_shaft_check>
 
-  <!-- 5.5 Small Pump (4) -->
-  <rte.mg.spump_grid>Гидравлическая схема 3×3</rte.mg.spump_grid>
-  <rte.mg.spump_impeller>Вращение крыльчатки и заливка насоса</rte.mg.spump_impeller>
-  <rte.mg.spump_filter>Байпас и обратная промывка по ΔP</rte.mg.spump_filter>
-  <rte.mg.spump_seal>Осевой преднатяг торцевого уплотнения</rte.mg.spump_seal>
+  <!-- 3.5 Small Pump (1) -->
+  <rte.mg.spump_grid>Гидравлическая схема 5×5</rte.mg.spump_grid>
 
-  <!-- 5.6 Ballast / Large Pumps (2) -->
-  <rte.mg.lpump_grid>Балластная схема 4×4 и обратный клапан</rte.mg.lpump_grid>
+  <!-- 3.6 Ballast / Large Pumps (2) -->
+  <rte.mg.lpump_grid>Балластная схема 5×5 и клапан NRV</rte.mg.lpump_grid>
   <rte.mg.lpump_filter>Очистка фильтра балластной цистерны</rte.mg.lpump_filter>
 
-  <!-- 5.7 Batteries (3) -->
+  <!-- 3.7 Batteries (1) -->
   <rte.mg.bat_cells>Балансировка ячеек и заряда</rte.mg.bat_cells>
-  <rte.mg.bat_bus>Замена шин и клемм</rte.mg.bat_bus>
-  <rte.mg.bat_charger>Калибровка зарядного выпрямителя</rte.mg.bat_charger>
 
-  <!-- 5.8 Oxygen Generator (3) -->
+  <!-- 3.8 Oxygen Generator (2) -->
   <rte.mg.o2_mix>Калибровка газовой смеси O₂ / N₂</rte.mg.o2_mix>
-  <rte.mg.o2_filters>Продувка и регенерация молекулярных фильтров</rte.mg.o2_filters>
   <rte.mg.o2_seals>Герметизация линии O₂ высокого давления</rte.mg.o2_seals>
 
-  <!-- 5.9 Nuclear Reactor (4) -->
-  <rte.mg.rx_coolant>ΔT первого контура и запас до кипения</rte.mg.rx_coolant>
-  <rte.mg.rx_rods>Калибровка стержней СУЗ и АЗ (SCRAM)</rte.mg.rx_rods>
-  <rte.mg.rx_turbine>Синхронизация фазы турбины</rte.mg.rx_turbine>
-  <rte.mg.rx_output>Балансировка нагрузки и мощности (кВт)</rte.mg.rx_output>
+  <!-- 3.9 Nuclear Reactor (2) -->
+  <rte.mg.rx_minesweeper>Диагностика датчиков активной зоны</rte.mg.rx_minesweeper>
+  <rte.mg.rx_pipe>Матрица охлаждения 7×7</rte.mg.rx_pipe>
 
   <!-- ===================================================================== -->
   <!-- 4. ИНТЕРФЕЙС ЛОББИ И НАСТРОЙКИ МУЛЬТИПЛЕЕРА                           -->
@@ -97,161 +74,77 @@
   <rte.lobby.skill_bypass>Обход по навыку (≥40% / +30)</rte.lobby.skill_bypass>
 
   <!-- ===================================================================== -->
-  <!-- 5. ВНУТРЕННИЙ ИНТЕРФЕЙС МИНИ-ИГР (По типам оборудования)              -->
+  <!-- 5. ВНУТРЕННИЙ ИНТЕРФЕЙС МИНИ-ИГР (Согласовано с кодом C#)             -->
   <!-- ===================================================================== -->
 
-  <!-- 5.1 Status Monitor: Синтез сигнала (Monitor_CalibrateSensors) -->
-  <rte.ui.mon_cal.target>ЦЕЛЬ: A={0:0}мВ  λ={1:0}мм  φ={2:0}°</rte.ui.mon_cal.target>
+  <!-- 5.1 Status Monitor: Синтез сигнала (MonitorCalibrateSensorsMinigame) -->
+  <rte.ui.mon_cal.header>СИНТЕЗ СИГНАЛА</rte.ui.mon_cal.header>
+  <rte.ui.mon_cal.freq>ЧАСТ [f]</rte.ui.mon_cal.freq>
   <rte.ui.mon_cal.amp>АМП [A]</rte.ui.mon_cal.amp>
-  <rte.ui.mon_cal.wave>ВОЛНА [λ]</rte.ui.mon_cal.wave>
   <rte.ui.mon_cal.phase>ФАЗА [φ]</rte.ui.mon_cal.phase>
-  <rte.ui.mon_cal.lock_ok>ЗАФИКСИРОВАТЬ [OK]</rte.ui.mon_cal.lock_ok>
-  <rte.ui.mon_cal.lock>ЗАФИКСИРОВАТЬ</rte.ui.mon_cal.lock>
+  <rte.ui.mon_cal.confirm>ЗАФИКСИРОВАТЬ</rte.ui.mon_cal.confirm>
+  <rte.ui.mon_cal.locked>ЗАФИКС.</rte.ui.mon_cal.locked>
+  <rte.ui.mon_cal.tuning>НАСТРОЙКА</rte.ui.mon_cal.tuning>
+  <rte.ui.mon_cal.status_sync>ФАЗА СИНХРОНИЗИРОВАНА — ПОДТВ.</rte.ui.mon_cal.status_sync>
+  <rte.ui.mon_cal.status_desync>ВЫРОВН. f={0:0.0}Гц A={1:0}% φ={2:0}°</rte.ui.mon_cal.status_desync>
 
-  <!-- 5.1 Status Monitor: Шина RS-485 (Monitor_ReconnectCables) -->
+  <!-- 5.1 Status Monitor: Шина RS-485 (MonitorReconnectCablesMinigame) -->
   <rte.ui.mon_cab.status_eol>ШИНА: КОНЕЦ ЛИНИИ</rte.ui.mon_cab.status_eol>
   <rte.ui.mon_cab.status_stub>ШИНА: ОТВЕТВЛЕНИЕ</rte.ui.mon_cab.status_stub>
   <rte.ui.mon_cab.topo_eol>КОНЕЦ ЛИНИИ (120 Ом)</rte.ui.mon_cab.topo_eol>
   <rte.ui.mon_cab.topo_stub>ОТВЕТВЛЕНИЕ (БЕЗ 120 Ом)</rte.ui.mon_cab.topo_stub>
   <rte.ui.mon_cab.test>ТЕСТ ШИНЫ</rte.ui.mon_cab.test>
 
-  <!-- 5.2 Navigation Terminal: Гироскоп ИНС (Nav_CalibrateGyroscope) -->
+  <!-- 5.2 Navigation Terminal: Гироскоп ИНС (NavCalibrateGyroscopeMinigame) -->
   <rte.ui.nav_gyro.status>ДРЕЙФ Δψ/Δt: {0:+0.0;-0.0;0.0}°/м</rte.ui.nav_gyro.status>
   <rte.ui.nav_gyro.lock_ok>ЗАБЛОК. КАРДАН [OK]</rte.ui.nav_gyro.lock_ok>
   <rte.ui.nav_gyro.lock>ЗАБЛОК. КАРДАН</rte.ui.nav_gyro.lock>
 
-  <!-- 5.2 Navigation Terminal: Пайка ИС (Nav_ReconnectComponents) -->
+  <!-- 5.2 Navigation Terminal: Триангуляция сонара (NavAlignCoordinatesMinigame) -->
+  <rte.ui.nav_coord.echoes>T1:{0}мс | T2:{1}мс</rte.ui.nav_coord.echoes>
+  <rte.ui.nav_coord.status>R1:{0:0}м | R2:{1:0}м</rte.ui.nav_coord.status>
+
+  <!-- 5.2 Navigation Terminal: Пайка ИС (NavReconnectComponentsMinigame) -->
   <rte.ui.nav_comp.status>ЭВТЕКТИКА: 185-225°C</rte.ui.nav_comp.status>
   <rte.ui.nav_comp.hint>КОЛЕСО/Q-E: ПОВОРОТ КЛЮЧА | УДЕРЖ.: ПАЙКА</rte.ui.nav_comp.hint>
   <rte.ui.nav_comp.socket>СОКЕТ U{0}</rte.ui.nav_comp.socket>
 
-  <!-- 5.3 Power Distributor: Трёхфазная шина (Dist_ReconnectWires) -->
-  <rte.ui.dist_wires.status>ФАЗЫ ЗАФИКС.: {0}/3</rte.ui.dist_wires.status>
-  <rte.ui.dist_wires.hint>ПОДКЛЮЧИТЕ ФАЗУ И ЗАКРОЙТЕ ЗАЩЁЛКУ</rte.ui.dist_wires.hint>
+  <!-- 5.3 Power Distributor: Трёхфазная шина (DistReconnectWiresMinigame) -->
+  <rte.ui.dist_wire.in_bus>ВХ. ШИНА</rte.ui.dist_wire.in_bus>
+  <rte.ui.dist_wire.out_bus>ВЫХ. ШИНА</rte.ui.dist_wire.out_bus>
+  <rte.ui.dist_wire.status>ФАЗЫ ЗАФИКС.: {0}/3</rte.ui.dist_wire.status>
 
-  <!-- 5.3 Power Distributor: Динамометрический ключ (Dist_TightenTerminals) -->
+  <!-- 5.3 Power Distributor: Динамометрический ключ (DistTightenTerminalsMinigame) -->
   <rte.ui.dist_term.status>КЛЕММЫ:{0}/4 | T{1}: {2:0}-{3:0}Н·м</rte.ui.dist_term.status>
-  <rte.ui.dist_term.nominal>НОМИН. МОМЕНТ: {0:0.0} - {1:0.0} Н·м</rte.ui.dist_term.nominal>
   <rte.ui.dist_term.target_lug>ЦЕЛЬ T{0}: {1:0.0} - {2:0.0} Н·м</rte.ui.dist_term.target_lug>
-  <rte.ui.dist_term.hold>УДЕРЖИВАЙТЕ ЛЮБОЙ БОЛТ</rte.ui.dist_term.hold>
   <rte.ui.dist_term.click>ЩЕЛЧОК!</rte.ui.dist_term.click>
 
-  <!-- 5.3 Power Distributor: Предохранители (Dist_ReplaceFuses) -->
-  <rte.ui.dist_fuses.status>ПРЕДОХР.: I &gt;= P / V</rte.ui.dist_fuses.status>
-  <rte.ui.dist_fuses.status_isolate>1. ОТКЛ. РУБИЛЬНИК | I &gt;= P/V</rte.ui.dist_fuses.status_isolate>
-  <rte.ui.dist_fuses.status_live>ПОД НАПРЯЖЕНИЕМ — ОТКЛЮЧИТЕ</rte.ui.dist_fuses.status_live>
-  <rte.ui.dist_fuses.status_safe>ШИНА ОБЕСТОЧЕНА — ЗАМЕНИТЕ</rte.ui.dist_fuses.status_safe>
-  <rte.ui.dist_fuses.status_testing>ПОДАЧА НАПРЯЖЕНИЯ...</rte.ui.dist_fuses.status_testing>
-  <rte.ui.dist_fuses.breaker_live>РУБИЛЬНИК: ВКЛ [ОТКЛ.]</rte.ui.dist_fuses.breaker_live>
-  <rte.ui.dist_fuses.breaker_safe>РУБИЛЬНИК: ОТКЛ [БЕЗОПАСНО]</rte.ui.dist_fuses.breaker_safe>
-  <rte.ui.dist_fuses.empty>ПУСТО</rte.ui.dist_fuses.empty>
-  <rte.ui.dist_fuses.energize>ПОДАТЬ ПИТАНИЕ</rte.ui.dist_fuses.energize>
-  <rte.ui.dist_fuses.testing_btn>ПРОВЕРКА НАГРУЗКИ...</rte.ui.dist_fuses.testing_btn>
+  <!-- 5.4 Engine: Муфта вала (EngineShaftSkillCheckMinigame) -->
+  <rte.ui.eng_shaft.header>МУФТА ВАЛА</rte.ui.eng_shaft.header>
+  <rte.ui.eng_shaft.status>ФИКСАТОРЫ: {0}/{1}</rte.ui.eng_shaft.status>
+  <rte.ui.eng_shaft.engage_ready>ЗАФИКСИРОВАТЬ [ПРОБЕЛ]</rte.ui.eng_shaft.engage_ready>
+  <rte.ui.eng_shaft.engage>ЖДИТЕ ФАЗУ...</rte.ui.eng_shaft.engage>
 
-  <!-- 5.4 Engine: Центровка вала (Engine_AlignShaftAndRotor) -->
-  <rte.ui.eng_shaft.shim_f>ПЕР. ПРОКЛ.: {0:0.00}мм</rte.ui.eng_shaft.shim_f>
-  <rte.ui.eng_shaft.shim_r>ЗАД. ПРОКЛ.: {0:0.00}мм</rte.ui.eng_shaft.shim_r>
-  <rte.ui.eng_shaft.couple_ok>СОЕДИНИТЬ ВАЛ [OK]</rte.ui.eng_shaft.couple_ok>
-  <rte.ui.eng_shaft.couple>СОЕДИНИТЬ ВАЛ</rte.ui.eng_shaft.couple>
+  <!-- 5.5 & 5.6 Схемы трубопроводов (PipeGridMinigameBase, SmallPump & LargePump) -->
+  <rte.ui.pipe.in>ВХ</rte.ui.pipe.in>
+  <rte.ui.pipe.out>ВЫХ</rte.ui.pipe.out>
+  <rte.ui.spump_g.connect>СОЕДИНИТЕ ВСАСЫВАНИЕ -&gt; НАПОР</rte.ui.spump_g.connect>
+  <rte.ui.spump_g.connected>ГИДРАВЛИЧЕСКИЙ ПОТОК В НОРМЕ</rte.ui.spump_g.connected>
+  <rte.ui.lpump_g.connect>ВЫРОВНЯЙТЕ БАЛЛАСТ 5×5 + NRV</rte.ui.lpump_g.connect>
+  <rte.ui.lpump_g.connected>БАЛЛАСТ ОПРЕССОВАН</rte.ui.lpump_g.connected>
 
-  <!-- 5.4 Engine: Посадка подшипника (Engine_ReplaceBearings) -->
-  <rte.ui.eng_brg.status_pull>СЪЁМНИК: {0}/{1}</rte.ui.eng_brg.status_pull>
-  <rte.ui.eng_brg.status_bore>ОТВ.:{0:0.00}мм | {1:0}°C</rte.ui.eng_brg.status_bore>
-  <rte.ui.eng_brg.shaft>СТАЛЬНОЙ ВАЛ: Ø {0:0.00} мм</rte.ui.eng_brg.shaft>
-  <rte.ui.eng_brg.seized>СТАРЫЙ ПОДШИПНИК ЗАКЛИНИЛ</rte.ui.eng_brg.seized>
-  <rte.ui.eng_brg.new_bore>НОВОЕ ОТВ.: Ø {0:0.00} мм</rte.ui.eng_brg.new_bore>
-  <rte.ui.eng_brg.limit>ПРЕДЕЛ СТАЛИ: МАКС {0:0}°C</rte.ui.eng_brg.limit>
-  <rte.ui.eng_brg.temp>ТЕМП. ИНДУКТОРА: {0:0}°C</rte.ui.eng_brg.temp>
-  <rte.ui.eng_brg.puller_btn>КРУТИТЬ СЪЁМНИК ({0}/{1})</rte.ui.eng_brg.puller_btn>
-  <rte.ui.eng_brg.mount_locked>НАСАДИТЬ НА ВАЛ (БЛОК.)</rte.ui.eng_brg.mount_locked>
-  <rte.ui.eng_brg.heater_on>ИНДУКТОР: ВКЛ [ВЫКЛ.]</rte.ui.eng_brg.heater_on>
-  <rte.ui.eng_brg.heater_off>ИНДУКТОР: ВЫКЛ [НАГРЕВ]</rte.ui.eng_brg.heater_off>
-  <rte.ui.eng_brg.slide_ok>НАСАДИТЬ НА ВАЛ [ЗАЗОР OK]</rte.ui.eng_brg.slide_ok>
-  <rte.ui.eng_brg.slide_tight>НАСАДИТЬ НА ВАЛ [ТУГО]</rte.ui.eng_brg.slide_tight>
+  <!-- 5.6 Ballast / Large Pump: Очистка фильтра (LargePumpCleanFilterMinigame) -->
+  <rte.ui.lpump_flt.header>ФИЛЬТР БАЛЛАСТА</rte.ui.lpump_flt.header>
+  <rte.ui.lpump_flt.progress>ОЧИЩЕНО: {0:0}%</rte.ui.lpump_flt.progress>
+  <rte.ui.lpump_flt.status>ОЧИСТКА МУСОРА: {0:0}%</rte.ui.lpump_flt.status>
 
-  <!-- 5.4 Engine: Смазка и прокачка (Engine_LubricateComponents) -->
-  <rte.ui.eng_lub.regime>РЕЖИМ: {0}ОБ/М {1}°C</rte.ui.eng_lub.regime>
-  <rte.ui.eng_lub.line_ok>М{0}: {1:0.0}бар OK</rte.ui.eng_lub.line_ok>
-  <rte.ui.eng_lub.line_air>М{0}: ВОЗДУХ {1:0}%</rte.ui.eng_lub.line_air>
-  <rte.ui.eng_lub.line_press>М{0}: {1:0.0}/4.5б</rte.ui.eng_lub.line_press>
-  <rte.ui.eng_lub.purge_open>СПУСК:ОТ</rte.ui.eng_lub.purge_open>
-  <rte.ui.eng_lub.purge_closed>СПУСК:ЗК</rte.ui.eng_lub.purge_closed>
-  <rte.ui.eng_lub.pump>КАЧАТЬ</rte.ui.eng_lub.pump>
+  <!-- 5.7 Batteries: Балансировка ячеек (BatteryBalanceCellsMinigame) -->
+  <rte.ui.bat_bal.header>БАЛАНСИРОВКА ЯЧЕЕК</rte.ui.bat_bal.header>
+  <rte.ui.bat_bal.status>ΔV:{0:0.00}В | ТЕМП:{1:0.0}°C</rte.ui.bat_bal.status>
+  <rte.ui.bat_bal.confirm_ready>ЗАКРЫТЬ BMS [OK]</rte.ui.bat_bal.confirm_ready>
+  <rte.ui.bat_bal.confirm>ЗАКРЫТЬ BMS</rte.ui.bat_bal.confirm>
 
-  <!-- 5.5 Small Pump: Гидравлическая схема 3x3 (SmallPump_PipeGrid3x3) -->
-  <rte.ui.spump_g.status>ВСАСЫВАНИЕ -&gt; НАПОР</rte.ui.spump_g.status>
-  <rte.ui.spump_g.test>ПРОВЕРИТЬ ПОТОК [ПРОБЕЛ]</rte.ui.spump_g.test>
-
-  <!-- 5.5 Small Pump: Крыльчатка и заливка (SmallPump_UnclogImpeller) -->
-  <rte.ui.spump_imp.status>ЗАЛИВ:{0:0}% | ВРАЩ:{1}</rte.ui.spump_imp.status>
-  <rte.ui.spump_imp.cw>ПО ЧАС</rte.ui.spump_imp.cw>
-  <rte.ui.spump_imp.ccw>ПР. ЧАС</rte.ui.spump_imp.ccw>
-  <rte.ui.spump_imp.rot_cw>ВРАЩЕНИЕ: ПО ЧАСОВОЙ ↻</rte.ui.spump_imp.rot_cw>
-  <rte.ui.spump_imp.rot_ccw>ВРАЩЕНИЕ: ПРОТИВ ЧАС. ↺</rte.ui.spump_imp.rot_ccw>
-  <rte.ui.spump_imp.blades>ЛОПАТКИ ЗАГНУТЫ НАЗАД</rte.ui.spump_imp.blades>
-  <rte.ui.spump_imp.pull>ТЯНУТЬ</rte.ui.spump_imp.pull>
-  <rte.ui.spump_imp.swap>ПОМЕНЯТЬ U/V</rte.ui.spump_imp.swap>
-  <rte.ui.spump_imp.priming>ЗАЛИВКА ({0:0}%)</rte.ui.spump_imp.priming>
-  <rte.ui.spump_imp.prime>ЗАЛИТЬ ({0:0}%)</rte.ui.spump_imp.prime>
-  <rte.ui.spump_imp.run>ПУСК НАСОСА [RUN]</rte.ui.spump_imp.run>
-
-  <!-- 5.5 Small Pump: Обратная промывка фильтра (SmallPump_CleanFilter) -->
-  <rte.ui.spump_flt.status>ΔP ФИЛЬТРА: {0:0.00} бар</rte.ui.spump_flt.status>
-  <rte.ui.spump_flt.dp>ΔP: {0:0.00} бар (ЧИСТ. &lt;= 0.30 бар)</rte.ui.spump_flt.dp>
-  <rte.ui.spump_flt.bypass_open>1. БАЙПАСНЫЙ КЛАПАН: ОТКРЫТ</rte.ui.spump_flt.bypass_open>
-  <rte.ui.spump_flt.bypass_closed>1. БАЙПАСНЫЙ КЛАПАН: ЗАКРЫТ</rte.ui.spump_flt.bypass_closed>
-  <rte.ui.spump_flt.inlet_open>2. ОТСЕЧКА ФИЛЬТРА: ОТКРЫТА</rte.ui.spump_flt.inlet_open>
-  <rte.ui.spump_flt.inlet_iso>2. ОТСЕЧКА ФИЛЬТРА: ЗАКРЫТА</rte.ui.spump_flt.inlet_iso>
-  <rte.ui.spump_flt.drain_open>3. СЛИВ ШЛАМА: ОТКРЫТ</rte.ui.spump_flt.drain_open>
-  <rte.ui.spump_flt.drain_closed>3. СЛИВ ШЛАМА: ЗАКРЫТ</rte.ui.spump_flt.drain_closed>
-  <rte.ui.spump_flt.washing>ОБРАТНАЯ ПРОМЫВКА...</rte.ui.spump_flt.washing>
-  <rte.ui.spump_flt.wash_btn>4. УДЕРЖ. ДЛЯ ПРОМЫВКИ</rte.ui.spump_flt.wash_btn>
-  <rte.ui.spump_flt.finish_ok>НОРМАЛИЗ. КЛАПАНЫ [OK]</rte.ui.spump_flt.finish_ok>
-  <rte.ui.spump_flt.finish>НОРМАЛИЗ. КЛАПАНЫ</rte.ui.spump_flt.finish>
-
-  <!-- 5.5 Small Pump: Торцевое уплотнение (SmallPump_ReplaceMechanicalSeal) -->
-  <rte.ui.spump_seal.status_1>ШАГ 1: ПОЛИРОВКА ВТУЛКИ</rte.ui.spump_seal.status_1>
-  <rte.ui.spump_seal.status_2>ШАГ 2: СЖАТИЕ ПРУЖИНЫ</rte.ui.spump_seal.status_2>
-  <rte.ui.spump_seal.status_pre>ПРЕДНАТЯГ: {0:0.0} мм</rte.ui.spump_seal.status_pre>
-  <rte.ui.spump_seal.polished>1. ВТУЛКА ОТПОЛИРОВАНА (SiC) [OK]</rte.ui.spump_seal.polished>
-  <rte.ui.spump_seal.polish_btn>1. ПОЛИРОВАТЬ ВТУЛКУ ВАЛА ({0})</rte.ui.spump_seal.polish_btn>
-  <rte.ui.spump_seal.spring>2. ПРУЖИНА: {0:0.0} / 3.5мм</rte.ui.spump_seal.spring>
-  <rte.ui.spump_seal.cross>3. КРЕСТ-НАКРЕСТ</rte.ui.spump_seal.cross>
-
-  <!-- 5.6 Ballast / Large Pumps: Балластная схема 4x4 (LargePump_PipeGrid4x4) -->
-  <rte.ui.lpump_g.status>БАЛЛАСТ 4x4 + ОБР. КЛАПАН</rte.ui.lpump_g.status>
-  <rte.ui.lpump_g.pressurize>ОПРЕССОВАТЬ БАЛЛАСТ [ПРОБЕЛ]</rte.ui.lpump_g.pressurize>
-
-  <!-- 5.7 Batteries: Балансировка ячеек (Battery_BalanceCells) -->
-  <rte.ui.bat_cells.status>ΔV:{0:0.00}В | ТЕМП:{1:0.0}°C</rte.ui.bat_cells.status>
-  <rte.ui.bat_cells.target>ЦЕЛЬ: 24.00В (±{0:0.00}В)</rte.ui.bat_cells.target>
-  <rte.ui.bat_cells.seal_ok>ЗАКРЫТЬ BMS [OK]</rte.ui.bat_cells.seal_ok>
-  <rte.ui.bat_cells.seal>ЗАКРЫТЬ BMS</rte.ui.bat_cells.seal>
-
-  <!-- 5.7 Batteries: Шины и клеммы (Battery_ReplaceBusLinks) -->
-  <rte.ui.bat_bus.status>ШИНА DC: {0:0.0}В / {1:0}В</rte.ui.bat_bus.status>
-  <rte.ui.bat_bus.iso_closed>1. РАЗЪЕДИНИТЕЛЬ: ЗАМКНУТ (ТОК)</rte.ui.bat_bus.iso_closed>
-  <rte.ui.bat_bus.iso_open>1. РАЗЪЕДИНИТЕЛЬ: РАЗОМКНУТ</rte.ui.bat_bus.iso_open>
-  <rte.ui.bat_bus.bus_pos>ШИНА +</rte.ui.bat_bus.bus_pos>
-  <rte.ui.bat_bus.bus_neg>ШИНА -</rte.ui.bat_bus.bus_neg>
-  <rte.ui.bat_bus.corroded>{0}: КОРРОЗИЯ</rte.ui.bat_bus.corroded>
-  <rte.ui.bat_bus.install>{0}: УСТАНОВИТЬ НОВУЮ</rte.ui.bat_bus.install>
-  <rte.ui.bat_bus.clean>{0}: ЧИСТАЯ МЕДЬ</rte.ui.bat_bus.clean>
-  <rte.ui.bat_bus.voltage>НАПРЯЖ. ШИНЫ: {0:0.0}В (МИН 88В)</rte.ui.bat_bus.voltage>
-  <rte.ui.bat_bus.pre_on>3. ПРЕДЗАРЯД: АКТИВЕН</rte.ui.bat_bus.pre_on>
-  <rte.ui.bat_bus.pre_off>3. ВКЛ. ПРЕДЗАРЯД</rte.ui.bat_bus.pre_off>
-  <rte.ui.bat_bus.main_ok>4. ГЛАВНЫЙ КОНТАКТОР [OK]</rte.ui.bat_bus.main_ok>
-  <rte.ui.bat_bus.main>4. ГЛАВНЫЙ КОНТАКТОР</rte.ui.bat_bus.main>
-
-  <!-- 5.7 Batteries: Зарядный выпрямитель (Battery_CalibrateCharger) -->
-  <rte.ui.bat_chg.status>БАНК:{0}Ач (0.5C={1:0}А)</rte.ui.bat_chg.status>
-  <rte.ui.bat_chg.header>БАНК:{0}Ач | 0.5C={1:0}А | CV={2:0}В</rte.ui.bat_chg.header>
-  <rte.ui.bat_chg.ripple>ПУЛЬСАЦИИ AC: {0:0.0}% (МАКС 1.5%)</rte.ui.bat_chg.ripple>
-  <rte.ui.bat_chg.filter>ФИЛЬТР</rte.ui.bat_chg.filter>
-  <rte.ui.bat_chg.enable_ok>ВКЛЮЧИТЬ ЗАРЯД [OK]</rte.ui.bat_chg.enable_ok>
-  <rte.ui.bat_chg.enable>ВКЛЮЧИТЬ ЗАРЯД</rte.ui.bat_chg.enable>
-
-  <!-- 5.8 Oxygen Generator: Газовая смесь O2 / N2 (O2_CalibrateMix) -->
+  <!-- 5.8 Oxygen Generator: Газовая смесь O2 / N2 (O2CalibrateMixMinigame) -->
   <rte.ui.o2_mix.o2>O2 В ОТСЕКЕ: {0:0.0}% (ЦЕЛЬ 21.0%)</rte.ui.o2_mix.o2>
   <rte.ui.o2_mix.h2>ВОДОРОД H2: {0:0.1}% (ПРЕД &lt;4.0%)</rte.ui.o2_mix.h2>
   <rte.ui.o2_mix.current>ТОК</rte.ui.o2_mix.current>
@@ -261,20 +154,7 @@
   <rte.ui.o2_mix.release_ok>ПОДАТЬ СМЕСЬ [OK]</rte.ui.o2_mix.release_ok>
   <rte.ui.o2_mix.release>ПОДАТЬ СМЕСЬ</rte.ui.o2_mix.release>
 
-  <!-- 5.8 Oxygen Generator: Молекулярные фильтры (O2_CleanFilters) -->
-  <rte.ui.o2_flt.co2>НАСЫЩЕНИЕ ЦЕОЛИТА CO2: {0:0}%</rte.ui.o2_flt.co2>
-  <rte.ui.o2_flt.temp>ТЕМП. СЛОЯ: {0:0}°C (180-230°C)</rte.ui.o2_flt.temp>
-  <rte.ui.o2_flt.press>ДАВЛ. КАМЕРЫ: {0:0.00} бар (ВАК &lt; 0.20)</rte.ui.o2_flt.press>
-  <rte.ui.o2_flt.iso_on>1. КЛАПАН СЛОЯ: ОТСЕЧЁН</rte.ui.o2_flt.iso_on>
-  <rte.ui.o2_flt.iso_off>1. КЛАПАН СЛОЯ: ОТКРЫТ</rte.ui.o2_flt.iso_off>
-  <rte.ui.o2_flt.vac_on>ВАКУУМ: ВКЛ</rte.ui.o2_flt.vac_on>
-  <rte.ui.o2_flt.vac_off>ВАКУУМ: ВЫКЛ</rte.ui.o2_flt.vac_off>
-  <rte.ui.o2_flt.heat_on>НАГРЕВ: ВКЛ</rte.ui.o2_flt.heat_on>
-  <rte.ui.o2_flt.heat_off>НАГРЕВ: ВЫКЛ</rte.ui.o2_flt.heat_off>
-  <rte.ui.o2_flt.done_ok>ВОССТАНОВ. ПОТОК O2 [OK]</rte.ui.o2_flt.done_ok>
-  <rte.ui.o2_flt.done_wait>ОСТУДИТЬ (&lt;65°C) И ОТКР.</rte.ui.o2_flt.done_wait>
-
-  <!-- 5.8 Oxygen Generator: Герметизация высокого давления (O2_SealLeaks) -->
+  <!-- 5.8 Oxygen Generator: Герметизация высокого давления (O2SealLeaksMinigame) -->
   <rte.ui.o2_seal.status_init>ШАГ 1: ПОДГОТОВКА ПРОКЛАДКИ</rte.ui.o2_seal.status_init>
   <rte.ui.o2_seal.status_test>ГЕРМЕТИЧНОСТЬ: {0:0.0}/20б</rte.ui.o2_seal.status_test>
   <rte.ui.o2_seal.status_prog>ПРОКЛ.:{0}/3 | БОЛТЫ:{1}/4</rte.ui.o2_seal.status_prog>
@@ -286,37 +166,14 @@
   <rte.ui.o2_seal.testing>ТЕСТ 20 БАР ({0:0.0}/1.5с)...</rte.ui.o2_seal.testing>
   <rte.ui.o2_seal.test_btn>ТЕСТ ГЕРМЕТИЧНОСТИ (20 БАР)</rte.ui.o2_seal.test_btn>
 
-  <!-- 5.9 Nuclear Reactor: Первый контур (Reactor_StabilizeCoolant) -->
-  <rte.ui.rx_cool.press>ДАВЛ. 1 КОНТУРА: {0:0.0} МПа (15.0-16.2)</rte.ui.rx_cool.press>
-  <rte.ui.rx_cool.temp>ТЕМП. АКТИВН. ЗОНЫ: {0:0}°C (&lt;540°C)</rte.ui.rx_cool.temp>
-  <rte.ui.rx_cool.iso>ОТСЕЧЕНО</rte.ui.rx_cool.iso>
-  <rte.ui.rx_cool.leak>УТЕЧКА!</rte.ui.rx_cool.leak>
-  <rte.ui.rx_cool.nom>НОРМА</rte.ui.rx_cool.nom>
-  <rte.ui.rx_cool.makeup_on>НАСОС ПОДПИТКИ: ВКЛ</rte.ui.rx_cool.makeup_on>
-  <rte.ui.rx_cool.makeup_off>НАСОС ПОДПИТКИ: ВЫКЛ</rte.ui.rx_cool.makeup_off>
-  <rte.ui.rx_cool.verify_ok>СТАБИЛИЗИР. КОНТУР [OK]</rte.ui.rx_cool.verify_ok>
-  <rte.ui.rx_cool.verify>СТАБИЛИЗИР. КОНТУР</rte.ui.rx_cool.verify>
+  <!-- 5.9 Nuclear Reactor: Диагностика датчиков (ReactorMinesweeperMinigame) -->
+  <rte.ui.rx_minesweeper.header>ДИАГНОСТИКА ЗОНЫ</rte.ui.rx_minesweeper.header>
+  <rte.ui.rx_minesweeper.status>МИНЫ: {0} | ОЧИЩЕНО: {1}/{2}</rte.ui.rx_minesweeper.status>
 
-  <!-- 5.9 Nuclear Reactor: Стержни СУЗ (Reactor_CalibrateRods) -->
-  <rte.ui.rx_rods.keff>РЕАКТИВНОСТЬ k_eff: {0:0.000} (ЦЕЛЬ 1.000)</rte.ui.rx_rods.keff>
-  <rte.ui.rx_rods.bank_a>ГРУППА A</rte.ui.rx_rods.bank_a>
-  <rte.ui.rx_rods.bank_b>ГРУППА B</rte.ui.rx_rods.bank_b>
-  <rte.ui.rx_rods.tilt>ПЕРЕКОС</rte.ui.rx_rods.tilt>
-  <rte.ui.rx_rods.lock_ok>ФИКСИР. КРИТИЧНОСТЬ [OK]</rte.ui.rx_rods.lock_ok>
-  <rte.ui.rx_rods.lock>ФИКСИР. КРИТИЧНОСТЬ</rte.ui.rx_rods.lock>
-
-  <!-- 5.9 Nuclear Reactor: Синхронизация турбины (Reactor_SyncTurbine) -->
-  <rte.ui.rx_turb.close>ЗАМКНУТЬ ВЫКЛЮЧАТЕЛЬ [ПРОБЕЛ]</rte.ui.rx_turb.close>
-
-  <!-- 5.9 Nuclear Reactor: Балансировка нагрузки (Reactor_BalanceOutput) -->
-  <rte.ui.rx_out.power>МОЩНОСТЬ: {0:0.0} МВт (НАГР.: {1:0.0} МВт)</rte.ui.rx_out.power>
-  <rte.ui.rx_out.boron>КОНЦ. БОРА: {0:0} ppm</rte.ui.rx_out.boron>
-  <rte.ui.rx_out.dilute_on>РАЗБАВЛЕНИЕ H2O (+МВт)...</rte.ui.rx_out.dilute_on>
-  <rte.ui.rx_out.dilute>УДЕРЖ. H2O (+МВт)</rte.ui.rx_out.dilute>
-  <rte.ui.rx_out.boron_on>ВВОД БОРА (-МВт)...</rte.ui.rx_out.boron_on>
-  <rte.ui.rx_out.boron_btn>УДЕРЖ. БОР (-МВт)</rte.ui.rx_out.boron_btn>
-  <rte.ui.rx_out.pf>КОЭФ. МОЩН. cos(φ): {0:0.00} (&gt;=0.96)</rte.ui.rx_out.pf>
-  <rte.ui.rx_out.commit_ok>ПОДКЛ. НАГРУЗКУ [OK]</rte.ui.rx_out.commit_ok>
-  <rte.ui.rx_out.commit>ПОДКЛ. НАГРУЗКУ</rte.ui.rx_out.commit>
+  <!-- 5.9 Nuclear Reactor: Матрица охлаждения 7x7 (ReactorPipeGrid7x7Minigame) -->
+  <rte.ui.rx_pipe.header>МАТРИЦА ОХЛАЖДЕНИЯ</rte.ui.rx_pipe.header>
+  <rte.ui.rx_pipe.state_online>АКТИВЕН</rte.ui.rx_pipe.state_online>
+  <rte.ui.rx_pipe.state_open>РАЗОМКНУТ</rte.ui.rx_pipe.state_open>
+  <rte.ui.rx_pipe.status>КОНТУР: {0} | СЕГМЕНТЫ: {1} | ХОДЫ: {2}</rte.ui.rx_pipe.status>
 
 </infotexts>

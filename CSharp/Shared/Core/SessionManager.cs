@@ -5,6 +5,9 @@ using RepairTasksEvolved.Minigames;
 
 namespace RepairTasksEvolved.Core
 {
+    /// <summary>
+    /// Gerencia sessões de reparo ativas e persistência da seleção de minigame após cancelamento.
+    /// </summary>
     public sealed class SessionManager
     {
         private readonly Dictionary<Guid, RepairSession> _bySessionId = new Dictionary<Guid, RepairSession>();
@@ -12,6 +15,8 @@ namespace RepairTasksEvolved.Core
         private readonly Dictionary<ushort, Guid> _byCharacterId = new Dictionary<ushort, Guid>();
         private readonly Dictionary<(ushort CharacterId, ushort ItemId), MinigameId> _persistedSelections =
             new Dictionary<(ushort CharacterId, ushort ItemId), MinigameId>();
+        private readonly List<(ushort CharacterId, ushort ItemId)> _keysScratch =
+            new List<(ushort CharacterId, ushort ItemId)>();
 
         public int ActiveCount => _bySessionId.Count;
 
@@ -43,9 +48,18 @@ namespace RepairTasksEvolved.Core
 
         public void ClearPersistedForItem(ushort itemEntityId)
         {
-            foreach (var key in _persistedSelections.Keys.Where(k => k.ItemId == itemEntityId).ToList())
+            _keysScratch.Clear();
+            foreach (var key in _persistedSelections.Keys)
             {
-                _persistedSelections.Remove(key);
+                if (key.ItemId == itemEntityId)
+                {
+                    _keysScratch.Add(key);
+                }
+            }
+
+            for (int i = 0; i < _keysScratch.Count; i++)
+            {
+                _persistedSelections.Remove(_keysScratch[i]);
             }
         }
 

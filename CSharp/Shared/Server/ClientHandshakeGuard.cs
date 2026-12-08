@@ -1,14 +1,16 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Barotrauma;
-using Barotrauma.Networking;
 using RepairTasksEvolved.Config;
 using RepairTasksEvolved.Networking;
 using NetClient = Barotrauma.Networking.Client;
 
 namespace RepairTasksEvolved.Server
 {
+    /// <summary>
+    /// Controla quais clientes conectados possuem o mod instalado e aplica a política configurada
+    /// (AllowVanilla, BlockRepair ou KickClient).
+    /// </summary>
     public sealed class ClientHandshakeGuard
     {
         private sealed class ClientModState
@@ -127,9 +129,9 @@ namespace RepairTasksEvolved.Server
                     client.Connection != GameMain.Server.OwnerConnection &&
                     (now - state.FirstSeenUtc).TotalSeconds >= timeout)
                 {
-                    string reason = TextManager.Get("rte.kick_reason").Fallback(
+                    LocalizedString reasonLoc = TextManager.Get("rte.kick_reason").Fallback(
                         "This server requires the 'Repair Tasks Evolved' client mod.");
-                    GameMain.Server.KickClient(client, reason);
+                    GameMain.Server.KickClient(client, reasonLoc.Value);
                     _clientStates.Remove(client.SessionId);
                 }
             }

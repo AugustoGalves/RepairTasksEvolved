@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <contentpackage name="Repair Tasks Evolved" modversion="1.0.0" corepackage="False" gameversion="1.6.18.1">
   <!-- Images -->
+  <None file="%ModDir%/Sprites/Items/Screwdriver.png" />
+  <None file="%ModDir%/Sprites/Items/Screwdriver2.png" />
+  <None file="%ModDir%/Sprites/PowerDistributor/ElectricPanelOpened.png" />
+  <None file="%ModDir%/Sprites/PowerDistributor/SsrHeatsinkAssembly.png" />
   <None file="%ModDir%/Sprites/LargePump/BallardTankFilterClean.png" />
   <None file="%ModDir%/Sprites/LargePump/BallardTankFilterDirty.png" /> 
   <!-- Localization -->

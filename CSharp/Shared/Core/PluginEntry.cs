@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using Barotrauma;
@@ -7,13 +8,21 @@ using HarmonyLib;
 using RepairTasksEvolved.Compatibility;
 using RepairTasksEvolved.Config;
 using RepairTasksEvolved.Networking;
-using RepairTasksEvolved.Patches;
 using RepairTasksEvolved.Server;
+#if CLIENT
+using RepairTasksEvolved.Client;
+#endif
 
 namespace RepairTasksEvolved.Core
 {
-    public sealed partial class PluginEntry : IAssemblyPlugin
+    /// <summary>
+    /// Ponto de entrada principal do mod (Cliente e Servidor).
+    /// Gerencia ciclo de vida, patches Harmony, rede, comandos e controladores de sessão.
+    /// </summary>
+    public sealed class PluginEntry : IAssemblyPlugin
     {
+        public const string HarmonyId = "com.repairtasksevolved.mod";
+
         public static PluginEntry? Instance { get; private set; }
 
         public SessionManager Sessions { get; } = new SessionManager();
@@ -21,7 +30,11 @@ namespace RepairTasksEvolved.Core
         public ServerSessionController ServerController { get; } = new ServerSessionController();
         public ClientHandshakeGuard HandshakeGuard { get; } = new ClientHandshakeGuard();
 
-        private readonly HarmonyBootstrap _harmony = new HarmonyBootstrap();
+#if CLIENT
+        public ClientSessionController ClientController { get; } = new ClientSessionController();
+#endif
+
+        private Harmony? _harmony;
         private readonly ModConsoleCommands _commands = new ModConsoleCommands();
 
         public void Initialize()
@@ -30,18 +43,17 @@ namespace RepairTasksEvolved.Core
             ModSettings.Load();
             NeurotraumaBridge.DetectLoadedPackages();
 
-            _harmony.ApplyAll();
+            ApplyHarmonyPatches();
             _commands.Register();
             Network.RegisterReceivers();
 
-            InitializeShared();
-#if SERVER
-            InitializeServer();
-#endif
 #if CLIENT
-            InitializeClient();
+            ClientController.Initialize();
 #endif
-            DebugConsole.NewMessage("[RepairTasksEvolved] Initialized (16 Engineering Minigames Ready).", Microsoft.Xna.Framework.Color.Cyan);
+
+            DebugConsole.NewMessage(
+                "[RepairTasksEvolved] Initialized (Engineering Minigames Ready).",
+                Microsoft.Xna.Framework.Color.Cyan);
         }
 
         public void OnLoadCompleted()
@@ -59,15 +71,11 @@ namespace RepairTasksEvolved.Core
         public void Dispose()
         {
 #if CLIENT
-            DisposeClient();
+            ClientController.Dispose();
 #endif
-#if SERVER
-            DisposeServer();
-#endif
-            DisposeShared();
             Network.UnregisterReceivers();
             _commands.Unregister();
-            _harmony.UnpatchAll();
+            UnpatchHarmony();
             Sessions.Clear();
             HandshakeGuard.Reset();
             Instance = null;
@@ -78,26 +86,59 @@ namespace RepairTasksEvolved.Core
             ServerController.Update(deltaTime);
             HandshakeGuard.Update(deltaTime);
 #if CLIENT
-            UpdateClient(deltaTime);
+            ClientController.Update(deltaTime);
 #endif
         }
 
-        partial void InitializeShared();
-        partial void DisposeShared();
+        /// <summary>
+        /// Resolve o diretório raiz do pacote do mod no Workshop ou em LocalMods.
+        /// </summary>
+        public static string GetModRootDirectory()
+        {
+            ContentPackage? pkg = ContentPackageManager.EnabledPackages.All.FirstOrDefault(p =>
+                p != null &&
+                (p.Name.Equals("Repair Tasks Evolved", StringComparison.OrdinalIgnoreCase) ||
+                 p.Name.Contains("RepairTasksEvolved", StringComparison.OrdinalIgnoreCase)));
 
-#if SERVER
-        partial void InitializeServer();
-        partial void DisposeServer();
-#endif
+            if (pkg != null && !string.IsNullOrEmpty(pkg.Dir))
+            {
+                return pkg.Dir;
+            }
 
-#if CLIENT
-        partial void InitializeClient();
-        partial void UpdateClient(float deltaTime);
-        partial void DisposeClient();
-#endif
+            return Path.Combine("LocalMods", "RepairTasksEvolved");
+        }
+
+        private void ApplyHarmonyPatches()
+        {
+            try
+            {
+                _harmony = new Harmony(HarmonyId);
+                _harmony.PatchAll(typeof(PluginEntry).Assembly);
+            }
+            catch (Exception ex)
+            {
+                DebugConsole.ThrowError($"[RepairTasksEvolved] Harmony patching error: {ex}");
+            }
+        }
+
+        private void UnpatchHarmony()
+        {
+            try
+            {
+                _harmony?.UnpatchSelf();
+                _harmony = null;
+            }
+            catch (Exception ex)
+            {
+                DebugConsole.ThrowError($"[RepairTasksEvolved] Harmony unpatch error: {ex}");
+            }
+        }
     }
 
-    [HarmonyPatch(typeof(GameMain), nameof(GameMain.Update))]
+    /// <summary>
+    /// Patch dinâmico do loop principal do jogo (FixedUpdate do GameMain ou Update herdado de Game).
+    /// </summary>
+    [HarmonyPatch]
     internal static class GameMainUpdatePatch
     {
         private static DateTime _lastTickUtc = DateTime.UtcNow;
@@ -105,6 +146,24 @@ namespace RepairTasksEvolved.Core
         private static object? _lastClientInstance;
         private static float _helloRetryTimer;
 #endif
+
+        [HarmonyTargetMethod]
+        private static MethodBase? TargetMethod()
+        {
+            MethodInfo? fixedUpdate = AccessTools.Method(typeof(GameMain), "FixedUpdate");
+            if (fixedUpdate != null)
+            {
+                return fixedUpdate;
+            }
+
+#if CLIENT
+            return typeof(Microsoft.Xna.Framework.Game).GetMethod(
+                "Update",
+                BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+#else
+            return AccessTools.Method(typeof(GameMain), "Update");
+#endif
+        }
 
         [HarmonyPostfix]
         private static void Postfix()
@@ -145,6 +204,9 @@ namespace RepairTasksEvolved.Core
         }
     }
 
+    /// <summary>
+    /// Limpa sessões ativas e reenvia handshake no início de cada rodada.
+    /// </summary>
     [HarmonyPatch]
     internal static class RoundStartCleanupPatch
     {

@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Barotrauma;
 using Barotrauma.Items.Components;
 using RepairTasksEvolved.Minigames;
@@ -15,17 +14,24 @@ namespace RepairTasksEvolved.Core
                 return EquipmentCategory.Unsupported;
             }
 
-            string id = item.Prefab.Identifier.Value.ToLowerInvariant();
-            string[] tags = item.GetTags().Select(t => t.Value.ToLowerInvariant()).ToArray();
+            string id = item.Prefab.Identifier.Value;
 
             bool HasTagOrId(params string[] tokens)
             {
-                foreach (string token in tokens)
+                for (int i = 0; i < tokens.Length; i++)
                 {
-                    if (id.Contains(token, StringComparison.Ordinal) ||
-                        tags.Any(t => t.Contains(token, StringComparison.Ordinal)))
+                    string token = tokens[i];
+                    if (id.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
                     {
                         return true;
+                    }
+
+                    foreach (Identifier tag in item.GetTags())
+                    {
+                        if (tag.Value.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            return true;
+                        }
                     }
                 }
                 return false;
@@ -37,10 +43,10 @@ namespace RepairTasksEvolved.Core
                 return EquipmentCategory.NuclearReactor;
             }
 
-            // 2. Navigation Terminal / Steering (sem minigames ativos: retorna Unsupported para manter reparo vanilla)
+            // 2. Navigation Terminal / Steering
             if (item.GetComponent<Steering>() != null || HasTagOrId("navterminal", "navigationterminal", "commandterminal"))
             {
-                return EquipmentCategory.Unsupported;
+                return EquipmentCategory.NavigationTerminal;
             }
 
             // 3. Status Monitor

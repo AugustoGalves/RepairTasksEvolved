@@ -8,6 +8,20 @@ using NetClient = Barotrauma.Networking.Client;
 
 namespace RepairTasksEvolved.Networking
 {
+    public enum NetPacketType : byte
+    {
+        ClientHello = 1,
+        SyncSettings = 2,
+        StartMinigame = 3,
+        SubmitResult = 4,
+        EndMinigame = 5,
+        NotifyMessage = 6,
+        UpdateSettings = 7
+    }
+
+    /// <summary>
+    /// Gere a comunicação entre cliente e servidor através do canal de rede do LuaCs.
+    /// </summary>
     public sealed class ModNetworkHandler
     {
         public const string ChannelName = "RepairTasksEvolved.Net";

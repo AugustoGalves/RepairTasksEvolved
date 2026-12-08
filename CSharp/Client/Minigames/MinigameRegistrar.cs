@@ -2,6 +2,7 @@
 using RepairTasksEvolved.Client.Minigames.Implementations.Battery;
 using RepairTasksEvolved.Client.Minigames.Implementations.Engine;
 using RepairTasksEvolved.Client.Minigames.Implementations.LargePump;
+using RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal;
 using RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator;
 using RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor;
 using RepairTasksEvolved.Client.Minigames.Implementations.Reactor;
@@ -15,35 +16,39 @@ namespace RepairTasksEvolved.Client.Minigames
     {
         public static void RegisterAll()
         {
-            // Status Monitor
+            // Status Monitor (2)
             ClientMinigameFactory.Register(MinigameId.Monitor_CalibrateSensors, () => new MonitorCalibrateSensorsMinigame());
             ClientMinigameFactory.Register(MinigameId.Monitor_ReconnectCables, () => new MonitorReconnectCablesMinigame());
 
-            // Power Distributor / Junction Box
+            // Navigation Terminal (3)
+            ClientMinigameFactory.Register(MinigameId.Nav_CalibrateGyroscope, () => new NavCalibrateGyroscopeMinigame());
+            ClientMinigameFactory.Register(MinigameId.Nav_AlignCoordinates, () => new NavAlignCoordinatesMinigame());
+            ClientMinigameFactory.Register(MinigameId.Nav_ReconnectComponents, () => new NavReconnectComponentsMinigame());
+
+            // Power Distributor / Junction Box (2)
             ClientMinigameFactory.Register(MinigameId.Dist_ReconnectWires, () => new DistReconnectWiresMinigame());
             ClientMinigameFactory.Register(MinigameId.Dist_TightenTerminals, () => new DistTightenTerminalsMinigame());
 
-            // Engine
+            // Engine (1)
             ClientMinigameFactory.Register(MinigameId.Engine_ShaftSkillCheck, () => new EngineShaftSkillCheckMinigame());
 
-            // Small Pump
-            ClientMinigameFactory.Register(MinigameId.SmallPump_PipeGrid3x3, () => new SmallPumpPipeGrid3x3Minigame());
+            // Small Pump (1)
+            ClientMinigameFactory.Register(MinigameId.SmallPump_PipeGrid5x5, () => new SmallPumpPipeGrid5x5Minigame());
 
-            // Large / Ballast Pump
-            ClientMinigameFactory.Register(MinigameId.LargePump_PipeGrid4x4, () => new LargePumpPipeGrid4x4Minigame());
+            // Large / Ballast Pump (2)
+            ClientMinigameFactory.Register(MinigameId.LargePump_PipeGrid5x5, () => new LargePumpPipeGrid5x5Minigame());
             ClientMinigameFactory.Register(MinigameId.LargePump_CleanFilter, () => new LargePumpCleanFilterMinigame());
 
-            // Battery
+            // Battery (1)
             ClientMinigameFactory.Register(MinigameId.Battery_BalanceCells, () => new BatteryBalanceCellsMinigame());
 
-            // Oxygen Generator
+            // Oxygen Generator (2)
             ClientMinigameFactory.Register(MinigameId.O2_CalibrateMix, () => new O2CalibrateMixMinigame());
             ClientMinigameFactory.Register(MinigameId.O2_SealLeaks, () => new O2SealLeaksMinigame());
 
-            // Nuclear Reactor
-            ClientMinigameFactory.Register(MinigameId.Reactor_StabilizeCoolant, () => new ReactorStabilizeCoolantMinigame());
-            ClientMinigameFactory.Register(MinigameId.Reactor_CalibrateRods, () => new ReactorCalibrateRodsMinigame());
-            ClientMinigameFactory.Register(MinigameId.Reactor_BalanceOutput, () => new ReactorBalanceOutputMinigame());
+            // Nuclear Reactor (2)
+            ClientMinigameFactory.Register(MinigameId.Reactor_Minesweeper, () => new ReactorMinesweeperMinigame());
+            ClientMinigameFactory.Register(MinigameId.Reactor_PipeGrid7x7, () => new ReactorPipeGrid7x7Minigame());
         }
     }
 }

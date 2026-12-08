@@ -8,6 +8,7 @@
   <rte.cancel_hint>RMB / ESC: Cancelar</rte.cancel_hint>
   <rte.unmodded_blocked>Este servidor exige o mod "Repair Tasks Evolved" para reparar equipamentos.</rte.unmodded_blocked>
   <rte.unmodded_kick>Desconectado: O servidor exige o mod "Repair Tasks Evolved".</rte.unmodded_kick>
+  <rte.kick_reason>Desconectado: O servidor exige o mod "Repair Tasks Evolved".</rte.kick_reason>
   <rte.item_busy>Este equipamento já está sendo reparado por outro tripulante.</rte.item_busy>
 
   <!-- ===================================================================== -->
@@ -26,53 +27,42 @@
   <rte.cat.nuclear_reactor>Reator Nuclear</rte.cat.nuclear_reactor>
 
   <!-- ===================================================================== -->
-  <!-- 3. TÍTULOS DOS 27 MINIGAMES (Alinhados com MinigameCatalog.cs)        -->
+  <!-- 3. TÍTULOS DOS 16 MINIGAMES ATIVOS (Alinhados com MinigameCatalog)    -->
   <!-- ===================================================================== -->
 
-  <!-- 5.1 Status Monitor (2) -->
-  <rte.mg.monitor_calibrate>Síntese de Sinal (A / λ / φ)</rte.mg.monitor_calibrate>
+  <!-- 3.1 Status Monitor (2) -->
+  <rte.mg.monitor_calibrate>Síntese de Sinal (A / f / φ)</rte.mg.monitor_calibrate>
   <rte.mg.monitor_cables>Barramento RS-485 e Terminação 120Ω</rte.mg.monitor_cables>
 
-  <!-- 5.2 Navigation Terminal (3) -->
+  <!-- 3.2 Navigation Terminal (3) -->
   <rte.mg.nav_gyroscope>Trimagem de Precessão Giroscópica (INS)</rte.mg.nav_gyroscope>
   <rte.mg.nav_coordinates>Triangulação Hidroacústica Sonar</rte.mg.nav_coordinates>
   <rte.mg.nav_components>Orientação de CI e Solda Eutética</rte.mg.nav_components>
 
-  <!-- 5.3 Power Distributor / Junction Box (3) -->
+  <!-- 3.3 Power Distributor / Junction Box (2) -->
   <rte.mg.dist_wires>Intertravamento de Barramento Trifásico</rte.mg.dist_wires>
   <rte.mg.dist_terminals>Aperto Calibrado com Torquímetro (N·m)</rte.mg.dist_terminals>
-  <rte.mg.dist_fuses>Dimensionamento de Fusíveis (I = P/V)</rte.mg.dist_fuses>
 
-  <!-- 5.4 Engine (3) -->
-  <rte.mg.engine_shaft>Alinhamento de Eixo com Relógio Comparador</rte.mg.engine_shaft>
-  <rte.mg.engine_bearings>Ajuste Térmico de Rolamento por Indução</rte.mg.engine_bearings>
-  <rte.mg.engine_lubricate>Viscosidade ISO VG e Purga de Linha</rte.mg.engine_lubricate>
+  <!-- 3.4 Engine (1) -->
+  <rte.mg.engine_shaft_check>Acoplamento de Eixo e Sincronia de Fase</rte.mg.engine_shaft_check>
 
-  <!-- 5.5 Small Pump (4) -->
-  <rte.mg.spump_grid>Circuito Hidráulico em Grade 3×3</rte.mg.spump_grid>
-  <rte.mg.spump_impeller>Rotação de Pás e Escorva Centrífuga</rte.mg.spump_impeller>
-  <rte.mg.spump_filter>Bypass e Retrolavagem por ΔP</rte.mg.spump_filter>
-  <rte.mg.spump_seal>Pré-Carga Axial de Selo Mecânico</rte.mg.spump_seal>
+  <!-- 3.5 Small Pump (1) -->
+  <rte.mg.spump_grid>Circuito Hidráulico em Grade 5×5</rte.mg.spump_grid>
 
-  <!-- 5.6 Ballast / Large Pumps (2) -->
-  <rte.mg.lpump_grid>Circuito de Lastro 4×4 e Válvula NRV</rte.mg.lpump_grid>
+  <!-- 3.6 Ballast / Large Pumps (2) -->
+  <rte.mg.lpump_grid>Circuito de Lastro 5×5 e Válvula NRV</rte.mg.lpump_grid>
   <rte.mg.lpump_filter>Limpeza do Filtro do Tanque de Lastro</rte.mg.lpump_filter>
 
-  <!-- 5.7 Batteries (3) -->
+  <!-- 3.7 Batteries (1) -->
   <rte.mg.bat_cells>Balanceamento de Células e Carga</rte.mg.bat_cells>
-  <rte.mg.bat_bus>Substituição de Barramento e Terminais</rte.mg.bat_bus>
-  <rte.mg.bat_charger>Calibração do Retificador de Carga</rte.mg.bat_charger>
 
-  <!-- 5.8 Oxygen Generator (3) -->
+  <!-- 3.8 Oxygen Generator (2) -->
   <rte.mg.o2_mix>Calibração de Mistura O₂ / N₂</rte.mg.o2_mix>
-  <rte.mg.o2_filters>Purga e Troca de Filtros Moleculares</rte.mg.o2_filters>
   <rte.mg.o2_seals>Vedação de Linha de Alta Pressão O₂</rte.mg.o2_seals>
 
-  <!-- 5.9 Nuclear Reactor (4) -->
-  <rte.mg.rx_coolant>ΔT Primário e Margem de Sub-Resfriamento</rte.mg.rx_coolant>
-  <rte.mg.rx_rods>Calibração de Barras de Controle e SCRAM</rte.mg.rx_rods>
-  <rte.mg.rx_turbine>Sincronismo de Fase da Turbina</rte.mg.rx_turbine>
-  <rte.mg.rx_output>Balanceamento de Carga e Saída (kW)</rte.mg.rx_output>
+  <!-- 3.9 Nuclear Reactor (2) -->
+  <rte.mg.rx_minesweeper>Varredura de Falhas no Núcleo</rte.mg.rx_minesweeper>
+  <rte.mg.rx_pipe>Matriz de Refrigeração 7×7</rte.mg.rx_pipe>
 
   <!-- ===================================================================== -->
   <!-- 4. INTERFACE DO LOBBY E CONFIGURAÇÕES MULTIPLAYER                     -->
@@ -84,161 +74,77 @@
   <rte.lobby.skill_bypass>Bypass por Habilidade (≥40% / +30)</rte.lobby.skill_bypass>
 
   <!-- ===================================================================== -->
-  <!-- 5. UI INTERNA DOS MINIGAMES (Organizada por Equipamento)              -->
+  <!-- 5. UI INTERNA DOS MINIGAMES (Alinhada com as Implementações C#)       -->
   <!-- ===================================================================== -->
 
-  <!-- 5.1 Status Monitor: Síntese de Sinal (Monitor_CalibrateSensors) -->
-  <rte.ui.mon_cal.target>ALVO: A={0:0}mV  λ={1:0}mm  φ={2:0}°</rte.ui.mon_cal.target>
+  <!-- 5.1 Status Monitor: Síntese de Sinal (MonitorCalibrateSensorsMinigame) -->
+  <rte.ui.mon_cal.header>SÍNTESE DE SINAL</rte.ui.mon_cal.header>
+  <rte.ui.mon_cal.freq>FREQ [f]</rte.ui.mon_cal.freq>
   <rte.ui.mon_cal.amp>AMP [A]</rte.ui.mon_cal.amp>
-  <rte.ui.mon_cal.wave>ONDA [λ]</rte.ui.mon_cal.wave>
   <rte.ui.mon_cal.phase>FASE [φ]</rte.ui.mon_cal.phase>
-  <rte.ui.mon_cal.lock_ok>TRAVAR SINAL [OK]</rte.ui.mon_cal.lock_ok>
-  <rte.ui.mon_cal.lock>TRAVAR SINAL</rte.ui.mon_cal.lock>
+  <rte.ui.mon_cal.confirm>TRAVAR SINAL</rte.ui.mon_cal.confirm>
+  <rte.ui.mon_cal.locked>TRAVADO</rte.ui.mon_cal.locked>
+  <rte.ui.mon_cal.tuning>AJUSTANDO</rte.ui.mon_cal.tuning>
+  <rte.ui.mon_cal.status_sync>FASE SINCRONIZADA — CONFIRMAR</rte.ui.mon_cal.status_sync>
+  <rte.ui.mon_cal.status_desync>ALINHAR f={0:0.0}Hz A={1:0}% φ={2:0}°</rte.ui.mon_cal.status_desync>
 
-  <!-- 5.1 Status Monitor: Barramento RS-485 (Monitor_ReconnectCables) -->
+  <!-- 5.1 Status Monitor: Barramento RS-485 (MonitorReconnectCablesMinigame) -->
   <rte.ui.mon_cab.status_eol>BUS: FIM DE LINHA</rte.ui.mon_cab.status_eol>
   <rte.ui.mon_cab.status_stub>BUS: DERIVAÇÃO</rte.ui.mon_cab.status_stub>
   <rte.ui.mon_cab.topo_eol>FIM DE LINHA (120Ω)</rte.ui.mon_cab.topo_eol>
   <rte.ui.mon_cab.topo_stub>DERIVAÇÃO (SEM 120Ω)</rte.ui.mon_cab.topo_stub>
   <rte.ui.mon_cab.test>TESTAR BARRAMENTO</rte.ui.mon_cab.test>
 
-  <!-- 5.2 Navigation Terminal: Giroscópio INS (Nav_CalibrateGyroscope) -->
+  <!-- 5.2 Navigation Terminal: Giroscópio INS (NavCalibrateGyroscopeMinigame) -->
   <rte.ui.nav_gyro.status>DERIVA Δψ/Δt: {0:+0.0;-0.0;0.0}°/m</rte.ui.nav_gyro.status>
   <rte.ui.nav_gyro.lock_ok>TRAVAR GIMBAL [OK]</rte.ui.nav_gyro.lock_ok>
   <rte.ui.nav_gyro.lock>TRAVAR GIMBAL</rte.ui.nav_gyro.lock>
 
-  <!-- 5.2 Navigation Terminal: Solda de CI (Nav_ReconnectComponents) -->
+  <!-- 5.2 Navigation Terminal: Triangulação Sonar (NavAlignCoordinatesMinigame) -->
+  <rte.ui.nav_coord.echoes>T1:{0}ms | T2:{1}ms</rte.ui.nav_coord.echoes>
+  <rte.ui.nav_coord.status>R1:{0:0}m | R2:{1:0}m</rte.ui.nav_coord.status>
+
+  <!-- 5.2 Navigation Terminal: Solda de CI (NavReconnectComponentsMinigame) -->
   <rte.ui.nav_comp.status>EUTÉTICO: 185-225°C</rte.ui.nav_comp.status>
   <rte.ui.nav_comp.hint>SCROLL/Q-E: GIRAR CHANFRO | SEGURAR: SOLDAR</rte.ui.nav_comp.hint>
   <rte.ui.nav_comp.socket>SOQUETE U{0}</rte.ui.nav_comp.socket>
 
-  <!-- 5.3 Power Distributor: Barramento Trifásico (Dist_ReconnectWires) -->
-  <rte.ui.dist_wires.status>FASES TRAVADAS: {0}/3</rte.ui.dist_wires.status>
-  <rte.ui.dist_wires.hint>CONECTAR FASE E FECHAR TRAVA</rte.ui.dist_wires.hint>
+  <!-- 5.3 Power Distributor: Barramento Trifásico (DistReconnectWiresMinigame) -->
+  <rte.ui.dist_wire.in_bus>ENTRADA</rte.ui.dist_wire.in_bus>
+  <rte.ui.dist_wire.out_bus>SAÍDA</rte.ui.dist_wire.out_bus>
+  <rte.ui.dist_wire.status>FASES TRAVADAS: {0}/3</rte.ui.dist_wire.status>
 
-  <!-- 5.3 Power Distributor: Torquímetro (Dist_TightenTerminals) -->
+  <!-- 5.3 Power Distributor: Torquímetro (DistTightenTerminalsMinigame) -->
   <rte.ui.dist_term.status>BORNES:{0}/4 | T{1}: {2:0}-{3:0}N·m</rte.ui.dist_term.status>
-  <rte.ui.dist_term.nominal>TORQUE NOMINAL: {0:0.0} - {1:0.0} N·m</rte.ui.dist_term.nominal>
   <rte.ui.dist_term.target_lug>ALVO T{0}: {1:0.0} - {2:0.0} N·m</rte.ui.dist_term.target_lug>
-  <rte.ui.dist_term.hold>SEGURE QUALQUER PARAFUSO</rte.ui.dist_term.hold>
   <rte.ui.dist_term.click>ESTALO!</rte.ui.dist_term.click>
 
-  <!-- 5.3 Power Distributor: Fusíveis (Dist_ReplaceFuses) -->
-  <rte.ui.dist_fuses.status>FUSÍVEL: I &gt;= P / V</rte.ui.dist_fuses.status>
-  <rte.ui.dist_fuses.status_isolate>1. ISOLAR CHAVE | I &gt;= P/V</rte.ui.dist_fuses.status_isolate>
-  <rte.ui.dist_fuses.status_live>BARRA VIVA — ISOLE P/ TROCAR</rte.ui.dist_fuses.status_live>
-  <rte.ui.dist_fuses.status_safe>BARRA ISOLADA — TROQUE FUSÍVEIS</rte.ui.dist_fuses.status_safe>
-  <rte.ui.dist_fuses.status_testing>ENERGIZANDO CIRCUITOS...</rte.ui.dist_fuses.status_testing>
-  <rte.ui.dist_fuses.breaker_live>CHAVE: LIGADA [ISOLAR]</rte.ui.dist_fuses.breaker_live>
-  <rte.ui.dist_fuses.breaker_safe>CHAVE: ISOLADA [SEGURO]</rte.ui.dist_fuses.breaker_safe>
-  <rte.ui.dist_fuses.empty>VAZIO</rte.ui.dist_fuses.empty>
-  <rte.ui.dist_fuses.energize>ENERGIZAR QUADRO</rte.ui.dist_fuses.energize>
-  <rte.ui.dist_fuses.testing_btn>TESTANDO CARGA...</rte.ui.dist_fuses.testing_btn>
+  <!-- 5.4 Engine: Acoplamento de Eixo (EngineShaftSkillCheckMinigame) -->
+  <rte.ui.eng_shaft.header>ACOPLAMENTO DE EIXO</rte.ui.eng_shaft.header>
+  <rte.ui.eng_shaft.status>TRAVAS: {0}/{1}</rte.ui.eng_shaft.status>
+  <rte.ui.eng_shaft.engage_ready>TRAVAR FASE [ESPAÇO]</rte.ui.eng_shaft.engage_ready>
+  <rte.ui.eng_shaft.engage>AGUARDE FASE...</rte.ui.eng_shaft.engage>
 
-  <!-- 5.4 Engine: Alinhamento de Eixo (Engine_AlignShaftAndRotor) -->
-  <rte.ui.eng_shaft.shim_f>CALÇO D: {0:0.00}mm</rte.ui.eng_shaft.shim_f>
-  <rte.ui.eng_shaft.shim_r>CALÇO T: {0:0.00}mm</rte.ui.eng_shaft.shim_r>
-  <rte.ui.eng_shaft.couple_ok>ACOPLAR EIXO [OK]</rte.ui.eng_shaft.couple_ok>
-  <rte.ui.eng_shaft.couple>ACOPLAR EIXO</rte.ui.eng_shaft.couple>
+  <!-- 5.5 & 5.6 Grades Hidráulicas (PipeGridMinigameBase, SmallPump & LargePump) -->
+  <rte.ui.pipe.in>ENT</rte.ui.pipe.in>
+  <rte.ui.pipe.out>SAÍ</rte.ui.pipe.out>
+  <rte.ui.spump_g.connect>ALINHAR SUCÇÃO -&gt; RECALQUE</rte.ui.spump_g.connect>
+  <rte.ui.spump_g.connected>FLUXO HIDRÁULICO VALIDADO</rte.ui.spump_g.connected>
+  <rte.ui.lpump_g.connect>ALINHAR LASTRO 5×5 + NRV</rte.ui.lpump_g.connect>
+  <rte.ui.lpump_g.connected>LASTRO PRESSURIZADO</rte.ui.lpump_g.connected>
 
-  <!-- 5.4 Engine: Rolamento por Indução (Engine_ReplaceBearings) -->
-  <rte.ui.eng_brg.status_pull>EXTRATOR: {0}/{1}</rte.ui.eng_brg.status_pull>
-  <rte.ui.eng_brg.status_bore>FURO:{0:0.00}mm | {1:0}°C</rte.ui.eng_brg.status_bore>
-  <rte.ui.eng_brg.shaft>EIXO AÇO: Ø {0:0.00} mm</rte.ui.eng_brg.shaft>
-  <rte.ui.eng_brg.seized>ROLAMENTO VELHO GRIPADO</rte.ui.eng_brg.seized>
-  <rte.ui.eng_brg.new_bore>FURO NOVO: Ø {0:0.00} mm</rte.ui.eng_brg.new_bore>
-  <rte.ui.eng_brg.limit>LIMITE AÇO: MÁX {0:0}°C</rte.ui.eng_brg.limit>
-  <rte.ui.eng_brg.temp>TEMP INDUTOR: {0:0}°C</rte.ui.eng_brg.temp>
-  <rte.ui.eng_brg.puller_btn>GIRAR SACA-POLIAS ({0}/{1})</rte.ui.eng_brg.puller_btn>
-  <rte.ui.eng_brg.mount_locked>MONTAR NO EIXO (BLOQUEADO)</rte.ui.eng_brg.mount_locked>
-  <rte.ui.eng_brg.heater_on>INDUTOR: LIGADO [DESLIGAR]</rte.ui.eng_brg.heater_on>
-  <rte.ui.eng_brg.heater_off>INDUTOR: DESLIGADO [AQUECER]</rte.ui.eng_brg.heater_off>
-  <rte.ui.eng_brg.slide_ok>DESLIZAR NO EIXO [FOLGA OK]</rte.ui.eng_brg.slide_ok>
-  <rte.ui.eng_brg.slide_tight>DESLIZAR NO EIXO [APERTADO]</rte.ui.eng_brg.slide_tight>
+  <!-- 5.6 Ballast / Large Pump: Limpeza de Filtro (LargePumpCleanFilterMinigame) -->
+  <rte.ui.lpump_flt.header>FILTRO DE LASTRO</rte.ui.lpump_flt.header>
+  <rte.ui.lpump_flt.progress>LIMPO: {0:0}%</rte.ui.lpump_flt.progress>
+  <rte.ui.lpump_flt.status>REMOVER DETRITOS: {0:0}%</rte.ui.lpump_flt.status>
 
-  <!-- 5.4 Engine: Lubrificação e Purga (Engine_LubricateComponents) -->
-  <rte.ui.eng_lub.regime>REGIME: {0}RPM {1}°C</rte.ui.eng_lub.regime>
-  <rte.ui.eng_lub.line_ok>M{0}: {1:0.0}bar OK</rte.ui.eng_lub.line_ok>
-  <rte.ui.eng_lub.line_air>M{0}: AR {1:0}%</rte.ui.eng_lub.line_air>
-  <rte.ui.eng_lub.line_press>M{0}: {1:0.0}/4.5b</rte.ui.eng_lub.line_press>
-  <rte.ui.eng_lub.purge_open>PURGA:AB</rte.ui.eng_lub.purge_open>
-  <rte.ui.eng_lub.purge_closed>PURGA:FC</rte.ui.eng_lub.purge_closed>
-  <rte.ui.eng_lub.pump>BOMBEAR</rte.ui.eng_lub.pump>
+  <!-- 5.7 Batteries: Balanceamento de Células (BatteryBalanceCellsMinigame) -->
+  <rte.ui.bat_bal.header>BALANCEAMENTO DE CÉLULAS</rte.ui.bat_bal.header>
+  <rte.ui.bat_bal.status>ΔV:{0:0.00}V | TEMP:{1:0.0}°C</rte.ui.bat_bal.status>
+  <rte.ui.bat_bal.confirm_ready>SELAR BMS [OK]</rte.ui.bat_bal.confirm_ready>
+  <rte.ui.bat_bal.confirm>SELAR BMS</rte.ui.bat_bal.confirm>
 
-  <!-- 5.5 Small Pump: Grade Hidráulica 3x3 (SmallPump_PipeGrid3x3) -->
-  <rte.ui.spump_g.status>SUCÇÃO -&gt; RECALQUE</rte.ui.spump_g.status>
-  <rte.ui.spump_g.test>TESTAR FLUXO [ESPAÇO]</rte.ui.spump_g.test>
-
-  <!-- 5.5 Small Pump: Escorva e Impulsor (SmallPump_UnclogImpeller) -->
-  <rte.ui.spump_imp.status>ESCORVA:{0:0}% | ROT:{1}</rte.ui.spump_imp.status>
-  <rte.ui.spump_imp.cw>HOR</rte.ui.spump_imp.cw>
-  <rte.ui.spump_imp.ccw>ANTI</rte.ui.spump_imp.ccw>
-  <rte.ui.spump_imp.rot_cw>GIRO MOTOR: HORÁRIO ↻</rte.ui.spump_imp.rot_cw>
-  <rte.ui.spump_imp.rot_ccw>GIRO MOTOR: ANTI-HOR ↺</rte.ui.spump_imp.rot_ccw>
-  <rte.ui.spump_imp.blades>PÁS CURVADAS P/ TRÁS</rte.ui.spump_imp.blades>
-  <rte.ui.spump_imp.pull>PUXAR</rte.ui.spump_imp.pull>
-  <rte.ui.spump_imp.swap>INVERTER U/V</rte.ui.spump_imp.swap>
-  <rte.ui.spump_imp.priming>ESCORVANDO ({0:0}%)</rte.ui.spump_imp.priming>
-  <rte.ui.spump_imp.prime>ESCORVA ({0:0}%)</rte.ui.spump_imp.prime>
-  <rte.ui.spump_imp.run>PARTIDA BOMBA [RUN]</rte.ui.spump_imp.run>
-
-  <!-- 5.5 Small Pump: Retrolavagem do Filtro (SmallPump_CleanFilter) -->
-  <rte.ui.spump_flt.status>ΔP FILTRO: {0:0.00} bar</rte.ui.spump_flt.status>
-  <rte.ui.spump_flt.dp>ΔP: {0:0.00} bar (LIMPO &lt;= 0.30 bar)</rte.ui.spump_flt.dp>
-  <rte.ui.spump_flt.bypass_open>1. VÁLVULA BYPASS: ABERTA</rte.ui.spump_flt.bypass_open>
-  <rte.ui.spump_flt.bypass_closed>1. VÁLVULA BYPASS: FECHADA</rte.ui.spump_flt.bypass_closed>
-  <rte.ui.spump_flt.inlet_open>2. ISOLAMENTO FILTRO: ABERTO</rte.ui.spump_flt.inlet_open>
-  <rte.ui.spump_flt.inlet_iso>2. ISOLAMENTO FILTRO: ISOLADO</rte.ui.spump_flt.inlet_iso>
-  <rte.ui.spump_flt.drain_open>3. DRENO LAMA: ABERTO</rte.ui.spump_flt.drain_open>
-  <rte.ui.spump_flt.drain_closed>3. DRENO LAMA: FECHADO</rte.ui.spump_flt.drain_closed>
-  <rte.ui.spump_flt.washing>RETROLAVANDO...</rte.ui.spump_flt.washing>
-  <rte.ui.spump_flt.wash_btn>4. SEGURAR RETROLAVAGEM</rte.ui.spump_flt.wash_btn>
-  <rte.ui.spump_flt.finish_ok>NORMALIZAR VÁLVULAS [OK]</rte.ui.spump_flt.finish_ok>
-  <rte.ui.spump_flt.finish>NORMALIZAR VÁLVULAS</rte.ui.spump_flt.finish>
-
-  <!-- 5.5 Small Pump: Selo Mecânico (SmallPump_ReplaceMechanicalSeal) -->
-  <rte.ui.spump_seal.status_1>ETAPA 1: POLIR LUVA</rte.ui.spump_seal.status_1>
-  <rte.ui.spump_seal.status_2>ETAPA 2: COMPRIMIR MOLA</rte.ui.spump_seal.status_2>
-  <rte.ui.spump_seal.status_pre>PRÉ-CARGA: {0:0.0} mm</rte.ui.spump_seal.status_pre>
-  <rte.ui.spump_seal.polished>1. LUVA POLIDA (SiC LIMPO) [OK]</rte.ui.spump_seal.polished>
-  <rte.ui.spump_seal.polish_btn>1. ESFREGAR LUVA DO EIXO ({0})</rte.ui.spump_seal.polish_btn>
-  <rte.ui.spump_seal.spring>2. MOLA: {0:0.0} / 3.5mm</rte.ui.spump_seal.spring>
-  <rte.ui.spump_seal.cross>3. CRUZADO</rte.ui.spump_seal.cross>
-
-  <!-- 5.6 Ballast / Large Pumps: Grade de Lastro 4x4 (LargePump_PipeGrid4x4) -->
-  <rte.ui.lpump_g.status>LASTRO 4x4 + RET. NRV</rte.ui.lpump_g.status>
-  <rte.ui.lpump_g.pressurize>PRESSURIZAR LASTRO [ESPAÇO]</rte.ui.lpump_g.pressurize>
-
-  <!-- 5.7 Batteries: Balanceamento de Células (Battery_BalanceCells) -->
-  <rte.ui.bat_cells.status>ΔV:{0:0.00}V | TEMP:{1:0.0}°C</rte.ui.bat_cells.status>
-  <rte.ui.bat_cells.target>ALVO: 24.00V (±{0:0.00}V)</rte.ui.bat_cells.target>
-  <rte.ui.bat_cells.seal_ok>SELAR BMS [OK]</rte.ui.bat_cells.seal_ok>
-  <rte.ui.bat_cells.seal>SELAR BMS</rte.ui.bat_cells.seal>
-
-  <!-- 5.7 Batteries: Barramento e Terminais (Battery_ReplaceBusLinks) -->
-  <rte.ui.bat_bus.status>BUS CC: {0:0.0}V / {1:0}V</rte.ui.bat_bus.status>
-  <rte.ui.bat_bus.iso_closed>1. ISOLADOR: FECHADO (VIVO)</rte.ui.bat_bus.iso_closed>
-  <rte.ui.bat_bus.iso_open>1. ISOLADOR: ABERTO (SEGURO)</rte.ui.bat_bus.iso_open>
-  <rte.ui.bat_bus.bus_pos>BARRA +</rte.ui.bat_bus.bus_pos>
-  <rte.ui.bat_bus.bus_neg>BARRA -</rte.ui.bat_bus.bus_neg>
-  <rte.ui.bat_bus.corroded>{0}: CORROÍDA</rte.ui.bat_bus.corroded>
-  <rte.ui.bat_bus.install>{0}: INSTALAR NOVA</rte.ui.bat_bus.install>
-  <rte.ui.bat_bus.clean>{0}: COBRE LIMPO</rte.ui.bat_bus.clean>
-  <rte.ui.bat_bus.voltage>TENSÃO BARRAMENTO: {0:0.0}V (MÍN 88V)</rte.ui.bat_bus.voltage>
-  <rte.ui.bat_bus.pre_on>3. PRÉ-CARGA: ATIVA</rte.ui.bat_bus.pre_on>
-  <rte.ui.bat_bus.pre_off>3. FECHAR PRÉ-CARGA</rte.ui.bat_bus.pre_off>
-  <rte.ui.bat_bus.main_ok>4. CONTATOR PRINCIPAL [OK]</rte.ui.bat_bus.main_ok>
-  <rte.ui.bat_bus.main>4. CONTATOR PRINCIPAL</rte.ui.bat_bus.main>
-
-  <!-- 5.7 Batteries: Retificador de Carga (Battery_CalibrateCharger) -->
-  <rte.ui.bat_chg.status>BANCO:{0}Ah (0.5C={1:0}A)</rte.ui.bat_chg.status>
-  <rte.ui.bat_chg.header>BANCO:{0}Ah | 0.5C={1:0}A | CV={2:0}V</rte.ui.bat_chg.header>
-  <rte.ui.bat_chg.ripple>RIPPLE CA: {0:0.0}% (MÁX 1.5%)</rte.ui.bat_chg.ripple>
-  <rte.ui.bat_chg.filter>FILTRO</rte.ui.bat_chg.filter>
-  <rte.ui.bat_chg.enable_ok>HABILITAR CARGA [OK]</rte.ui.bat_chg.enable_ok>
-  <rte.ui.bat_chg.enable>HABILITAR CARGA</rte.ui.bat_chg.enable>
-
-  <!-- 5.8 Oxygen Generator: Mistura O2 / N2 (O2_CalibrateMix) -->
+  <!-- 5.8 Oxygen Generator: Mistura O2 / N2 (O2CalibrateMixMinigame) -->
   <rte.ui.o2_mix.o2>O2 CABINE: {0:0.0}% (ALVO 21.0%)</rte.ui.o2_mix.o2>
   <rte.ui.o2_mix.h2>HIDROGÊNIO H2: {0:0.1}% (LIM &lt;4.0%)</rte.ui.o2_mix.h2>
   <rte.ui.o2_mix.current>CORRENTE</rte.ui.o2_mix.current>
@@ -248,20 +154,7 @@
   <rte.ui.o2_mix.release_ok>LIBERAR MISTURA [OK]</rte.ui.o2_mix.release_ok>
   <rte.ui.o2_mix.release>LIBERAR MISTURA</rte.ui.o2_mix.release>
 
-  <!-- 5.8 Oxygen Generator: Filtros Moleculares (O2_CleanFilters) -->
-  <rte.ui.o2_flt.co2>SATURAÇÃO ZEÓLITO CO2: {0:0}%</rte.ui.o2_flt.co2>
-  <rte.ui.o2_flt.temp>TEMP LEITO: {0:0}°C (180-230°C)</rte.ui.o2_flt.temp>
-  <rte.ui.o2_flt.press>PRESSÃO CÂMARA: {0:0.00} bar (VÁCUO &lt; 0.20 bar)</rte.ui.o2_flt.press>
-  <rte.ui.o2_flt.iso_on>1. VÁLVULA LEITO: ISOLADA</rte.ui.o2_flt.iso_on>
-  <rte.ui.o2_flt.iso_off>1. VÁLVULA LEITO: ABERTA</rte.ui.o2_flt.iso_off>
-  <rte.ui.o2_flt.vac_on>VÁCUO: ON</rte.ui.o2_flt.vac_on>
-  <rte.ui.o2_flt.vac_off>VÁCUO: OFF</rte.ui.o2_flt.vac_off>
-  <rte.ui.o2_flt.heat_on>AQUEC: ON</rte.ui.o2_flt.heat_on>
-  <rte.ui.o2_flt.heat_off>AQUEC: OFF</rte.ui.o2_flt.heat_off>
-  <rte.ui.o2_flt.done_ok>RESTAURAR FLUXO O2 [OK]</rte.ui.o2_flt.done_ok>
-  <rte.ui.o2_flt.done_wait>ESFRIAR (&lt;65°C) E ABRIR</rte.ui.o2_flt.done_wait>
-
-  <!-- 5.8 Oxygen Generator: Vedação de Alta Pressão (O2_SealLeaks) -->
+  <!-- 5.8 Oxygen Generator: Vedação de Alta Pressão (O2SealLeaksMinigame) -->
   <rte.ui.o2_seal.status_init>ETAPA 1: PREPARAR JUNTA</rte.ui.o2_seal.status_init>
   <rte.ui.o2_seal.status_test>ESTANQUEIDADE: {0:0.0}/20b</rte.ui.o2_seal.status_test>
   <rte.ui.o2_seal.status_prog>JUNTA:{0}/3 | PARAF:{1}/4</rte.ui.o2_seal.status_prog>
@@ -273,37 +166,14 @@
   <rte.ui.o2_seal.testing>TESTANDO 20 BAR ({0:0.0}/1.5s)...</rte.ui.o2_seal.testing>
   <rte.ui.o2_seal.test_btn>TESTE ESTANQUEIDADE (20 BAR)</rte.ui.o2_seal.test_btn>
 
-  <!-- 5.9 Nuclear Reactor: Circuito Primário (Reactor_StabilizeCoolant) -->
-  <rte.ui.rx_cool.press>PRESSÃO PRIMÁRIA: {0:0.0} MPa (15.0-16.2)</rte.ui.rx_cool.press>
-  <rte.ui.rx_cool.temp>TEMP NÚCLEO: {0:0}°C (LIM &lt;540°C)</rte.ui.rx_cool.temp>
-  <rte.ui.rx_cool.iso>ISOLADO</rte.ui.rx_cool.iso>
-  <rte.ui.rx_cool.leak>VAZANDO!</rte.ui.rx_cool.leak>
-  <rte.ui.rx_cool.nom>NOMINAL</rte.ui.rx_cool.nom>
-  <rte.ui.rx_cool.makeup_on>BOMBA REPOSIÇÃO: ON</rte.ui.rx_cool.makeup_on>
-  <rte.ui.rx_cool.makeup_off>BOMBA REPOSIÇÃO: OFF</rte.ui.rx_cool.makeup_off>
-  <rte.ui.rx_cool.verify_ok>ESTABILIZAR CIRCUITO [OK]</rte.ui.rx_cool.verify_ok>
-  <rte.ui.rx_cool.verify>ESTABILIZAR CIRCUITO</rte.ui.rx_cool.verify>
+  <!-- 5.9 Nuclear Reactor: Varredura de Falhas (ReactorMinesweeperMinigame) -->
+  <rte.ui.rx_minesweeper.header>VARREDURA DE FALHAS</rte.ui.rx_minesweeper.header>
+  <rte.ui.rx_minesweeper.status>MINAS: {0} | LIMPO: {1}/{2}</rte.ui.rx_minesweeper.status>
 
-  <!-- 5.9 Nuclear Reactor: Barras de Controle (Reactor_CalibrateRods) -->
-  <rte.ui.rx_rods.keff>REATIVIDADE k_eff: {0:0.000} (ALVO 1.000)</rte.ui.rx_rods.keff>
-  <rte.ui.rx_rods.bank_a>BANCO A</rte.ui.rx_rods.bank_a>
-  <rte.ui.rx_rods.bank_b>BANCO B</rte.ui.rx_rods.bank_b>
-  <rte.ui.rx_rods.tilt>ASSIMETRIA</rte.ui.rx_rods.tilt>
-  <rte.ui.rx_rods.lock_ok>TRAVAR CRITICIDADE [OK]</rte.ui.rx_rods.lock_ok>
-  <rte.ui.rx_rods.lock>TRAVAR CRITICIDADE</rte.ui.rx_rods.lock>
-
-  <!-- 5.9 Nuclear Reactor: Sincronismo de Turbina (Reactor_SyncTurbine) -->
-  <rte.ui.rx_turb.close>FECHAR DISJUNTOR [ESPAÇO]</rte.ui.rx_turb.close>
-
-  <!-- 5.9 Nuclear Reactor: Balanceamento de Carga (Reactor_BalanceOutput) -->
-  <rte.ui.rx_out.power>POTÊNCIA: {0:0.0} MW (CARGA: {1:0.0} MW)</rte.ui.rx_out.power>
-  <rte.ui.rx_out.boron>CONCENTRAÇÃO BORO: {0:0} ppm</rte.ui.rx_out.boron>
-  <rte.ui.rx_out.dilute_on>DILUINDO H2O (+MW)...</rte.ui.rx_out.dilute_on>
-  <rte.ui.rx_out.dilute>SEGURAR H2O (+MW)</rte.ui.rx_out.dilute>
-  <rte.ui.rx_out.boron_on>INJETANDO BORO (-MW)...</rte.ui.rx_out.boron_on>
-  <rte.ui.rx_out.boron_btn>SEGURAR BORO (-MW)</rte.ui.rx_out.boron_btn>
-  <rte.ui.rx_out.pf>FATOR POTÊNCIA cos(φ): {0:0.00} (&gt;=0.96)</rte.ui.rx_out.pf>
-  <rte.ui.rx_out.commit_ok>ACOPLAR CARGA [OK]</rte.ui.rx_out.commit_ok>
-  <rte.ui.rx_out.commit>ACOPLAR CARGA</rte.ui.rx_out.commit>
+  <!-- 5.9 Nuclear Reactor: Matriz de Refrigeração 7x7 (ReactorPipeGrid7x7Minigame) -->
+  <rte.ui.rx_pipe.header>MATRIZ DE REFRIGERAÇÃO</rte.ui.rx_pipe.header>
+  <rte.ui.rx_pipe.state_online>ATIVO</rte.ui.rx_pipe.state_online>
+  <rte.ui.rx_pipe.state_open>ABERTO</rte.ui.rx_pipe.state_open>
+  <rte.ui.rx_pipe.status>FLUXO: {0} | TRECHOS: {1} | MOV: {2}</rte.ui.rx_pipe.status>
 
 </infotexts>

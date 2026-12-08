@@ -52,4 +52,4 @@ See the `Documentation/` directory for project specifications, architecture, gam
 
 ## License
 
-GNU General Public License v3.0 (GPL-3.0)
+Custom Licensing in the LICENSE file

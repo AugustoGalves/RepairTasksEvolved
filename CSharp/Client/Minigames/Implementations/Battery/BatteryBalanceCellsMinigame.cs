@@ -29,8 +29,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
         private static Texture2D? _circleTex;
 
         private readonly float[] _cellVoltages = new float[CellCount];
+        private readonly int[] _cellActiveDir = new int[CellCount]; // +1 = subindo, -1 = descendo, 0 = parado
         private readonly float[] _shuntThermal = new float[CellCount];
-        private readonly float[] _chargePulse = new float[CellCount];
         private readonly Rectangle[] _cellColRects = new Rectangle[CellCount];
         private readonly Rectangle[] _chargeBtnRects = new Rectangle[CellCount];
         private readonly Rectangle[] _bleedBtnRects = new Rectangle[CellCount];
@@ -39,9 +39,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
 
         private float _toleranceVolts;
         private float _adjustRateVoltsPerSec;
-        private int _heldCellIndex = -1;
-        private int _heldDirection; // +1 = charge, -1 = bleed
-        private float _holdAccumTime;
         private float _animTime;
 
         protected override void OnInitialize()
@@ -51,16 +48,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             float skill = Context.EffectiveSkillFactor;
             float diff = Context.FinalDifficulty;
 
-            // Janela de tolerância em torno de 24.0V (±0.45V com perícia alta, ±0.24V com perícia baixa)
-            _toleranceVolts = MathHelper.Lerp(0.24f, 0.45f, skill);
-            _adjustRateVoltsPerSec = MathHelper.Lerp(1.65f, 2.35f, skill);
+            _toleranceVolts = MathHelper.Lerp(0.26f, 0.46f, skill);
+            _adjustRateVoltsPerSec = MathHelper.Lerp(1.05f, 1.40f, diff);
 
             for (int i = 0; i < MaxSparks; i++)
             {
                 _sparks[i].Life = 0f;
             }
 
-            // Inicializa as 4 células fora de equilíbrio (alternando sobretensão e subtensão)
             float spreadBase = MathHelper.Lerp(1.6f, 2.9f, diff);
             for (int i = 0; i < CellCount; i++)
             {
@@ -72,23 +67,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
 
                 float jitter = (float)(Rng.NextDouble() * 0.85);
                 float offset = sign * (spreadBase * 0.65f + jitter);
-                _cellVoltages[i] = Math.Clamp(NominalVoltage + offset, MinVoltage + 0.4f, MaxVoltage - 0.4f);
+                _cellVoltages[i] = Math.Clamp(NominalVoltage + offset, MinVoltage + 0.5f, MaxVoltage - 0.5f);
+                _cellActiveDir[i] = 0;
                 _shuntThermal[i] = 0f;
-                _chargePulse[i] = 0f;
             }
 
-            // Garante que pelo menos 2 células comecem fora da faixa verde
             if (CountBalancedCells() >= CellCount - 1)
             {
                 _cellVoltages[0] = Math.Clamp(NominalVoltage + spreadBase + 0.5f, MinVoltage + 0.5f, MaxVoltage - 0.5f);
                 _cellVoltages[1] = Math.Clamp(NominalVoltage - spreadBase - 0.5f, MinVoltage + 0.5f, MaxVoltage - 0.5f);
             }
 
-            _heldCellIndex = -1;
-            _heldDirection = 0;
-            _holdAccumTime = 0f;
             _animTime = 0f;
-
             UpdateStatusReadout();
         }
 
@@ -96,43 +86,41 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
         {
             _animTime += deltaTime;
 
-            // Decaimento térmico e visual dos shunts de cada célula
             for (int i = 0; i < CellCount; i++)
             {
                 _shuntThermal[i] = Math.Max(0f, _shuntThermal[i] - deltaTime * 1.4f);
-                _chargePulse[i] = Math.Max(0f, _chargePulse[i] - deltaTime * 2.2f);
-            }
 
-            // Aplica ajuste contínuo enquanto o jogador mantém [+] ou [-] pressionado
-            if (_heldCellIndex >= 0 && _heldDirection != 0)
-            {
-                if (!IsPrimaryMouseDown())
+                int dir = _cellActiveDir[i];
+                if (dir != 0)
                 {
-                    _heldCellIndex = -1;
-                    _heldDirection = 0;
-                    _holdAccumTime = 0f;
-                }
-                else
-                {
-                    GetLayout(canvasRect, out _, out _, out _);
-                    Rectangle activeBtn = _heldDirection > 0
-                        ? _chargeBtnRects[_heldCellIndex]
-                        : _bleedBtnRects[_heldCellIndex];
-
-                    if (activeBtn.Contains(mousePos))
+                    float next = _cellVoltages[i] + dir * _adjustRateVoltsPerSec * deltaTime;
+                    if (next >= MaxVoltage)
                     {
-                        _holdAccumTime += deltaTime;
-                        // Pequeno atraso inicial para diferenciar clique único de segurar
-                        if (_holdAccumTime > 0.14f)
-                        {
-                            ApplyCellAdjustment(_heldCellIndex, _heldDirection * _adjustRateVoltsPerSec * deltaTime, emitSparks: true);
-                        }
+                        _cellVoltages[i] = MaxVoltage;
+                        _cellActiveDir[i] = 0;
+                    }
+                    else if (next <= MinVoltage)
+                    {
+                        _cellVoltages[i] = MinVoltage;
+                        _cellActiveDir[i] = 0;
                     }
                     else
                     {
-                        _heldCellIndex = -1;
-                        _heldDirection = 0;
-                        _holdAccumTime = 0f;
+                        _cellVoltages[i] = next;
+                    }
+
+                    if (dir < 0)
+                    {
+                        _shuntThermal[i] = Math.Min(1f, _shuntThermal[i] + deltaTime * 2.2f);
+                        if (Rng.NextDouble() < 0.25)
+                        {
+                            Rectangle bleedRect = _bleedBtnRects[i];
+                            if (bleedRect.Width > 0)
+                            {
+                                Vector2 sparkPos = new Vector2(bleedRect.Center.X, bleedRect.Bottom + S(1.5f));
+                                SpawnSparks(sparkPos, MinigameRenderHelpers.AmberAlert, 1);
+                            }
+                        }
                     }
                 }
             }
@@ -156,39 +144,28 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
                 return;
             }
 
-            const float clickStepVolts = 0.22f;
-
             for (int i = 0; i < CellCount; i++)
             {
                 if (_chargeBtnRects[i].Contains(mousePos))
                 {
-                    _heldCellIndex = i;
-                    _heldDirection = 1;
-                    _holdAccumTime = 0f;
-                    ApplyCellAdjustment(i, clickStepVolts, emitSparks: false);
+                    _cellActiveDir[i] = (_cellActiveDir[i] == 1) ? 0 : 1;
                     Context.Audio.PlaySwitchToggle();
                     return;
                 }
 
                 if (_bleedBtnRects[i].Contains(mousePos))
                 {
-                    _heldCellIndex = i;
-                    _heldDirection = -1;
-                    _holdAccumTime = 0f;
-                    ApplyCellAdjustment(i, -clickStepVolts, emitSparks: true);
+                    _cellActiveDir[i] = (_cellActiveDir[i] == -1) ? 0 : -1;
                     Context.Audio.PlaySwitchToggle();
                     return;
                 }
-            }
-        }
 
-        public override void OnMouseUp(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
-        {
-            if (button == MinigameMouseButton.Left)
-            {
-                _heldCellIndex = -1;
-                _heldDirection = 0;
-                _holdAccumTime = 0f;
+                if (_gaugeRects[i].Contains(mousePos) && _cellActiveDir[i] != 0)
+                {
+                    _cellActiveDir[i] = 0;
+                    Context.Audio.PlaySwitchToggle();
+                    return;
+                }
             }
         }
 
@@ -210,28 +187,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             {
                 Context.Audio.PlayBuzzError();
                 CompleteFailure();
-            }
-        }
-
-        private void ApplyCellAdjustment(int cellIndex, float deltaVolts, bool emitSparks)
-        {
-            float prev = _cellVoltages[cellIndex];
-            float next = Math.Clamp(prev + deltaVolts, MinVoltage, MaxVoltage);
-            _cellVoltages[cellIndex] = next;
-
-            if (deltaVolts < 0f)
-            {
-                _shuntThermal[cellIndex] = Math.Min(1f, _shuntThermal[cellIndex] + MathF.Abs(deltaVolts) * 1.35f);
-                if (emitSparks && Rng.NextDouble() < 0.35)
-                {
-                    Rectangle bleedRect = _bleedBtnRects[cellIndex];
-                    Vector2 sparkPos = new Vector2(bleedRect.Center.X, bleedRect.Bottom + S(2f));
-                    SpawnSparks(sparkPos, MinigameRenderHelpers.AmberAlert, 2);
-                }
-            }
-            else if (deltaVolts > 0f)
-            {
-                _chargePulse[cellIndex] = Math.Min(1f, _chargePulse[cellIndex] + MathF.Abs(deltaVolts) * 1.5f);
             }
         }
 
@@ -307,25 +262,24 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             bool allBalanced = AreAllCellsBalanced();
             float deltaV = ComputeMaxCellDelta();
 
-            // 1. Cabeçalho BMS com telemetria ΔV e LEDs individuais das 4 células
-            var topStrip = new Rectangle(canvasRect.X + Si(8), canvasRect.Y + Si(5), canvasRect.Width - Si(16), Si(21));
+            // 1. Cabeçalho BMS compacto com telemetria ΔV e LEDs das 4 células
+            var topStrip = new Rectangle(canvasRect.X + Si(8), canvasRect.Y + Si(4), canvasRect.Width - Si(16), Si(19));
             MinigameRenderHelpers.DrawPanelBox(sb, topStrip, MinigameRenderHelpers.ChassisHeader, MinigameRenderHelpers.BorderSteel, 1);
 
             MinigameRenderHelpers.DrawStatusLed(
                 sb,
-                new Vector2(topStrip.X + S(9), topStrip.Center.Y),
-                S(2.5f),
+                new Vector2(topStrip.X + S(8), topStrip.Center.Y),
+                S(2.3f),
                 allBalanced ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert,
                 true);
 
             MinigameRenderHelpers.DrawLeftText(
                 sb,
                 T("rte.ui.bat_bal.header", "CELL BANK BALANCER"),
-                new Vector2(topStrip.X + S(16), topStrip.Y + S(4.5f)),
+                new Vector2(topStrip.X + S(15), topStrip.Y + S(3.5f)),
                 MinigameRenderHelpers.TextPrimary,
-                0.58f * Scale);
+                0.56f * Scale);
 
-            // Indicadores LED das 4 células à direita do cabeçalho
             for (int i = 0; i < CellCount; i++)
             {
                 bool cellOk = IsCellBalanced(i);
@@ -333,23 +287,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
                 MinigameRenderHelpers.DrawStatusLed(
                     sb,
                     ledPos,
-                    S(2.1f),
+                    S(2.0f),
                     cellOk ? MinigameRenderHelpers.NominalGreen : GetCellStateColor(i),
                     true);
             }
 
-            // Leitura ΔV antes dos LEDs
             Color deltaCol = allBalanced
                 ? MinigameRenderHelpers.NominalGreen
                 : (deltaV <= _toleranceVolts * 2.5f ? MinigameRenderHelpers.AmberAlert : MinigameRenderHelpers.CriticalRed);
             MinigameRenderHelpers.DrawLeftText(
                 sb,
                 $"ΔV:{deltaV:0.0}V",
-                new Vector2(topStrip.Right - S(78), topStrip.Y + S(5)),
+                new Vector2(topStrip.Right - S(76), topStrip.Y + S(4)),
                 deltaCol,
-                0.52f * Scale);
+                0.50f * Scale);
 
-            // 2. Carcaça principal do banco de células (com micro-vibração do submarino)
+            // 2. Carcaça principal do banco de células
             Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (0.30f * (1f - 0.5f * Context.EffectiveSkillFactor));
             var jitteredHousing = new Rectangle(
                 housingRect.X + (int)MathF.Round(jitter.X),
@@ -361,17 +314,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             MinigameRenderHelpers.DrawPanelBox(sb, jitteredHousing, MinigameRenderHelpers.RecessBg, housingBorder, 1);
             DrawChassisCornerBolts(sb, jitteredHousing);
 
-            // Barramentos horizontais de cobre (+24V BUS no topo, SHUNT/GND na base)
+            // Barramentos horizontais de cobre
             DrawBusbars(sb, jitteredHousing);
 
-            // 3. Desenha cada uma das 4 células e seus controles
+            // 3. Desenha cada uma das 4 células retangulares e seus controles
             for (int i = 0; i < CellCount; i++)
             {
                 DrawBatteryCellColumn(sb, i, mousePos);
             }
 
-            // 4. Faixa-alvo verde de equilíbrio cruzando as 4 células
-            DrawNominalTargetBandOverlay(sb, allBalanced);
+            // 4. Linhas de nível superior e inferior delimitando o range aceitável da meta
+            DrawTargetRangeOverlay(sb, allBalanced);
 
             // 5. Partículas de faísca dos resistores shunt
             DrawSparks(sb);
@@ -402,18 +355,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
 
         private void DrawBusbars(SpriteBatch sb, Rectangle housing)
         {
-            int barX = housing.X + Si(12);
-            int barW = Math.Max(20, housing.Width - Si(24));
+            int barX = housing.X + Si(11);
+            int barW = Math.Max(20, housing.Width - Si(22));
 
-            // Barramento positivo superior (cobre industrial)
-            var posBus = new Rectangle(barX, housing.Y + Si(4), barW, Math.Max(2, Si(3)));
+            var posBus = new Rectangle(barX, housing.Y + Si(3), barW, Math.Max(2, Si(2)));
             GUI.DrawRectangle(sb, posBus, new Color(176, 108, 54, 235), isFilled: true);
-            GUI.DrawLine(sb, new Vector2(posBus.X, posBus.Y), new Vector2(posBus.Right, posBus.Y), new Color(235, 168, 102, 180), 1);
 
-            // Barramento negativo / shunt inferior (aço galvanizado)
-            var negBus = new Rectangle(barX, housing.Bottom - Si(7), barW, Math.Max(2, Si(3)));
+            var negBus = new Rectangle(barX, housing.Bottom - Si(5), barW, Math.Max(2, Si(2)));
             GUI.DrawRectangle(sb, negBus, new Color(68, 84, 96, 235), isFilled: true);
-            GUI.DrawLine(sb, new Vector2(negBus.X, negBus.Y), new Vector2(negBus.Right, negBus.Y), new Color(130, 152, 168, 150), 1);
         }
 
         private void DrawBatteryCellColumn(SpriteBatch sb, int index, Vector2 mousePos)
@@ -426,8 +375,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             float voltage = _cellVoltages[index];
             bool balanced = IsCellBalanced(index);
             Color stateCol = GetCellStateColor(index);
+            int activeDir = _cellActiveDir[index];
 
-            // Cartão sutil de fundo da coluna da célula
+            // Fundo sutil da coluna
             MinigameRenderHelpers.DrawPanelBox(
                 sb,
                 colRect,
@@ -435,41 +385,34 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
                 balanced ? MinigameRenderHelpers.NominalGreen * 0.55f : new Color(36, 46, 54, 220),
                 1);
 
-            // Identificador da célula e leitura digital de tensão no topo da coluna
+            // Identificador e tensão no topo da coluna
             MinigameRenderHelpers.DrawCenteredText(
                 sb,
                 $"C{index + 1} {voltage:0.0}V",
-                new Vector2(colRect.Center.X, colRect.Y + S(6.5f)),
+                new Vector2(colRect.Center.X, colRect.Y + S(5.5f)),
                 stateCol,
-                0.50f * Scale);
+                0.48f * Scale);
 
-            // Botão [+] de carga (top)
-            bool charging = _heldCellIndex == index && _heldDirection > 0;
+            // Botão [+] (toggle para subir continuamente)
             DrawCellActionButton(
                 sb,
                 chargeBtn,
                 "+",
-                charging || _chargePulse[index] > 0.1f,
+                activeDir == 1,
                 MinigameRenderHelpers.CyanTelemetry,
                 mousePos);
 
-            // Pino terminal positivo metálico acima do invólucro da bateria
-            int capW = Math.Max(8, gaugeRect.Width / 2);
-            int capH = Math.Max(2, Si(3));
-            var capRect = new Rectangle(gaugeRect.Center.X - capW / 2, gaugeRect.Y - capH, capW, capH);
-            GUI.DrawRectangle(sb, capRect, new Color(156, 174, 188, 255), isFilled: true);
+            // Bateria em retângulo perfeito com interior limpo
+            Color batteryBorder = balanced
+                ? MinigameRenderHelpers.NominalGreen
+                : (activeDir != 0 ? MinigameRenderHelpers.BorderHighlight : new Color(64, 78, 90, 255));
 
-            // Invólucro da célula de bateria
-            MinigameRenderHelpers.DrawPanelBox(
-                sb,
-                gaugeRect,
-                new Color(8, 12, 16, 255),
-                balanced ? MinigameRenderHelpers.NominalGreen : new Color(58, 72, 84, 255),
-                1);
+            GUI.DrawRectangle(sb, gaugeRect, new Color(8, 12, 16, 255), isFilled: true);
+            GUI.DrawRectangle(sb, gaugeRect, batteryBorder, isFilled: false);
 
-            // Preenchimento interno proporcional à tensão (20V .. 28V)
+            // Preenchimento interno liso proporcional à tensão (20V .. 28V)
             float fillNorm = Math.Clamp((voltage - MinVoltage) / (MaxVoltage - MinVoltage), 0f, 1f);
-            int innerPad = 2;
+            int innerPad = 1;
             int innerW = Math.Max(4, gaugeRect.Width - innerPad * 2);
             int innerH = Math.Max(4, gaugeRect.Height - innerPad * 2);
             int fillH = (int)MathF.Round(innerH * fillNorm);
@@ -479,46 +422,27 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
                 int fillY = gaugeRect.Bottom - innerPad - fillH;
                 var fillRect = new Rectangle(gaugeRect.X + innerPad, fillY, innerW, fillH);
 
-                // Corpo do eletrólito
-                GUI.DrawRectangle(sb, fillRect, stateCol * 0.78f, isFilled: true);
+                GUI.DrawRectangle(sb, fillRect, stateCol * 0.82f, isFilled: true);
 
-                // Faixa especular vertical à esquerda
+                // Faixa especular vertical sutil à esquerda
                 int sheenW = Math.Max(1, innerW / 5);
                 GUI.DrawRectangle(
                     sb,
                     new Rectangle(fillRect.X + 1, fillRect.Y, sheenW, fillRect.Height),
-                    Color.White * 0.22f,
+                    Color.White * 0.18f,
                     isFilled: true);
-
-                // Linha luminosa de menisco no topo do nível
-                GUI.DrawLine(
-                    sb,
-                    new Vector2(fillRect.X, fillRect.Y),
-                    new Vector2(fillRect.Right, fillRect.Y),
-                    Color.Lerp(stateCol, Color.White, 0.65f),
-                    1);
             }
 
-            // Divisões internas das placas da bateria
-            const int plateDivs = 4;
-            Color plateCol = new Color(10, 15, 20, 145);
-            for (int p = 1; p < plateDivs; p++)
-            {
-                int py = gaugeRect.Y + innerPad + (innerH * p) / plateDivs;
-                GUI.DrawLine(sb, new Vector2(gaugeRect.X + 2, py), new Vector2(gaugeRect.Right - 2, py), plateCol, 1);
-            }
-
-            // Botão [-] de descarga shunt (bottom)
-            bool bleeding = _heldCellIndex == index && _heldDirection < 0;
+            // Botão [-] (toggle para descer continuamente)
             DrawCellActionButton(
                 sb,
                 bleedBtn,
                 "-",
-                bleeding,
+                activeDir == -1,
                 MinigameRenderHelpers.AmberAlert,
                 mousePos);
 
-            // Indicador térmico do resistor shunt abaixo do botão [-]
+            // Indicador térmico do shunt abaixo do botão [-]
             if (_shuntThermal[index] > 0.02f)
             {
                 float heat = _shuntThermal[index];
@@ -528,30 +452,39 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             }
         }
 
-        private void DrawNominalTargetBandOverlay(SpriteBatch sb, bool allBalanced)
+        private void DrawTargetRangeOverlay(SpriteBatch sb, bool allBalanced)
         {
             float minTargetNorm = Math.Clamp((NominalVoltage - _toleranceVolts - MinVoltage) / (MaxVoltage - MinVoltage), 0f, 1f);
             float maxTargetNorm = Math.Clamp((NominalVoltage + _toleranceVolts - MinVoltage) / (MaxVoltage - MinVoltage), 0f, 1f);
 
-            Color bandCol = MinigameRenderHelpers.NominalGreen;
-            float pulse = allBalanced ? 0.30f : (0.14f + 0.05f * MathF.Sin(_animTime * 5f));
+            Color targetCol = MinigameRenderHelpers.NominalGreen;
+            float bandAlpha = allBalanced ? 0.28f : (0.16f + 0.05f * MathF.Sin(_animTime * 5f));
 
             for (int i = 0; i < CellCount; i++)
             {
                 Rectangle g = _gaugeRects[i];
-                int innerPad = 2;
+                int innerPad = 1;
                 int innerH = Math.Max(4, g.Height - innerPad * 2);
 
                 int yTop = g.Bottom - innerPad - (int)MathF.Round(innerH * maxTargetNorm);
                 int yBot = g.Bottom - innerPad - (int)MathF.Round(innerH * minTargetNorm);
-                int bandH = Math.Max(3, yBot - yTop);
+                if (yBot - yTop < 3)
+                {
+                    int mid = (yTop + yBot) / 2;
+                    yTop = mid - 2;
+                    yBot = mid + 2;
+                }
 
-                var bandRect = new Rectangle(g.X + 1, yTop, Math.Max(4, g.Width - 2), bandH);
-                GUI.DrawRectangle(sb, bandRect, bandCol * pulse, isFilled: true);
+                int bandH = yBot - yTop;
+                GUI.DrawRectangle(sb, new Rectangle(g.X + 1, yTop, Math.Max(4, g.Width - 2), bandH), targetCol * bandAlpha, isFilled: true);
 
-                // Marcadores laterais externos da janela nominal
-                GUI.DrawLine(sb, new Vector2(g.X - S(3f), yTop), new Vector2(g.Right + S(3f), yTop), bandCol * 0.85f, 1);
-                GUI.DrawLine(sb, new Vector2(g.X - S(3f), yBot), new Vector2(g.Right + S(3f), yBot), bandCol * 0.85f, 1);
+                // Linhas superior e inferior da meta mostrando o range aceitável da bateria
+                bool cellOk = IsCellBalanced(i);
+                Color lineCol = cellOk ? Color.Lerp(targetCol, Color.White, 0.55f) : targetCol;
+                float overhang = S(3.5f);
+
+                GUI.DrawLine(sb, new Vector2(g.X - overhang, yTop), new Vector2(g.Right + overhang, yTop), lineCol, 1);
+                GUI.DrawLine(sb, new Vector2(g.X - overhang, yBot), new Vector2(g.Right + overhang, yBot), lineCol, 1);
             }
         }
 
@@ -559,21 +492,23 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             SpriteBatch sb,
             Rectangle rect,
             string symbol,
-            bool isActive,
+            bool isToggledOn,
             Color accentColor,
             Vector2 mousePos)
         {
             bool hovered = rect.Contains(mousePos);
-            Color fill = isActive
-                ? accentColor * 0.42f
+            float pulse = isToggledOn ? (0.36f + 0.14f * MathF.Sin(_animTime * 8f)) : 0f;
+
+            Color fill = isToggledOn
+                ? accentColor * pulse
                 : (hovered ? new Color(32, 48, 58, 255) : MinigameRenderHelpers.ChassisHeader);
-            Color border = isActive
+            Color border = isToggledOn
                 ? accentColor
                 : (hovered ? MinigameRenderHelpers.BorderHighlight : MinigameRenderHelpers.BorderSteel);
-            Color textCol = (isActive || hovered) ? Color.White : MinigameRenderHelpers.TextPrimary;
+            Color textCol = (isToggledOn || hovered) ? Color.White : MinigameRenderHelpers.TextPrimary;
 
             MinigameRenderHelpers.DrawPanelBox(sb, rect, fill, border, 1);
-            MinigameRenderHelpers.DrawCenteredText(sb, symbol, rect.Center.ToVector2(), textCol, 0.64f * Scale);
+            MinigameRenderHelpers.DrawCenteredText(sb, symbol, rect.Center.ToVector2(), textCol, 0.62f * Scale);
         }
 
         private Color GetCellStateColor(int cellIndex)
@@ -604,7 +539,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             }
 
             int inset = Si(5);
-            float r = S(2.0f);
+            float r = S(1.9f);
             Color boltOuter = new Color(24, 30, 36, 255);
             Color boltInner = new Color(72, 86, 98, 255);
 
@@ -630,7 +565,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             {
                 if (_sparks[i].Life <= 0f)
                 {
-                    double angle = Rng.NextDouble() * Math.PI; // para baixo a partir do shunt
+                    double angle = Rng.NextDouble() * Math.PI;
                     float speed = (float)(28.0 + Rng.NextDouble() * 85.0) * Scale;
                     float life = (float)(0.16 + Rng.NextDouble() * 0.22);
 
@@ -744,28 +679,28 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             out Rectangle confirmBtn)
         {
             int padX = Si(8);
-            int topOffset = Si(30);
-            int bottomReserve = Si(42);
+            int topOffset = Si(26);
+            int bottomReserve = Si(36);
 
             housingRect = new Rectangle(
                 canvas.X + padX,
                 canvas.Y + topOffset,
                 canvas.Width - padX * 2,
-                Math.Max(Si(64), canvas.Height - topOffset - bottomReserve));
+                Math.Max(Si(76), canvas.Height - topOffset - bottomReserve));
 
             int innerPadX = Si(10);
             int colGap = Si(6);
             int usableW = Math.Max(Si(80), housingRect.Width - innerPadX * 2 - colGap * (CellCount - 1));
             int colW = Math.Max(Si(24), usableW / CellCount);
 
-            int colTop = housingRect.Y + Si(10);
-            int colBottom = housingRect.Bottom - Si(10);
-            int colH = Math.Max(Si(48), colBottom - colTop);
+            int colTop = housingRect.Y + Si(7);
+            int colBottom = housingRect.Bottom - Si(7);
+            int colH = Math.Max(Si(62), colBottom - colTop);
 
-            int labelH = Si(12);
-            int btnH = Math.Max(Si(12), Si(14));
+            int labelH = Si(11);
+            int btnH = Math.Max(Si(11), Si(12));
             int btnPadX = Si(4);
-            int gaugeW = Math.Max(Si(16), Math.Min(Si(34), colW - Si(12)));
+            int gaugeW = Math.Max(Si(18), Math.Min(Si(36), colW - Si(10)));
 
             for (int i = 0; i < CellCount; i++)
             {
@@ -776,19 +711,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
                 _cellColRects[i] = colRect;
 
                 var chargeRect = new Rectangle(colRect.X + btnPadX, colRect.Y + labelH, Math.Max(12, colRect.Width - btnPadX * 2), btnH);
-                var bleedRect = new Rectangle(colRect.X + btnPadX, colRect.Bottom - btnH - Si(3), Math.Max(12, colRect.Width - btnPadX * 2), btnH);
+                var bleedRect = new Rectangle(colRect.X + btnPadX, colRect.Bottom - btnH - Si(2), Math.Max(12, colRect.Width - btnPadX * 2), btnH);
 
-                int gaugeTop = chargeRect.Bottom + Si(5);
-                int gaugeBottom = bleedRect.Top - Si(3);
-                int gaugeH = Math.Max(Si(18), gaugeBottom - gaugeTop);
+                int gaugeTop = chargeRect.Bottom + Si(2);
+                int gaugeBottom = bleedRect.Top - Si(2);
+                int gaugeH = Math.Max(Si(30), gaugeBottom - gaugeTop);
 
                 _chargeBtnRects[i] = chargeRect;
                 _bleedBtnRects[i] = bleedRect;
                 _gaugeRects[i] = new Rectangle(colRect.Center.X - gaugeW / 2, gaugeTop, gaugeW, gaugeH);
             }
 
-            balanceBar = new Rectangle(canvas.X + padX, housingRect.Bottom + Si(4), canvas.Width - padX * 2, Si(11));
-            confirmBtn = new Rectangle(canvas.X + padX, canvas.Bottom - Si(23), canvas.Width - padX * 2, Si(19));
+            balanceBar = new Rectangle(canvas.X + padX, housingRect.Bottom + Si(3), canvas.Width - padX * 2, Si(9));
+            confirmBtn = new Rectangle(canvas.X + padX, canvas.Bottom - Si(21), canvas.Width - padX * 2, Si(18));
         }
     }
 }

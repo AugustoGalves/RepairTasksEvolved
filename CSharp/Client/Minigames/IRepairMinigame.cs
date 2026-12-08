@@ -9,7 +9,8 @@ namespace RepairTasksEvolved.Client.Minigames
     public enum MinigameMouseButton : byte
     {
         Left = 0,
-        Middle = 1
+        Middle = 1,
+        Right = 2
     }
 
     public interface IRepairMinigame

@@ -9,6 +9,7 @@ namespace RepairTasksEvolved.Minigames
     {
         Unsupported = 0,
         StatusMonitor = 1,
+        NavigationTerminal = 2,
         PowerDistributor = 3,
         Engine = 4,
         SmallPump = 5,
@@ -25,6 +26,11 @@ namespace RepairTasksEvolved.Minigames
         // Status Monitor (2)
         Monitor_CalibrateSensors = 1,
         Monitor_ReconnectCables = 2,
+
+        // Navigation Terminal (3)
+        Nav_CalibrateGyroscope = 3,
+        Nav_AlignCoordinates = 4,
+        Nav_ReconnectComponents = 5,
 
         // Power Distributor / Junction Box (2)
         Dist_ReconnectWires = 6,
@@ -47,11 +53,9 @@ namespace RepairTasksEvolved.Minigames
         O2_CalibrateMix = 22,
         O2_SealLeaks = 24,
 
-        // Nuclear Reactor (4)
-        Reactor_StabilizeCoolant = 25,
-        Reactor_CalibrateRods = 26,
-        Reactor_BalanceOutput = 28,
-        Reactor_SyncTurbine = 29
+        // Nuclear Reactor (2)
+        Reactor_Minesweeper = 25,
+        Reactor_PipeGrid7x7 = 26
     }
 
     /// <summary>
@@ -109,6 +113,11 @@ namespace RepairTasksEvolved.Minigames
             Register(new MinigameDescriptor(MinigameId.Monitor_CalibrateSensors, EquipmentCategory.StatusMonitor, "rte.mg.monitor_calibrate", "electrical", 1.1f, 1.0f, 0.75f, 260, 226));
             Register(new MinigameDescriptor(MinigameId.Monitor_ReconnectCables, EquipmentCategory.StatusMonitor, "rte.mg.monitor_cables", "electrical", 1.0f, 0.9f, 0.55f, 264, 232));
 
+            // Navigation Terminal (3)
+            Register(new MinigameDescriptor(MinigameId.Nav_CalibrateGyroscope, EquipmentCategory.NavigationTerminal, "rte.mg.nav_gyroscope", "helm", 1.1f, 1.0f, 0.80f, 264, 232));
+            Register(new MinigameDescriptor(MinigameId.Nav_AlignCoordinates, EquipmentCategory.NavigationTerminal, "rte.mg.nav_coordinates", "helm", 1.0f, 1.1f, 0.65f, 268, 236));
+            Register(new MinigameDescriptor(MinigameId.Nav_ReconnectComponents, EquipmentCategory.NavigationTerminal, "rte.mg.nav_components", "electrical", 1.0f, 1.2f, 0.75f, 268, 236));
+
             // Power Distributor / Junction Box (2)
             Register(new MinigameDescriptor(MinigameId.Dist_ReconnectWires, EquipmentCategory.PowerDistributor, "rte.mg.dist_wires", "electrical", 1.1f, 0.9f, 0.65f, 260, 224));
             Register(new MinigameDescriptor(MinigameId.Dist_TightenTerminals, EquipmentCategory.PowerDistributor, "rte.mg.dist_terminals", "electrical", 1.1f, 1.1f, 0.75f, 264, 232));
@@ -130,11 +139,9 @@ namespace RepairTasksEvolved.Minigames
             Register(new MinigameDescriptor(MinigameId.O2_CalibrateMix, EquipmentCategory.OxygenGenerator, "rte.mg.o2_mix", "mechanical", 1.1f, 1.1f, 0.65f, 264, 230));
             Register(new MinigameDescriptor(MinigameId.O2_SealLeaks, EquipmentCategory.OxygenGenerator, "rte.mg.o2_seals", "mechanical", 1.0f, 1.2f, 0.85f, 268, 234));
 
-            // Nuclear Reactor (4)
-            Register(new MinigameDescriptor(MinigameId.Reactor_StabilizeCoolant, EquipmentCategory.NuclearReactor, "rte.mg.rx_coolant", "electrical", 1.1f, 1.2f, 0.75f, 272, 238));
-            Register(new MinigameDescriptor(MinigameId.Reactor_CalibrateRods, EquipmentCategory.NuclearReactor, "rte.mg.rx_rods", "electrical", 1.1f, 1.1f, 0.85f, 268, 234));
-            Register(new MinigameDescriptor(MinigameId.Reactor_BalanceOutput, EquipmentCategory.NuclearReactor, "rte.mg.rx_output", "electrical", 1.0f, 1.1f, 0.70f, 268, 234));
-            Register(new MinigameDescriptor(MinigameId.Reactor_SyncTurbine, EquipmentCategory.NuclearReactor, "rte.mg.rx_turbine", "electrical", 1.0f, 1.1f, 0.70f, 268, 234));
+            // Nuclear Reactor (2)
+            Register(new MinigameDescriptor(MinigameId.Reactor_Minesweeper, EquipmentCategory.NuclearReactor, "rte.mg.rx_minesweeper", "electrical", 1.0f, 1.2f, 0.45f, 286, 262));
+            Register(new MinigameDescriptor(MinigameId.Reactor_PipeGrid7x7, EquipmentCategory.NuclearReactor, "rte.mg.rx_pipe", "electrical", 1.1f, 1.2f, 0.50f, 292, 258));
         }
 
         private static void Register(MinigameDescriptor descriptor)
@@ -177,8 +184,9 @@ namespace RepairTasksEvolved.Minigames
                 if (conditionFraction < 0.25f)
                 {
                     bool isStructural =
+                        candidate.Id == MinigameId.Nav_ReconnectComponents ||
                         candidate.Id == MinigameId.O2_SealLeaks ||
-                        candidate.Id == MinigameId.Reactor_StabilizeCoolant;
+                        candidate.Id == MinigameId.Reactor_PipeGrid7x7;
 
                     if (isStructural)
                     {
@@ -189,12 +197,11 @@ namespace RepairTasksEvolved.Minigames
                 {
                     bool isCalibration =
                         candidate.Id == MinigameId.Monitor_CalibrateSensors ||
+                        candidate.Id == MinigameId.Nav_CalibrateGyroscope ||
                         candidate.Id == MinigameId.Dist_TightenTerminals ||
                         candidate.Id == MinigameId.Engine_ShaftSkillCheck ||
                         candidate.Id == MinigameId.O2_CalibrateMix ||
-                        candidate.Id == MinigameId.Reactor_CalibrateRods ||
-                        candidate.Id == MinigameId.Reactor_BalanceOutput ||
-                        candidate.Id == MinigameId.Reactor_SyncTurbine;
+                        candidate.Id == MinigameId.Reactor_Minesweeper;
 
                     if (isCalibration)
                     {

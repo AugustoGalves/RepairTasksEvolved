@@ -238,6 +238,39 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             }
         }
 
+        private void SimReveal(
+            int cellIdx,
+            Span<bool> simRevealed,
+            Span<bool> simFlagged,
+            Span<int> floodQueue,
+            ref int revealedCount)
+        {
+            if (simRevealed[cellIdx] || simFlagged[cellIdx]) return;
+
+            int head = 0;
+            int tail = 0;
+            simRevealed[cellIdx] = true;
+            revealedCount++;
+            floodQueue[tail++] = cellIdx;
+
+            while (head < tail)
+            {
+                int curr = floodQueue[head++];
+                if (_adjacentMines[curr] != 0) continue;
+
+                CellMask neighbors = _neighborMasks[curr];
+                for (int n = 0; n < TotalCells; n++)
+                {
+                    if (neighbors.Contains(n) && !simRevealed[n] && !simFlagged[n])
+                    {
+                        simRevealed[n] = true;
+                        revealedCount++;
+                        floodQueue[tail++] = n;
+                    }
+                }
+            }
+        }
+
         private bool IsBoardLogicallySolvable(int startIdx, int totalMines)
         {
             Span<bool> simRevealed = stackalloc bool[TotalCells];
@@ -247,35 +280,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             int revealedCount = 0;
             int flaggedCount = 0;
 
-            void SimReveal(int cellIdx)
-            {
-                if (simRevealed[cellIdx] || simFlagged[cellIdx]) return;
-
-                int head = 0;
-                int tail = 0;
-                simRevealed[cellIdx] = true;
-                revealedCount++;
-                floodQueue[tail++] = cellIdx;
-
-                while (head < tail)
-                {
-                    int curr = floodQueue[head++];
-                    if (_adjacentMines[curr] != 0) continue;
-
-                    CellMask neighbors = _neighborMasks[curr];
-                    for (int n = 0; n < TotalCells; n++)
-                    {
-                        if (neighbors.Contains(n) && !simRevealed[n] && !simFlagged[n])
-                        {
-                            simRevealed[n] = true;
-                            revealedCount++;
-                            floodQueue[tail++] = n;
-                        }
-                    }
-                }
-            }
-
-            SimReveal(startIdx);
+            SimReveal(startIdx, simRevealed, simFlagged, floodQueue, ref revealedCount);
 
             Span<int> frontierCells = stackalloc int[TotalCells];
             Span<CellMask> frontierMasks = stackalloc CellMask[TotalCells];
@@ -324,7 +329,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                         {
                             if (unknownMask.Contains(n))
                             {
-                                SimReveal(n);
+                                SimReveal(n, simRevealed, simFlagged, floodQueue, ref revealedCount);
                             }
                         }
                         progress = true;
@@ -382,7 +387,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                                 }
                                 if (onlyA.Contains(n))
                                 {
-                                    SimReveal(n);
+                                    SimReveal(n, simRevealed, simFlagged, floodQueue, ref revealedCount);
                                 }
                             }
                             progress = true;
@@ -400,7 +405,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                                 }
                                 if (onlyB.Contains(n))
                                 {
-                                    SimReveal(n);
+                                    SimReveal(n, simRevealed, simFlagged, floodQueue, ref revealedCount);
                                 }
                             }
                             progress = true;
@@ -423,7 +428,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                         {
                             if (!simRevealed[n] && !simFlagged[n])
                             {
-                                SimReveal(n);
+                                SimReveal(n, simRevealed, simFlagged, floodQueue, ref revealedCount);
                             }
                         }
                         progress = true;
@@ -672,16 +677,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
             // Contadores compactos à direita: minas restantes e progresso limpo
             int remainingMines = _mineCount - _flagsPlaced;
+            string minesLabel = string.Format("MIN:{0:00}", remainingMines);
             MinigameRenderHelpers.DrawLeftText(
                 sb,
-                $"MIN:{remainingMines:00}",
+                minesLabel,
                 new Vector2(topStrip.Right - S(78), topStrip.Y + S(4)),
                 remainingMines < 0 ? MinigameRenderHelpers.CriticalRed : MinigameRenderHelpers.AmberAlert,
                 0.50f * Scale);
 
+            string clearedLabel = string.Format("{0}/{1}", _safeCellsRevealed, _safeCellsTotal);
             MinigameRenderHelpers.DrawLeftText(
                 sb,
-                $"{_safeCellsRevealed}/{_safeCellsTotal}",
+                clearedLabel,
                 new Vector2(topStrip.Right - S(38), topStrip.Y + S(4)),
                 solved ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry,
                 0.50f * Scale);

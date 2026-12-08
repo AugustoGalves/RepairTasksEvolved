@@ -12,7 +12,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 {
     public sealed class LargePumpCleanFilterMinigame : RepairMinigameBase, IDisposable
     {
-        private const float TargetCleanRatio = 0.85f;
+        private const float TargetCleanRatio = 0.95f;
         private const int WorkingTextureSize = 320;
 
         // Cache estático para evitar recarregar PNGs e refazer flood-fill/reamostragem a cada reparo
@@ -58,7 +58,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             _particles.Clear();
 
             float difficulty = MathHelper.Clamp(Context.FinalDifficulty, 0f, 1f);
-            _brushRadiusTex = MathHelper.Lerp(26f, 18f, difficulty);
+            _brushRadiusTex = MathHelper.Lerp(17f, 11f, difficulty);
 
             LoadAndPrepareTextures();
             UpdateStatusReadout();

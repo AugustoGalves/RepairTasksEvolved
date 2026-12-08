@@ -24,7 +24,7 @@ namespace RepairTasksEvolved.Client.UI
         public static Color CriticalRed => GUIStyle.Red;
         public static Color CyanTelemetry => GUIStyle.Blue;
 
-        private static float UiBoost => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * MinigameContext.DefaultDisplayBoost;
+        private static float UiBoost => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * CompactOverlayFrame.EffectiveDisplayBoost;
 
         public static void DrawPanelBox(SpriteBatch sb, Rectangle rect, Color fill, Color border, int borderThickness = 1)
         {

@@ -5,6 +5,7 @@ using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using RepairTasksEvolved.Client.UI;
 using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations
@@ -21,7 +22,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         public RepairSessionOutcome? PendingOutcome { get; private set; }
         public string StatusReadout { get; protected set; } = string.Empty;
 
-        protected float Scale => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * (Context?.DisplayBoost ?? MinigameContext.DefaultDisplayBoost);
+        protected float Scale => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * (Context?.DisplayBoost ?? CompactOverlayFrame.EffectiveDisplayBoost);
         protected float S(float referencePixels) => referencePixels * Scale;
         protected int Si(float referencePixels) => (int)MathF.Round(referencePixels * Scale);
 

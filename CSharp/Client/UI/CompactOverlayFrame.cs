@@ -16,6 +16,9 @@ namespace RepairTasksEvolved.Client.UI
 {
     public sealed class CompactOverlayFrame : IDisposable
     {
+        // Multiplicador global de tamanho da UI de todos os minigames (1.0f = original, 1.32f = +32%)
+        public const float GlobalSizeMultiplier = 1.32f;
+
         private static bool _isPositionLocked;
         private static Vector2? _lockedRelativeCenter;
 
@@ -53,7 +56,8 @@ namespace RepairTasksEvolved.Client.UI
         private int _lateralSign = 1;
         private float _lastAppliedUiScale = -1f;
 
-        private static float EffectiveScale => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * MinigameContext.DefaultDisplayBoost;
+        public static float EffectiveDisplayBoost => MinigameContext.DefaultDisplayBoost * GlobalSizeMultiplier;
+        private static float EffectiveScale => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * EffectiveDisplayBoost;
 
         public RepairSession Session => _session;
         public RepairSessionOutcome? ResolvedOutcome { get; private set; }
@@ -67,7 +71,7 @@ namespace RepairTasksEvolved.Client.UI
             _session = session;
             _descriptor = descriptor;
             _minigame = ClientMinigameFactory.Create(descriptor.Id);
-            _context = new MinigameContext(session, descriptor, motionTracker, audio, MinigameContext.DefaultDisplayBoost);
+            _context = new MinigameContext(session, descriptor, motionTracker, audio, EffectiveDisplayBoost);
 
             EnsureVanillaSpritesResolved();
 
@@ -84,7 +88,7 @@ namespace RepairTasksEvolved.Client.UI
             }
 
             Point size = GetDescriptorPixelSize();
-            float uiScale = Math.Clamp(GUI.Scale, 0.85f, 1.5f);
+            float uiScale = EffectiveScale;
 
             _rootFrame = new GUIFrame(new RectTransform(size, GUI.Canvas, Anchor.Center), style: "ItemUI")
             {
@@ -307,7 +311,7 @@ namespace RepairTasksEvolved.Client.UI
 
             GUI.PreventPauseMenuToggle = true;
 
-            float uiScale = Math.Clamp(GUI.Scale, 0.85f, 1.5f);
+            float uiScale = EffectiveScale;
             if (MathF.Abs(uiScale - _lastAppliedUiScale) > 0.001f)
             {
                 _lastAppliedUiScale = uiScale;
@@ -429,7 +433,7 @@ namespace RepairTasksEvolved.Client.UI
 
             _statusText = !string.IsNullOrEmpty(_minigame.StatusReadout)
                 ? _minigame.StatusReadout
-                : $"SKL {(int)(_context.EffectiveSkillFactor * 100)}% | VIB {(int)(_context.SubmarineInstability * 100)}%";
+                : string.Format("SKL {0}% | VIB {1}%", (int)(_context.EffectiveSkillFactor * 100), (int)(_context.SubmarineInstability * 100));
 
             if (_minigame.PendingOutcome.HasValue)
             {
@@ -542,7 +546,7 @@ namespace RepairTasksEvolved.Client.UI
             if (titleFont != null && !string.IsNullOrEmpty(_titleText))
             {
                 float maxTitleW = rootRect.Width * 0.90f;
-                float scale = Math.Clamp(GUI.Scale, 0.85f, 1.35f);
+                float scale = Math.Clamp(GUI.Scale, 0.85f, 1.35f) * GlobalSizeMultiplier;
                 Vector2 measured = titleFont.MeasureString(_titleText) * scale;
                 if (measured.X > maxTitleW && measured.X > 1f)
                 {
@@ -612,7 +616,7 @@ namespace RepairTasksEvolved.Client.UI
         private void ResetToDefaultPosition()
         {
             _rootFrame.RectTransform.AbsoluteOffset = Point.Zero;
-            _rootFrame.RectTransform.RelativeOffset = new Vector2(0.24f * _lateralSign, 0f);
+            _rootFrame.RectTransform.RelativeOffset = new Vector2(0.26f * _lateralSign, 0f);
         }
 
         private Rectangle GetCanvasRect()

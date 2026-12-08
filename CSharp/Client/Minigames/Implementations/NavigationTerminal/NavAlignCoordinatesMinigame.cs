@@ -28,17 +28,50 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         {
             _soundSpeedMs = 1500f;
 
-            _beacon1Meters = new Vector2(75f, Rng.Next(4, 13) * 25f + 100f);
-            _beacon2Meters = new Vector2(Rng.Next(4, 13) * 25f + 100f, 525f);
+            bool validGeometry = false;
+            for (int attempt = 0; attempt < 32; attempt++)
+            {
+                _beacon1Meters = new Vector2(75f, Rng.Next(4, 13) * 25f + 100f);
+                _beacon2Meters = new Vector2(Rng.Next(4, 13) * 25f + 100f, 525f);
 
-            _targetDist1Meters = Rng.Next(8, 17) * 25f;
-            _targetDist2Meters = Rng.Next(8, 17) * 25f;
+                float beaconDist = Vector2.Distance(_beacon1Meters, _beacon2Meters);
+                float r1 = Rng.Next(8, 17) * 25f;
+                float r2 = Rng.Next(8, 17) * 25f;
 
-            _trueFixMeters = ComputeInteriorIntersection(_beacon1Meters, _targetDist1Meters, _beacon2Meters, _targetDist2Meters);
+                if (!CirclesProperlyIntersect(beaconDist, r1, r2))
+                {
+                    continue;
+                }
 
-            _targetDist1Meters = MathF.Round(Vector2.Distance(_beacon1Meters, _trueFixMeters) / 25f) * 25f;
-            _targetDist2Meters = MathF.Round(Vector2.Distance(_beacon2Meters, _trueFixMeters) / 25f) * 25f;
-            _trueFixMeters = ComputeInteriorIntersection(_beacon1Meters, _targetDist1Meters, _beacon2Meters, _targetDist2Meters);
+                Vector2 candidate = ComputeInteriorIntersection(_beacon1Meters, r1, _beacon2Meters, r2);
+                float snappedR1 = MathF.Round(Vector2.Distance(_beacon1Meters, candidate) / 25f) * 25f;
+                float snappedR2 = MathF.Round(Vector2.Distance(_beacon2Meters, candidate) / 25f) * 25f;
+
+                if (!CirclesProperlyIntersect(beaconDist, snappedR1, snappedR2))
+                {
+                    continue;
+                }
+
+                Vector2 refinedFix = ComputeInteriorIntersection(_beacon1Meters, snappedR1, _beacon2Meters, snappedR2);
+                if (refinedFix.X >= 60f && refinedFix.X <= 540f &&
+                    refinedFix.Y >= 60f && refinedFix.Y <= 540f)
+                {
+                    _targetDist1Meters = snappedR1;
+                    _targetDist2Meters = snappedR2;
+                    _trueFixMeters = refinedFix;
+                    validGeometry = true;
+                    break;
+                }
+            }
+
+            if (!validGeometry)
+            {
+                _beacon1Meters = new Vector2(100f, 300f);
+                _beacon2Meters = new Vector2(300f, 500f);
+                _targetDist1Meters = 200f;
+                _targetDist2Meters = 200f;
+                _trueFixMeters = new Vector2(300f, 300f);
+            }
 
             _echoTime1Ms = (int)MathF.Round((2f * _targetDist1Meters / _soundSpeedMs) * 1000f);
             _echoTime2Ms = (int)MathF.Round((2f * _targetDist2Meters / _soundSpeedMs) * 1000f);
@@ -46,7 +79,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             _selectedR1Meters = 150f;
             _selectedR2Meters = 150f;
 
-            StatusReadout = $"c={_soundSpeedMs:0}m/s d=c·Δt/2";
+            StatusReadout = Tf("rte.ui.nav_coord.status", "c={0:0}m/s d=c·Δt/2", _soundSpeedMs);
+        }
+
+        private static bool CirclesProperlyIntersect(float d, float r1, float r2)
+        {
+            return d > MathF.Abs(r1 - r2) + 20f && d < (r1 + r2) - 20f;
         }
 
         private static Vector2 ComputeInteriorIntersection(Vector2 c1, float r1, Vector2 c2, float r2)
@@ -119,7 +157,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             MinigameRenderHelpers.DrawLeftText(
                 sb,
-                $"B1 Δt:{_echoTime1Ms}ms | B2 Δt:{_echoTime2Ms}ms",
+                Tf("rte.ui.nav_coord.echoes", "B1 Δt:{0}ms | B2 Δt:{1}ms", _echoTime1Ms, _echoTime2Ms),
                 new Vector2(canvasRect.X + S(6), canvasRect.Y + S(4)),
                 MinigameRenderHelpers.CyanTelemetry,
                 0.70f * Scale);
@@ -135,7 +173,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 GUI.DrawLine(sb, new Vector2(gridRect.X + 1, gy), new Vector2(gridRect.Right - 1, gy), new Color(24, 48, 56, 150), 1);
             }
 
-            Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (0.4f * (1f - 0.5f * Context.EffectiveSkillFactor));
+            Vector2 jitter = GetJitter(0.4f);
             Vector2 b1Screen = MetersToGridScreen(_beacon1Meters, gridRect) + jitter;
             Vector2 b2Screen = MetersToGridScreen(_beacon2Meters, gridRect) + jitter;
 
@@ -149,11 +187,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             MinigameRenderHelpers.DrawStatusLed(sb, b2Screen, S(3.5f), MinigameRenderHelpers.AmberAlert, true);
             MinigameRenderHelpers.DrawLeftText(sb, "B2", b2Screen + new Vector2(S(4), -S(12)), MinigameRenderHelpers.AmberAlert, 0.65f * Scale);
 
-            MinigameRenderHelpers.DrawLeftText(sb, $"R1:{_selectedR1Meters:0}m", new Vector2(canvasRect.X + S(6), r1Minus.Y + S(2)), MinigameRenderHelpers.CyanTelemetry, 0.70f * Scale);
+            MinigameRenderHelpers.DrawLeftText(sb, $"R1:{_selectedR1Meters:0}m", new Vector2(canvasRect.X + S(6), r1Minus.Y + S(2)), MinigameRenderHelpers.CyanTelemetry, 0.68f * Scale);
             MinigameRenderHelpers.DrawActionButton(sb, r1Minus, "-", mousePos, MinigameRenderHelpers.CyanTelemetry);
             MinigameRenderHelpers.DrawActionButton(sb, r1Plus, "+", mousePos, MinigameRenderHelpers.CyanTelemetry);
 
-            MinigameRenderHelpers.DrawLeftText(sb, $"R2:{_selectedR2Meters:0}m", new Vector2(canvasRect.Center.X + S(4), r2Minus.Y + S(2)), MinigameRenderHelpers.AmberAlert, 0.70f * Scale);
+            MinigameRenderHelpers.DrawLeftText(sb, $"R2:{_selectedR2Meters:0}m", new Vector2(canvasRect.Center.X + S(4), r2Minus.Y + S(2)), MinigameRenderHelpers.AmberAlert, 0.68f * Scale);
             MinigameRenderHelpers.DrawActionButton(sb, r2Minus, "-", mousePos, MinigameRenderHelpers.AmberAlert);
             MinigameRenderHelpers.DrawActionButton(sb, r2Plus, "+", mousePos, MinigameRenderHelpers.AmberAlert);
         }
@@ -173,18 +211,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             out Rectangle r2Minus,
             out Rectangle r2Plus)
         {
-            int gridSize = Si(136);
+            int maxGrid = Math.Max(Si(96), Math.Min(canvas.Width - Si(16), canvas.Height - Si(50)));
+            int gridSize = Math.Min(Si(136), maxGrid);
             gridRect = new Rectangle(canvas.Center.X - gridSize / 2, canvas.Y + Si(20), gridSize, gridSize);
 
             int btnY = canvas.Bottom - Si(24);
-            int btnW = Si(20);
+            int btnW = Si(19);
             int btnH = Si(19);
 
-            r1Minus = new Rectangle(canvas.X + Si(64), btnY, btnW, btnH);
-            r1Plus = new Rectangle(canvas.X + Si(87), btnY, btnW, btnH);
+            r1Minus = new Rectangle(canvas.Center.X - Si(46), btnY, btnW, btnH);
+            r1Plus = new Rectangle(canvas.Center.X - Si(24), btnY, btnW, btnH);
 
-            r2Minus = new Rectangle(canvas.Right - Si(48), btnY, btnW, btnH);
-            r2Plus = new Rectangle(canvas.Right - Si(25), btnY, btnW, btnH);
+            r2Minus = new Rectangle(canvas.Right - Si(46), btnY, btnW, btnH);
+            r2Plus = new Rectangle(canvas.Right - Si(24), btnY, btnW, btnH);
         }
     }
 }

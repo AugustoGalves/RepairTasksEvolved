@@ -156,9 +156,13 @@ namespace RepairTasksEvolved.Core
                 return fixedUpdate;
             }
 
+#if CLIENT
             return typeof(Microsoft.Xna.Framework.Game).GetMethod(
                 "Update",
                 BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+#else
+            return AccessTools.Method(typeof(GameMain), "Update");
+#endif
         }
 
         [HarmonyPostfix]

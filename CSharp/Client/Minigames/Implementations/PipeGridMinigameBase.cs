@@ -12,27 +12,33 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
     {
         protected const int PortN = 1, PortE = 2, PortS = 4, PortW = 8;
 
+        private static readonly (int r, int c)[] Default5x5FallbackPath =
+        {
+            (2, 0), (1, 0), (1, 1), (1, 2), (2, 2), (3, 2), (3, 3), (3, 4), (2, 4)
+        };
+
         private int[,] _baseMask = null!;
         private int[,] _rotation = null!;
         private bool[,] _locked = null!;
         private bool[,] _waterFilled = null!;
+        private Queue<(int r, int c)> _bfsQueue = null!;
 
         private bool _isConnected;
         private float _completeDelayTimer;
         private bool _completedTriggered;
 
-        protected abstract int GridSize { get; }
-        protected abstract int InletRow { get; }
-        protected abstract int InletCol { get; }
-        protected abstract int OutletRow { get; }
-        protected abstract int OutletCol { get; }
-        protected abstract int MinPathLength { get; }
-        protected abstract int MaxPathLength { get; }
-        protected abstract int BasePipeThickness { get; }
-        protected abstract int BaseMinCellSize { get; }
-        protected abstract string ConnectedLocalizationKey { get; }
-        protected abstract string ConnectLocalizationKey { get; }
-        protected abstract IReadOnlyList<(int r, int c)> FallbackPath { get; }
+        protected virtual int GridSize => 5;
+        protected virtual int InletRow => 2;
+        protected virtual int InletCol => 0;
+        protected virtual int OutletRow => 2;
+        protected virtual int OutletCol => 4;
+        protected virtual int MinPathLength => 9;
+        protected virtual int MaxPathLength => 15;
+        protected virtual int BasePipeThickness => 6;
+        protected virtual int BaseMinCellSize => 18;
+        protected virtual string ConnectedLocalizationKey => "rte.ui.spump_g.connected";
+        protected virtual string ConnectLocalizationKey => "rte.ui.spump_g.connect";
+        protected virtual IReadOnlyList<(int r, int c)> FallbackPath => Default5x5FallbackPath;
 
         protected virtual int GetPreAlignedCount()
         {
@@ -46,6 +52,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             _rotation = new int[size, size];
             _locked = new bool[size, size];
             _waterFilled = new bool[size, size];
+            _bfsQueue = new Queue<(int r, int c)>(size * size);
 
             _isConnected = false;
             _completeDelayTimer = 0f;
@@ -77,8 +84,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                 var (r, c) = path[i];
                 int inDir = i == 0 ? PortW : GetDirectionBit(path[i], path[i - 1]);
                 int outDir = i == path.Count - 1 ? PortE : GetDirectionBit(path[i], path[i + 1]);
-                _baseMask[r, c] = inDir | outDir;
-                _rotation[r, c] = Rng.Next(1, 4);
+                int mask = inDir | outDir;
+                _baseMask[r, c] = mask;
+
+                bool isStraight = mask == (PortN | PortS) || mask == (PortE | PortW);
+                _rotation[r, c] = isStraight ? (Rng.Next(0, 2) == 0 ? 1 : 3) : Rng.Next(1, 4);
             }
 
             int[] decoys =
@@ -223,38 +233,38 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         {
             int size = GridSize;
             Array.Clear(_waterFilled, 0, size * size);
+            _bfsQueue.Clear();
 
             if ((GetRotatedMask(InletRow, InletCol) & PortW) == 0)
             {
                 return false;
             }
 
-            var queue = new Queue<(int r, int c)>(size * size);
             _waterFilled[InletRow, InletCol] = true;
-            queue.Enqueue((InletRow, InletCol));
+            _bfsQueue.Enqueue((InletRow, InletCol));
             bool reachedOutlet = false;
 
-            while (queue.Count > 0)
+            while (_bfsQueue.Count > 0)
             {
-                var (r, c) = queue.Dequeue();
+                var (r, c) = _bfsQueue.Dequeue();
                 int mask = GetRotatedMask(r, c);
 
                 if ((mask & PortN) != 0 && r > 0 && (GetRotatedMask(r - 1, c) & PortS) != 0 && !_waterFilled[r - 1, c])
                 {
                     _waterFilled[r - 1, c] = true;
-                    queue.Enqueue((r - 1, c));
+                    _bfsQueue.Enqueue((r - 1, c));
                 }
 
                 if ((mask & PortS) != 0 && r < size - 1 && (GetRotatedMask(r + 1, c) & PortN) != 0 && !_waterFilled[r + 1, c])
                 {
                     _waterFilled[r + 1, c] = true;
-                    queue.Enqueue((r + 1, c));
+                    _bfsQueue.Enqueue((r + 1, c));
                 }
 
                 if ((mask & PortW) != 0 && c > 0 && (GetRotatedMask(r, c - 1) & PortE) != 0 && !_waterFilled[r, c - 1])
                 {
                     _waterFilled[r, c - 1] = true;
-                    queue.Enqueue((r, c - 1));
+                    _bfsQueue.Enqueue((r, c - 1));
                 }
 
                 if ((mask & PortE) != 0)
@@ -266,7 +276,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                     else if (c < size - 1 && (GetRotatedMask(r, c + 1) & PortW) != 0 && !_waterFilled[r, c + 1])
                     {
                         _waterFilled[r, c + 1] = true;
-                        queue.Enqueue((r, c + 1));
+                        _bfsQueue.Enqueue((r, c + 1));
                     }
                 }
             }
@@ -363,7 +373,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             DrawHorizontalStub(sb, inletCell.Left - stubLen, inletCell.Left + 1, inletCell.Center.Y, pipeThick, inColor);
             MinigameRenderHelpers.DrawCenteredText(
                 sb,
-                "IN",
+                T("rte.ui.pipe.in", "IN"),
                 new Vector2(inletCell.Left - Si(14), inletCell.Top + Si(7)),
                 inColor,
                 0.62f * Scale);
@@ -374,7 +384,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             DrawHorizontalStub(sb, outletCell.Right - 1, outletCell.Right + stubLen, outletCell.Center.Y, pipeThick, outColor);
             MinigameRenderHelpers.DrawCenteredText(
                 sb,
-                "OUT",
+                T("rte.ui.pipe.out", "OUT"),
                 new Vector2(outletCell.Right + Si(15), outletCell.Top + Si(7)),
                 _isConnected ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert,
                 0.60f * Scale);
@@ -485,9 +495,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         private void UpdateStatusReadout()
         {
-            StatusReadout = _isConnected
-                ? T(ConnectedLocalizationKey, "FLOW: CONNECTED")
-                : T(ConnectLocalizationKey, "CONNECT: IN -> OUT");
+            string fallback = _isConnected ? "FLOW: CONNECTED" : "CONNECT: IN -> OUT";
+            string key = _isConnected ? ConnectedLocalizationKey : ConnectLocalizationKey;
+            LocalizedString loc = TextManager.Get(key);
+            if (!loc.Loaded && key != "rte.ui.spump_g.connected" && key != "rte.ui.spump_g.connect")
+            {
+                loc = TextManager.Get(_isConnected ? "rte.ui.spump_g.connected" : "rte.ui.spump_g.connect");
+            }
+            StatusReadout = loc.Loaded ? loc.Value : fallback;
         }
 
         private void GetLayout(Rectangle canvas, out Rectangle[,] cells, out Rectangle gridBounds)

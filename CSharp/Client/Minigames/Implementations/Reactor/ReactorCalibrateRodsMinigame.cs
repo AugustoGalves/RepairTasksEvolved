@@ -19,7 +19,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             _bankAInsertionPct = Rng.Next(20, 36);
             _bankBInsertionPct = Rng.Next(70, 86);
 
-            // Garante que k_eff inicial nunca exceda o limite de SCRAM (1.045) no primeiro frame
             while (ComputeKeff() > 1.030f && (_bankAInsertionPct < 90f || _bankBInsertionPct < 95f))
             {
                 if (_bankAInsertionPct < 90f)
@@ -58,7 +57,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         {
             if (button != MinigameMouseButton.Left) return;
 
-            GetLayout(canvasRect, out Rectangle aUp, out Rectangle aDown, out Rectangle bUp, out Rectangle bDown, out Rectangle scramLockBtn);
+            GetLayout(canvasRect, out _, out Rectangle aUp, out Rectangle aDown, out Rectangle bUp, out Rectangle bDown, out Rectangle scramLockBtn);
 
             if (aUp.Contains(mousePos)) { AdjustBank(ref _bankAInsertionPct, -2f); return; }
             if (aDown.Contains(mousePos)) { AdjustBank(ref _bankAInsertionPct, 2f); return; }
@@ -100,12 +99,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         private void UpdateStatusReadout()
         {
-            StatusReadout = $"k_eff:{ComputeKeff():0.000} | ΔBANK:{RadialTiltPct:0}%";
+            StatusReadout = Tf("rte.ui.rx_rods.status", "k_eff:{0:0.000} | ΔBANK:{1:0}%", ComputeKeff(), RadialTiltPct);
         }
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            GetLayout(canvasRect, out Rectangle aUp, out Rectangle aDown, out Rectangle bUp, out Rectangle bDown, out Rectangle scramLockBtn);
+            GetLayout(canvasRect, out int coreH, out Rectangle aUp, out Rectangle aDown, out Rectangle bUp, out Rectangle bDown, out Rectangle scramLockBtn);
 
             float keff = ComputeKeff();
             float keffTol = MathHelper.Lerp(0.004f, 0.007f, Context.EffectiveSkillFactor);
@@ -121,14 +120,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 criticalOk ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert, vertical: false);
             MinigameRenderHelpers.DrawCenteredText(sb, Tf("rte.ui.rx_rods.keff", "REACTIVITY k_eff: {0:0.000} (TARGET 1.000)", keff), kBar.Center.ToVector2(), MinigameRenderHelpers.TextPrimary, 0.64f * Scale);
 
-            var coreA = new Rectangle(canvasRect.X + Si(34), canvasRect.Y + Si(32), Si(28), Si(72));
-            var coreB = new Rectangle(canvasRect.Right - Si(62), canvasRect.Y + Si(32), Si(28), Si(72));
+            var coreA = new Rectangle(canvasRect.X + Si(34), canvasRect.Y + Si(32), Si(28), coreH);
+            var coreB = new Rectangle(canvasRect.Right - Si(62), canvasRect.Y + Si(32), Si(28), coreH);
 
             DrawControlRodColumn(sb, coreA, _bankAInsertionPct, T("rte.ui.rx_rods.bank_a", "BANK A"), MinigameRenderHelpers.CyanTelemetry);
             DrawControlRodColumn(sb, coreB, _bankBInsertionPct, T("rte.ui.rx_rods.bank_b", "BANK B"), MinigameRenderHelpers.AmberAlert);
 
-            MinigameRenderHelpers.DrawCenteredText(sb, T("rte.ui.rx_rods.tilt", "RADIAL TILT"), new Vector2(canvasRect.Center.X, canvasRect.Y + S(56)), MinigameRenderHelpers.TextMuted, 0.58f * Scale);
-            MinigameRenderHelpers.DrawCenteredText(sb, $"{RadialTiltPct:0}% / 22%", new Vector2(canvasRect.Center.X, canvasRect.Y + S(69)),
+            int midCoreY = coreA.Center.Y;
+            MinigameRenderHelpers.DrawCenteredText(sb, T("rte.ui.rx_rods.tilt", "RADIAL TILT"), new Vector2(canvasRect.Center.X, midCoreY - S(7)), MinigameRenderHelpers.TextMuted, 0.58f * Scale);
+            MinigameRenderHelpers.DrawCenteredText(sb, $"{RadialTiltPct:0}% / 22%", new Vector2(canvasRect.Center.X, midCoreY + S(6)),
                 symmetryOk ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CriticalRed, 0.66f * Scale);
 
             MinigameRenderHelpers.DrawActionButton(sb, aUp, "▲", mousePos, MinigameRenderHelpers.CyanTelemetry);
@@ -153,11 +153,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 var rodRect = new Rectangle(rect.X + 4, rect.Y + 2, rect.Width - 8, rodH);
                 GUI.DrawRectangle(sb, rodRect, rodCol, isFilled: true);
             }
-            MinigameRenderHelpers.DrawCenteredText(sb, $"{label}:{insertionPct:0}%", new Vector2(rect.Center.X, rect.Bottom + S(8)), rodCol, 0.60f * Scale);
+            MinigameRenderHelpers.DrawCenteredText(sb, $"{label}:{insertionPct:0}%", new Vector2(rect.Center.X, rect.Bottom + S(7)), rodCol, 0.58f * Scale);
         }
 
         private void GetLayout(
             Rectangle canvas,
+            out int coreH,
             out Rectangle aUp,
             out Rectangle aDown,
             out Rectangle bUp,
@@ -167,6 +168,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             int btnW = Si(22);
             int btnH = Si(20);
             int y = canvas.Bottom - Si(48);
+
+            int coreTop = canvas.Y + Si(32);
+            coreH = Math.Max(Si(34), y - coreTop - Si(15));
 
             aUp = new Rectangle(canvas.X + Si(24), y, btnW, btnH);
             aDown = new Rectangle(canvas.X + Si(50), y, btnW, btnH);

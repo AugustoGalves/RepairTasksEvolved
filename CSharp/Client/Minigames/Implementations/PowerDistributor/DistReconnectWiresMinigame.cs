@@ -312,7 +312,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         private int FindTerminalAt(Vector2 mousePos, Rectangle[] rightTerminals, float rowSpan)
         {
-            // Margem vertical estritamente menor que metade da distância entre linhas para evitar sobreposição
             float maxVerticalOffset = Math.Max(S(5.5f), rowSpan * 0.44f);
             float leftPad = S(8f);
             float rightPad = S(6f);
@@ -350,7 +349,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             int wirePhase = _wires[wireIndex].PhaseIndex;
             int terminalPhase = _terminalPhase[terminalIndex];
 
-            // Verifica correspondência entre a fase/cor do cabo e o borne de destino
             if (wirePhase == terminalPhase)
             {
                 _wires[wireIndex].IsConnected = true;
@@ -364,7 +362,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             }
             else
             {
-                // Curto-circuito por ligação em borne de fase incorreta
                 SpawnSparks(terminalCenter, MinigameRenderHelpers.AmberAlert, 24);
                 Context.Audio.PlayTorqueClick();
                 RestoreGameCursor();
@@ -503,19 +500,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             Vector2 shadowOffset = new Vector2(0f, S(2.0f));
             Vector2 highlightOffset = new Vector2(0f, -thickness * 0.22f);
 
-            // Passo 1: Sombra contínua
             DrawBezierPass(sb, p0 + shadowOffset, p1 + shadowOffset, p2 + shadowOffset, p3 + shadowOffset, shadowThickness, shadowColor);
-
-            // Passo 2: Contorno / capa isolante externa
             DrawBezierPass(sb, p0, p1, p2, p3, outerThickness, casingColor);
-
-            // Passo 3: Corpo principal do cabo
             DrawBezierPass(sb, p0, p1, p2, p3, thickness, jacketColor);
-
-            // Passo 4: Brilho especular cilíndrico
             DrawBezierPass(sb, p0 + highlightOffset, p1 + highlightOffset, p2 + highlightOffset, p3 + highlightOffset, highlightThickness, highlightColor);
 
-            // Ponteira metálica estanhada + núcleo de cobre quando o fio está solto
             if (drawLooseFerrule)
             {
                 Vector2 tangent = p3 - EvaluateCubicBezier(p0, p1, p2, p3, 0.90f);
@@ -532,7 +521,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 float ferruleLen = S(5.8f);
                 float copperLen = S(3.5f);
 
-                // Filamento de cobre exposto na ponta
                 Vector2 copperStart = p3 + tangent * (ferruleLen * 0.75f);
                 sb.Draw(
                     _pixelTex,
@@ -545,7 +533,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     SpriteEffects.None,
                     0f);
 
-                // Luva metálica (ferrule)
                 sb.Draw(
                     _pixelTex,
                     p3,
@@ -631,7 +618,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 isActive ? MinigameRenderHelpers.CyanTelemetry : MinigameRenderHelpers.BorderSteel,
                 1);
 
-            // Anel identificador colorido no prensa-cabo
             var bandRect = new Rectangle(glandRect.Right - Si(4), glandRect.Y + Si(2), Si(3), glandRect.Height - Si(4));
             GUI.DrawRectangle(sb, bandRect, wireColor, isFilled: true);
         }
@@ -652,15 +638,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
             MinigameRenderHelpers.DrawPanelBox(sb, termRect, MinigameRenderHelpers.ChassisHeader, borderColor, 1);
 
-            // Faixa colorida da fase à direita do borne
             var colorStrip = new Rectangle(termRect.Right - Si(5), termRect.Y + Si(2), Si(3), termRect.Height - Si(4));
             GUI.DrawRectangle(sb, colorStrip, phaseColor, isFilled: true);
 
-            // Mordente metálico esquerdo onde entra a ponteira do fio
             var jawRect = new Rectangle(termRect.X + Si(2), termRect.Y + Si(3), Si(7), termRect.Height - Si(6));
             GUI.DrawRectangle(sb, jawRect, isOccupied ? new Color(150, 175, 190, 255) : new Color(56, 68, 76, 255), isFilled: true);
 
-            // Cabeça de parafuso Phillips giratória
             Vector2 screwCenter = new Vector2(termRect.X + Si(15), termRect.Center.Y);
             float screwRadius = S(4.8f);
             float tighten = isOccupied ? _wires[connectedWire].ScrewTightenProgress : 0f;
@@ -679,7 +662,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 sb.Draw(_pixelTex, screwCenter, null, slotColor, slotAngle + MathHelper.PiOver2, new Vector2(0.5f, 0.5f), new Vector2(slotLen, slotThick), SpriteEffects.None, 0f);
             }
 
-            // Código do borne (L1, L2, L3, N, PE)
             MinigameRenderHelpers.DrawLeftText(
                 sb,
                 TerminalCodes[phaseIdx],
@@ -687,7 +669,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 phaseColor,
                 0.58f * Scale);
 
-            // LED de continuidade elétrica
             Vector2 ledPos = new Vector2(termRect.Right - S(10), termRect.Center.Y);
             MinigameRenderHelpers.DrawStatusLed(
                 sb,
@@ -730,7 +711,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 ? _screwdriverOrigin2
                 : _screwdriverOrigin1;
 
-            // Micro-animação mecânica de impulso axial em direção à ponta superior esquerda
             Vector2 shaftDir = new Vector2(-0.82f, -0.57f);
             Vector2 animOffset = Vector2.Zero;
             float animRot = 0f;
@@ -745,7 +725,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             float targetWidthPx = S(54f);
             float spriteScale = targetWidthPx / Math.Max(1, tex.Width);
 
-            // Sombra suave da ferramenta sobre o painel
             sb.Draw(
                 tex,
                 mousePos + animOffset + new Vector2(S(2f), S(3.5f)),
@@ -757,7 +736,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 SpriteEffects.None,
                 0f);
 
-            // Sprite principal da chave de fenda
             sb.Draw(
                 tex,
                 mousePos + animOffset,
@@ -809,7 +787,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         private Vector2 GetDanglingTipPosition(int wireIndex, Vector2 glandPos, Rectangle boxRect)
         {
-            // Balanço sutil e contido para não agitar os rabichos soltos
             float sway = MathF.Sin(_animTime * 1.2f + _wires[wireIndex].SwayPhase) * S(0.85f);
             Vector2 jitter = Vector2.Zero;
             if (Context.SubmarineInstability > 0.35f)
@@ -821,7 +798,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     Math.Clamp(rawJitter.Y, -maxJit, maxJit));
             }
 
-            // Rabicho curto saindo logo após o prensa-cabo esquerdo
             float tipX = glandPos.X + S(18f) + (wireIndex % 2) * S(4f) + sway + jitter.X;
             float tipY = Math.Min(boxRect.Bottom - S(8f), glandPos.Y + S(8f) + jitter.Y);
             return new Vector2(tipX, tipY);
@@ -1015,7 +991,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             _screwdriverTex1 = LoadSpriteWithTopLeftTip(gd, path1, out _screwdriverOrigin1);
             _screwdriverTex2 = LoadSpriteWithTopLeftTip(gd, path2, out _screwdriverOrigin2);
 
-            // Fallback procedural caso os PNGs ainda não tenham sido copiados para Sprites/PowerDistributor/
             if (_screwdriverTex1 == null || _screwdriverTex2 == null)
             {
                 _screwdriverTex1 ??= CreateProceduralScrewdriverTexture(gd, rotatedSlot: false);
@@ -1122,7 +1097,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     }
                 }
 
-                // Se a imagem foi salva sem canal alfa (fundo branco), converte o fundo branco para transparente com suavização de borda
                 if (!alreadyHasAlpha)
                 {
                     for (int i = 0; i < pixelCount; i++)
@@ -1146,7 +1120,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     tex.SetData(pixels);
                 }
 
-                // Detecta automaticamente a ponta superior esquerda (menor soma x + y entre pixels visíveis)
                 int minDiag = int.MaxValue;
                 for (int y = 0; y < height; y++)
                 {
@@ -1212,14 +1185,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             {
                 for (int x = 0; x < size; x++)
                 {
-                    // Coordenada ao longo da diagonal (canto superior esquerdo = ponta -> inferior direito = cabo)
                     float t = ((x + y) / (float)(2 * (size - 1)));
                     float perp = MathF.Abs((x - y) * 0.5f);
 
                     Color col = Color.Transparent;
                     if (t >= 0.04f && t <= 0.48f)
                     {
-                        // Haste metálica e ponta Phillips no canto superior esquerdo
                         float maxW = t < 0.14f ? t * 26f + 0.8f : 2.1f;
                         if (perp <= maxW)
                         {
@@ -1228,12 +1199,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     }
                     else if (t > 0.48f && t <= 0.56f && perp <= 6.2f)
                     {
-                        // Colar sextavado metálico
                         col = rotatedSlot ? new Color(150, 162, 172, 255) : new Color(195, 206, 214, 255);
                     }
                     else if (t > 0.56f && t <= 0.92f && perp <= 5.2f)
                     {
-                        // Cabo âmbar isolado no canto inferior direito
                         col = perp > 3.8f ? new Color(110, 62, 18, 255) : new Color(224, 152, 42, 255);
                     }
 

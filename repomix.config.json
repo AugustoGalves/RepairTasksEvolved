@@ -4,7 +4,7 @@
     "maxFileSize": 52428800
   },
   "output": {
-    "filePath": "RTE.xml",
+    "filePath": "RTEProject.xml",
     "style": "xml",
     "filePathStyle": "target-relative",
     "parsableStyle": false,
@@ -21,7 +21,7 @@
     "includeFullDirectoryStructure": false,
     "tokenCountTree": false,
     "git": {
-      "sortByChanges": true,
+      "sortByChanges": false,
       "sortByChangesMaxCommits": 100,
       "includeDiffs": false,
       "includeLogs": false,

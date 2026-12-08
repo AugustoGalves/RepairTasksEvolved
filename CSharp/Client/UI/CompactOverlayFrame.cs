@@ -1,13 +1,18 @@
 #if CLIENT
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Xml.Linq;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using RepairTasksEvolved.Client.Audio;
 using RepairTasksEvolved.Client.Minigames;
+using RepairTasksEvolved.Client.Minigames.Implementations;
 using RepairTasksEvolved.Client.Physics;
 using RepairTasksEvolved.Core;
 using RepairTasksEvolved.Minigames;
@@ -19,12 +24,24 @@ namespace RepairTasksEvolved.Client.UI
         // Multiplicador global de tamanho da UI de todos os minigames (1.0f = original, 1.32f = +32%)
         public const float GlobalSizeMultiplier = 1.32f;
 
+        // Cores exatas dos ícones do cabeçalho ItemUI no Barotrauma vanilla
+        private static readonly Color VanillaHeaderIconColor = new Color(169, 186, 178, 255);
+        private static readonly Color VanillaHeaderIconHoverColor = Color.White;
+        private static readonly Color VanillaHeaderIconPressedColor = new Color(130, 145, 138, 255);
+        private static readonly Color VanillaDragHandleColor = new Color(169, 186, 178, 235);
+        private static readonly Color VanillaDragHandleLockedColor = new Color(95, 108, 102, 130);
+
         private static bool _isPositionLocked;
         private static Vector2? _lockedRelativeCenter;
 
         private static bool _vanillaSpritesResolved;
-        private static UISprite? _cachedSettingsSprite;
-        private static UISprite? _cachedDragHandleSprite;
+        private static Sprite? _cachedDragHandleSprite;
+        private static Sprite? _cachedSettingsSprite;
+
+        private static LanguageIdentifier _resolvedLanguage;
+        private static string _resolvedResetText = "Reset position";
+        private static string _resolvedLockText = "Lock position";
+        private static string _resolvedUnlockText = "Unlock position";
 
         private static readonly Keys[] WatchedKeys =
         {
@@ -41,13 +58,9 @@ namespace RepairTasksEvolved.Client.UI
         private readonly string _cancelHintText;
 
         private readonly GUIFrame _rootFrame;
-        private readonly GUILayoutGroup _headerGroup;
-        private readonly GUIButton _settingsButton;
         private readonly GUIDragHandle _dragHandle;
+        private readonly GUIButton _settingsButton;
         private readonly GUIFrame _canvasHolder;
-
-        private readonly bool _hasSettingsSprite;
-        private readonly bool _hasDragHandleSprite;
 
         private string _statusText = string.Empty;
         private bool _wasLeftDown;
@@ -55,9 +68,11 @@ namespace RepairTasksEvolved.Client.UI
         private bool _wasEscapeDown;
         private int _lateralSign = 1;
         private float _lastAppliedUiScale = -1f;
+        private int _lastTopBarHeight = -1;
 
         public static float EffectiveDisplayBoost => MinigameContext.DefaultDisplayBoost * GlobalSizeMultiplier;
         private static float EffectiveScale => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * EffectiveDisplayBoost;
+        private static float VanillaHudScale => Math.Clamp(GUI.Scale, 0.75f, 1.5f);
 
         public RepairSession Session => _session;
         public RepairSessionOutcome? ResolvedOutcome { get; private set; }
@@ -73,7 +88,8 @@ namespace RepairTasksEvolved.Client.UI
             _minigame = ClientMinigameFactory.Create(descriptor.Id);
             _context = new MinigameContext(session, descriptor, motionTracker, audio, EffectiveDisplayBoost);
 
-            EnsureVanillaSpritesResolved();
+            EnsureVanillaSpritesResolved(session.Item);
+            EnsureVanillaContextTextsResolved();
 
             LocalizedString titleLoc = TextManager.Get(descriptor.TitleLocalizationKey);
             _titleText = (titleLoc.Loaded ? titleLoc.Value : descriptor.Id.ToString()).ToUpperInvariant();
@@ -89,84 +105,73 @@ namespace RepairTasksEvolved.Client.UI
 
             Point size = GetDescriptorPixelSize();
             float uiScale = EffectiveScale;
+            GetHeaderAndLayoutMetrics(
+                uiScale,
+                out int topBarHeight,
+                out int handleSize,
+                out int handleY,
+                out int gearSize,
+                out int gearX,
+                out int gearY,
+                out int canvasTop,
+                out int footerHeight,
+                out int sidePad);
 
             _rootFrame = new GUIFrame(new RectTransform(size, GUI.Canvas, Anchor.Center), style: "ItemUI")
             {
                 CanBeFocused = false
             };
 
-            int headerHeight = (int)MathF.Round(24f * uiScale);
-            int headerMargin = (int)MathF.Round(8f * uiScale);
-            _headerGroup = new GUILayoutGroup(
-                new RectTransform(
-                    new Point(size.X - headerMargin * 2, headerHeight),
-                    _rootFrame.RectTransform,
-                    Anchor.TopCenter)
-                {
-                    AbsoluteOffset = new Point(0, (int)MathF.Round(6f * uiScale))
-                },
-                isHorizontal: true,
-                childAnchor: Anchor.CenterLeft)
-            {
-                Stretch = false,
-                CanBeFocused = false
-            };
-
-            GUIComponentStyle? settingsStyle = ResolveVanillaSettingsStyle(session.Item);
-            GUIComponentStyle? dragHandleStyle = ResolveVanillaDragHandleStyle(session.Item);
-
-            _hasSettingsSprite = HasDrawableSprite(settingsStyle) || _cachedSettingsSprite != null;
-            _hasDragHandleSprite = HasDrawableSprite(dragHandleStyle) || _cachedDragHandleSprite != null;
-
-            _settingsButton = new GUIButton(
-                new RectTransform(new Point(headerHeight, headerHeight), _headerGroup.RectTransform),
-                string.Empty,
-                style: null)
-            {
-                ToolTip = TextManager.Get("uigamesettings").Fallback("Settings"),
-                OnClicked = (_, __) =>
-                {
-                    OpenNativeSettingsContextMenu();
-                    return true;
-                }
-            };
-            if (settingsStyle != null)
-            {
-                _settingsButton.ApplyStyle(settingsStyle);
-                _settingsButton.Color = new Color(215, 225, 220, 255);
-                _settingsButton.HoverColor = Color.White;
-                _settingsButton.PressedColor = new Color(160, 172, 166, 255);
-            }
-            else
-            {
-                _settingsButton.Color = Color.Transparent;
-                _settingsButton.HoverColor = Color.Transparent;
-                _settingsButton.PressedColor = Color.Transparent;
-                _settingsButton.OutlineColor = Color.Transparent;
-            }
-
-            int dragWidth = Math.Max(40, _headerGroup.Rect.Width - headerHeight - (int)MathF.Round(4f * uiScale));
+            // 1. GUIDragHandle nativo
             _dragHandle = new GUIDragHandle(
-                new RectTransform(new Point(dragWidth, headerHeight), _headerGroup.RectTransform),
+                new RectTransform(new Point(handleSize, handleSize), _rootFrame.RectTransform, Anchor.TopCenter)
+                {
+                    AbsoluteOffset = new Point(0, handleY)
+                },
                 _rootFrame.RectTransform,
                 style: null)
             {
+                Color = Color.Transparent,
+                HoverColor = Color.Transparent,
+                PressedColor = Color.Transparent,
+                OutlineColor = Color.Transparent,
                 CanBeFocused = true
             };
-            if (dragHandleStyle != null)
-            {
-                _dragHandle.ApplyStyle(dragHandleStyle);
-            }
 
-            _canvasHolder = new GUIFrame(
-                new RectTransform(new Vector2(0.90f, 0.67f), _rootFrame.RectTransform, Anchor.TopCenter)
+            // 2. GUIButton de configurações nativo abrindo o GUIContextMenu oficial do Barotrauma
+            _settingsButton = new GUIButton(
+                new RectTransform(new Point(gearSize, gearSize), _rootFrame.RectTransform, Anchor.TopLeft)
                 {
-                    RelativeOffset = new Vector2(0f, 0.22f)
+                    AbsoluteOffset = new Point(gearX, gearY)
+                },
+                string.Empty,
+                style: null)
+            {
+                Color = Color.Transparent,
+                HoverColor = Color.Transparent,
+                PressedColor = Color.Transparent,
+                OutlineColor = Color.Transparent,
+                ToolTip = TextManager.Get("uigamesettings").Fallback("Settings"),
+                OnClicked = (_, __) =>
+                {
+                    OpenVanillaSettingsContextMenu();
+                    return true;
+                }
+            };
+
+            // 3. Canvas principal do minigame posicionado abaixo da faixa de título
+            int canvasWidth = Math.Max(80, size.X - sidePad * 2);
+            int canvasHeight = Math.Max(80, size.Y - canvasTop - footerHeight);
+            _canvasHolder = new GUIFrame(
+                new RectTransform(new Point(canvasWidth, canvasHeight), _rootFrame.RectTransform, Anchor.TopCenter)
+                {
+                    AbsoluteOffset = new Point(0, canvasTop)
                 },
                 style: null)
             {
                 Color = new Color(8, 11, 14, 215),
                 OutlineColor = MinigameRenderHelpers.BorderSteel,
+                OutlineThickness = Math.Max(1, (int)MathF.Round(uiScale * 0.85f)),
                 CanBeFocused = false
             };
 
@@ -180,17 +185,53 @@ namespace RepairTasksEvolved.Client.UI
             }
 
             _lastAppliedUiScale = uiScale;
+            _lastTopBarHeight = topBarHeight;
+
             _minigame.Initialize(_context);
         }
 
         public void Dispose()
         {
+            CloseActiveContextMenu();
             GUI.PreventPauseMenuToggle = false;
             (_minigame as IDisposable)?.Dispose();
         }
 
+        private static void GetHeaderAndLayoutMetrics(
+            float uiScale,
+            out int topBarHeight,
+            out int handleSize,
+            out int handleY,
+            out int gearSize,
+            out int gearX,
+            out int gearY,
+            out int canvasTop,
+            out int footerHeight,
+            out int sidePad)
+        {
+            float hudScale = VanillaHudScale;
+            GUIComponentStyle? itemUiStyle = GUIStyle.GetComponentStyle("ItemUI");
+
+            topBarHeight = (itemUiStyle != null && itemUiStyle.Padding.Y >= 16f)
+                ? (int)MathF.Round(itemUiStyle.Padding.Y)
+                : (int)MathF.Round(32f * hudScale);
+
+            handleSize = Math.Max(16, (int)MathF.Round(25f * hudScale));
+            handleY = Math.Max(1, (topBarHeight - handleSize) / 2);
+
+            gearSize = Math.Max(14, (int)MathF.Round(20f * hudScale));
+            gearX = Math.Max(4, (int)MathF.Round(6f * hudScale));
+            gearY = Math.Max(1, (topBarHeight - gearSize) / 2);
+
+            int titleBandHeight = (int)MathF.Round(24f * uiScale);
+            canvasTop = topBarHeight + titleBandHeight;
+            footerHeight = (int)MathF.Round(22f * uiScale);
+            sidePad = (int)MathF.Round(12f * uiScale);
+        }
+
         private void SetOutcome(RepairSessionOutcome outcome)
         {
+            CloseActiveContextMenu();
             ResolvedOutcome = outcome;
             GUI.PreventPauseMenuToggle = false;
         }
@@ -206,100 +247,380 @@ namespace RepairTasksEvolved.Client.UI
                    Mouse.GetState().LeftButton == ButtonState.Pressed;
         }
 
-        private static void EnsureVanillaSpritesResolved()
+        private static void EnsureVanillaContextTextsResolved()
         {
-            if (_vanillaSpritesResolved) return;
-            _vanillaSpritesResolved = true;
-            _cachedSettingsSprite = GetVanillaGuiSprite("SettingsButton", "GUISettingsButton");
-            _cachedDragHandleSprite = GetVanillaGuiSprite("DragHandle", "GUIDragHandle");
-        }
-
-        private static GUIFrame? GetLiveItemGuiFrame(Item? item)
-        {
-            if (item == null)
+            LanguageIdentifier currentLang = GameSettings.CurrentConfig.Language;
+            if (_resolvedLanguage == currentLang && _resolvedLanguage != LanguageIdentifier.None)
             {
-                return null;
+                return;
+            }
+            _resolvedLanguage = currentLang;
+
+            // 1. Tenta primeiro diretamente via TextManager.Get com os identificadores possíveis
+            string? resetDirect = TryGetDirectText(
+                "resetuiposition", "resetposition", "itemui.resetposition",
+                "resetitemuiposition", "ui.resetposition", "hud.resetposition");
+            string? lockDirect = TryGetDirectText(
+                "lockuiposition", "lockposition", "itemui.lockposition",
+                "lockitemuiposition", "ui.lockposition", "hud.lockposition");
+            string? unlockDirect = TryGetDirectText(
+                "unlockuiposition", "unlockposition", "itemui.unlockposition",
+                "unlockitemuiposition", "ui.unlockposition", "hud.unlockposition");
+
+            if (!string.IsNullOrEmpty(resetDirect) &&
+                !string.IsNullOrEmpty(lockDirect) &&
+                !string.IsNullOrEmpty(unlockDirect))
+            {
+                _resolvedResetText = resetDirect;
+                _resolvedLockText = lockDirect;
+                _resolvedUnlockText = unlockDirect;
+                return;
             }
 
+            // 2. Lê os XMLs oficiais de texto do Barotrauma em Content/Texts/ para o idioma ativo
+            string textsRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Content", "Texts");
+            if (!Directory.Exists(textsRoot))
+            {
+                textsRoot = Path.Combine("Content", "Texts");
+            }
+
+            if (Directory.Exists(textsRoot))
+            {
+                string langName = currentLang.Value.Value;
+                var candidateFiles = new List<string>();
+
+                // Arquivos específicos do idioma selecionado (ex: BrazilianPortuguese)
+                foreach (string file in Directory.EnumerateFiles(textsRoot, "*.xml", SearchOption.AllDirectories))
+                {
+                    if (file.IndexOf(langName, StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        candidateFiles.Add(file);
+                    }
+                }
+
+                // Fallback para os arquivos em inglês do jogo base para descobrir o nome exato da tag XML
+                var englishFiles = Directory.EnumerateFiles(textsRoot, "*English*.xml", SearchOption.AllDirectories).ToList();
+
+                Identifier resetTag = FindTagInXmlFiles(englishFiles, new[] { "Reset position", "Reset UI position" });
+                Identifier lockTag = FindTagInXmlFiles(englishFiles, new[] { "Lock position", "Lock UI position" });
+                Identifier unlockTag = FindTagInXmlFiles(englishFiles, new[] { "Unlock position", "Unlock UI position" });
+
+                if (!resetTag.IsEmpty)
+                {
+                    resetDirect ??= TryGetDirectText(resetTag.Value) ?? FindTagValueInXmlFiles(candidateFiles, resetTag);
+                }
+                if (!lockTag.IsEmpty)
+                {
+                    lockDirect ??= TryGetDirectText(lockTag.Value) ?? FindTagValueInXmlFiles(candidateFiles, lockTag);
+                }
+                if (!unlockTag.IsEmpty)
+                {
+                    unlockDirect ??= TryGetDirectText(unlockTag.Value) ?? FindTagValueInXmlFiles(candidateFiles, unlockTag);
+                }
+            }
+
+            _resolvedResetText = !string.IsNullOrEmpty(resetDirect) ? resetDirect : "Reset position";
+            _resolvedLockText = !string.IsNullOrEmpty(lockDirect) ? lockDirect : "Lock position";
+            _resolvedUnlockText = !string.IsNullOrEmpty(unlockDirect) ? unlockDirect : "Unlock position";
+        }
+
+        private static string? TryGetDirectText(params string[] keys)
+        {
+            for (int i = 0; i < keys.Length; i++)
+            {
+                Identifier id = keys[i].ToIdentifier();
+                LocalizedString loc = TextManager.Get(id);
+                string val = loc.Value;
+                if (loc.Loaded && !string.IsNullOrWhiteSpace(val) && !val.Equals(keys[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    return val;
+                }
+            }
+            return null;
+        }
+
+        private static Identifier FindTagInXmlFiles(IEnumerable<string> files, string[] exactEnglishTexts)
+        {
+            foreach (string file in files)
+            {
+                try
+                {
+                    XDocument doc = XDocument.Load(file);
+                    if (doc.Root == null) continue;
+
+                    foreach (XElement elem in doc.Root.Elements())
+                    {
+                        string text = elem.Value.Trim();
+                        if (exactEnglishTexts.Any(t => text.Equals(t, StringComparison.OrdinalIgnoreCase)))
+                        {
+                            return elem.Name.LocalName.ToIdentifier();
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignora arquivos XML malformados de terceiros
+                }
+            }
+            return Identifier.Empty;
+        }
+
+        private static string? FindTagValueInXmlFiles(IEnumerable<string> files, Identifier tag)
+        {
+            foreach (string file in files)
+            {
+                try
+                {
+                    XDocument doc = XDocument.Load(file);
+                    if (doc.Root == null) continue;
+
+                    foreach (XElement elem in doc.Root.Elements())
+                    {
+                        if (elem.Name.LocalName.Equals(tag.Value, StringComparison.OrdinalIgnoreCase))
+                        {
+                            string text = elem.Value.Trim();
+                            if (!string.IsNullOrEmpty(text))
+                            {
+                                return text;
+                            }
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignora arquivos XML malformados
+                }
+            }
+            return null;
+        }
+
+        private static void EnsureVanillaSpritesResolved(Item? item)
+        {
+            if (!_vanillaSpritesResolved)
+            {
+                _vanillaSpritesResolved = true;
+
+                GUIComponentStyle? itemUiStyle = GUIStyle.GetComponentStyle("ItemUI");
+                if (itemUiStyle?.ChildStyles != null)
+                {
+                    _cachedDragHandleSprite = ExtractFirstSprite(FindInStyleDictionary(
+                        itemUiStyle.ChildStyles,
+                        new[] { "ItemUIDragHandle", "DragHandle", "GUIDragHandle", "MoveHandle" },
+                        new[] { "drag", "handle", "grip", "move" }));
+
+                    _cachedSettingsSprite = ExtractFirstSprite(FindInStyleDictionary(
+                        itemUiStyle.ChildStyles,
+                        new[] { "ItemUISettingsButton", "SettingsButton", "GUISettingsButton", "ContextMenuButton", "SettingsIcon" },
+                        new[] { "setting", "gear", "option", "context", "menu" }));
+                }
+
+                if (_cachedDragHandleSprite == null)
+                {
+                    _cachedDragHandleSprite = ExtractFirstSprite(SearchAllLoadedStylesRecursive(
+                        new[] { "ItemUIDragHandle", "DragHandle", "GUIDragHandle" },
+                        new[] { "draghandle", "movehandle" }));
+                }
+
+                if (_cachedSettingsSprite == null)
+                {
+                    _cachedSettingsSprite = ExtractFirstSprite(SearchAllLoadedStylesRecursive(
+                        new[] { "ItemUISettingsButton", "SettingsButton", "GUISettingsButton", "ItemSettingsButton" },
+                        new[] { "settingsbutton", "settingsicon", "gear" }));
+                }
+            }
+
+            if (_cachedDragHandleSprite == null || _cachedSettingsSprite == null)
+            {
+                if (item != null)
+                {
+                    ExtractSpritesFromLiveItem(item);
+                }
+
+                if (_cachedDragHandleSprite == null || _cachedSettingsSprite == null)
+                {
+                    for (int i = 0; i < Item.ItemList.Count; i++)
+                    {
+                        ExtractSpritesFromLiveItem(Item.ItemList[i]);
+                        if (_cachedDragHandleSprite != null && _cachedSettingsSprite != null)
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        private static Sprite? ExtractFirstSprite(GUIComponentStyle? style)
+        {
+            if (style?.Sprites == null) return null;
+            foreach (var list in style.Sprites.Values)
+            {
+                UISprite? uiSprite = list?.FirstOrDefault(s => s?.Sprite != null);
+                if (uiSprite?.Sprite != null)
+                {
+                    return uiSprite.Sprite;
+                }
+            }
+            return null;
+        }
+
+        private static GUIComponentStyle? FindInStyleDictionary(
+            Dictionary<Identifier, GUIComponentStyle> dict,
+            string[] exactNames,
+            string[] partialMatches)
+        {
+            foreach (string exact in exactNames)
+            {
+                if (dict.TryGetValue(exact.ToIdentifier(), out GUIComponentStyle? found) &&
+                    found != null &&
+                    HasDrawableSprite(found))
+                {
+                    return found;
+                }
+            }
+
+            foreach (var kvp in dict)
+            {
+                if (kvp.Value == null || !HasDrawableSprite(kvp.Value)) continue;
+                string key = kvp.Key.Value;
+                if (partialMatches.Any(sub => key.IndexOf(sub, StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    return kvp.Value;
+                }
+            }
+
+            return null;
+        }
+
+        private static GUIComponentStyle? SearchAllLoadedStylesRecursive(string[] exactNames, string[] partialMatches)
+        {
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+            foreach (FieldInfo field in typeof(GUIStyle).GetFields(flags))
+            {
+                if (field.GetValue(null) is not IDictionary dict)
+                {
+                    continue;
+                }
+
+                foreach (DictionaryEntry entry in dict)
+                {
+                    if (entry.Value is not GUIComponentStyle rootStyle) continue;
+
+                    GUIComponentStyle? match = MatchStyleOrChildren(rootStyle, entry.Key?.ToString() ?? rootStyle.Name ?? string.Empty, exactNames, partialMatches);
+                    if (match != null)
+                    {
+                        return match;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static GUIComponentStyle? MatchStyleOrChildren(
+            GUIComponentStyle style,
+            string styleKey,
+            string[] exactNames,
+            string[] partialMatches)
+        {
+            if (HasDrawableSprite(style))
+            {
+                if (exactNames.Any(e => styleKey.Equals(e, StringComparison.OrdinalIgnoreCase)) ||
+                    partialMatches.Any(p => styleKey.IndexOf(p, StringComparison.OrdinalIgnoreCase) >= 0))
+                {
+                    return style;
+                }
+            }
+
+            if (style.ChildStyles != null)
+            {
+                foreach (var child in style.ChildStyles)
+                {
+                    if (child.Value == null) continue;
+                    GUIComponentStyle? childMatch = MatchStyleOrChildren(child.Value, child.Key.Value, exactNames, partialMatches);
+                    if (childMatch != null)
+                    {
+                        return childMatch;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        private static void ExtractSpritesFromLiveItem(Item item)
+        {
             const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
             foreach (var comp in item.Components)
             {
                 if (comp == null) continue;
                 PropertyInfo? prop = comp.GetType().GetProperty("GuiFrame", flags);
-                if (prop?.GetValue(comp) is GUIFrame frame)
+                if (prop?.GetValue(comp) is not GUIFrame liveFrame)
                 {
-                    return frame;
+                    continue;
                 }
-            }
 
-            return null;
-        }
-
-        private static GUIComponentStyle? ResolveVanillaSettingsStyle(Item? item)
-        {
-            GUIFrame? liveFrame = GetLiveItemGuiFrame(item);
-            if (liveFrame != null)
-            {
-                GUIButton? liveBtn = liveFrame.GetAllChildren<GUIButton>()
-                    .FirstOrDefault(b => b != null && b.Style != null && !string.IsNullOrEmpty(b.Style.Name) &&
-                        (b.Style.Name.IndexOf("setting", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         b.Style.Name.IndexOf("gear", StringComparison.OrdinalIgnoreCase) >= 0));
-                if (liveBtn?.Style != null && HasDrawableSprite(liveBtn.Style))
+                if (_cachedDragHandleSprite == null)
                 {
-                    return liveBtn.Style;
-                }
-            }
-
-            return ResolveVanillaStyle("ItemUI", "GUISettingsButton", "SettingsButton", "ItemSettingsButton", "SettingsIcon", "GUISettingsIcon");
-        }
-
-        private static GUIComponentStyle? ResolveVanillaDragHandleStyle(Item? item)
-        {
-            GUIFrame? liveFrame = GetLiveItemGuiFrame(item);
-            if (liveFrame != null)
-            {
-                GUIDragHandle? liveDrag = liveFrame.GetAnyChild<GUIDragHandle>();
-                if (liveDrag?.Style != null && HasDrawableSprite(liveDrag.Style))
-                {
-                    return liveDrag.Style;
-                }
-            }
-
-            return ResolveVanillaStyle("ItemUI", "GUIDragHandle", "DragHandle", "ItemDragHandle", "MoveHandle");
-        }
-
-        private static GUIComponentStyle? ResolveVanillaStyle(string parentStyleName, params string[] candidateNames)
-        {
-            GUIComponentStyle? parentStyle = GUIStyle.GetComponentStyle(parentStyleName);
-            if (parentStyle?.ChildStyles != null)
-            {
-                foreach (string name in candidateNames)
-                {
-                    if (parentStyle.ChildStyles.TryGetValue(name.ToIdentifier(), out var childStyle) &&
-                        childStyle != null &&
-                        HasDrawableSprite(childStyle))
+                    GUIDragHandle? liveDrag = liveFrame.GetAnyChild<GUIDragHandle>();
+                    Sprite? sp = ExtractFirstSprite(liveDrag?.Style);
+                    if (sp != null)
                     {
-                        return childStyle;
+                        _cachedDragHandleSprite = sp;
+                    }
+                }
+
+                if (_cachedSettingsSprite == null)
+                {
+                    foreach (GUIButton btn in liveFrame.GetAllChildren<GUIButton>())
+                    {
+                        if (btn?.Style != null &&
+                            btn.Rect.Left - liveFrame.Rect.Left < 40 &&
+                            btn.Rect.Top - liveFrame.Rect.Top < 40)
+                        {
+                            Sprite? sp = ExtractFirstSprite(btn.Style);
+                            if (sp != null)
+                            {
+                                _cachedSettingsSprite = sp;
+                                break;
+                            }
+                        }
                     }
                 }
             }
-
-            foreach (string name in candidateNames)
-            {
-                GUIComponentStyle? globalStyle = GUIStyle.GetComponentStyle(name);
-                if (globalStyle != null && HasDrawableSprite(globalStyle))
-                {
-                    return globalStyle;
-                }
-            }
-
-            return null;
         }
 
         private static bool HasDrawableSprite(GUIComponentStyle? style)
         {
             return style?.Sprites != null &&
                    style.Sprites.Values.Any(list => list != null && list.Count > 0);
+        }
+
+        private static void CloseActiveContextMenu()
+        {
+            if (GUIContextMenu.CurrentContextMenu == null)
+            {
+                return;
+            }
+
+            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+            MethodInfo? closeMethod = typeof(GUIContextMenu).GetMethod("CloseContextMenu", flags, null, Type.EmptyTypes, null);
+            if (closeMethod != null)
+            {
+                closeMethod.Invoke(null, null);
+                return;
+            }
+
+            PropertyInfo? prop = typeof(GUIContextMenu).GetProperty("CurrentContextMenu", flags);
+            if (prop != null && prop.CanWrite)
+            {
+                prop.SetValue(null, null);
+                return;
+            }
+
+            FieldInfo? backingField = typeof(GUIContextMenu).GetField("<CurrentContextMenu>k__BackingField", flags)
+                ?? typeof(GUIContextMenu).GetField("currentContextMenu", flags);
+            backingField?.SetValue(null, null);
         }
 
         public void Update(float deltaTime)
@@ -316,19 +637,39 @@ namespace RepairTasksEvolved.Client.UI
             {
                 _lastAppliedUiScale = uiScale;
                 Point size = GetDescriptorPixelSize();
-                int headerHeight = (int)MathF.Round(24f * uiScale);
-                int headerMargin = (int)MathF.Round(8f * uiScale);
+                GetHeaderAndLayoutMetrics(
+                    uiScale,
+                    out int topBarHeight,
+                    out int handleSize,
+                    out int handleY,
+                    out int gearSize,
+                    out int gearX,
+                    out int gearY,
+                    out int canvasTop,
+                    out int footerHeight,
+                    out int sidePad);
+
+                _lastTopBarHeight = topBarHeight;
 
                 _rootFrame.RectTransform.NonScaledSize = size;
-                _headerGroup.RectTransform.NonScaledSize = new Point(size.X - headerMargin * 2, headerHeight);
-                _settingsButton.RectTransform.NonScaledSize = new Point(headerHeight, headerHeight);
-                _dragHandle.RectTransform.NonScaledSize = new Point(Math.Max(40, size.X - headerMargin * 2 - headerHeight), headerHeight);
-            }
-            _dragHandle.Enabled = !_isPositionLocked;
+                _dragHandle.RectTransform.NonScaledSize = new Point(handleSize, handleSize);
+                _dragHandle.RectTransform.AbsoluteOffset = new Point(0, handleY);
 
-            _rootFrame.AddToGUIUpdateList();
+                _settingsButton.RectTransform.NonScaledSize = new Point(gearSize, gearSize);
+                _settingsButton.RectTransform.AbsoluteOffset = new Point(gearX, gearY);
+
+                _canvasHolder.RectTransform.AbsoluteOffset = new Point(0, canvasTop);
+                _canvasHolder.RectTransform.NonScaledSize = new Point(
+                    Math.Max(80, size.X - sidePad * 2),
+                    Math.Max(80, size.Y - canvasTop - footerHeight));
+                _canvasHolder.OutlineThickness = Math.Max(1, (int)MathF.Round(uiScale * 0.85f));
+            }
 
             GUIContextMenu? activeMenu = GUIContextMenu.CurrentContextMenu;
+
+            _dragHandle.Enabled = !_isPositionLocked && activeMenu == null;
+            _rootFrame.AddToGUIUpdateList();
+
             if (activeMenu != null)
             {
                 activeMenu.AddToGUIUpdateList(order: 100);
@@ -343,12 +684,10 @@ namespace RepairTasksEvolved.Client.UI
             Vector2 mousePos = PlayerInput.MousePosition;
             Point mousePt = new Point((int)mousePos.X, (int)mousePos.Y);
 
-            bool overContextMenu = activeMenu != null && activeMenu.Rect.Contains(mousePt);
-
-            if (overContextMenu && activeMenu != null)
+            if (activeMenu != null && activeMenu.Rect.Contains(mousePt))
             {
                 GUIComponent? hoveredMenuChild = activeMenu.GetAllChildren()
-                    .LastOrDefault(c => c != null && c.Visible && c.Rect.Contains(mousePt));
+                    .LastOrDefault(c => c != null && c.Visible && c is not GUIScissorComponent && c.Rect.Contains(mousePt));
                 GUI.MouseOn = hoveredMenuChild ?? activeMenu;
             }
             else if (activeMenu == null && (_rootFrame.Rect.Contains(mousePt) || GUI.IsMouseOn(_dragHandle)))
@@ -371,7 +710,11 @@ namespace RepairTasksEvolved.Client.UI
             if (rightDown && !_wasRightDown)
             {
                 _wasRightDown = true;
-                if (activeMenu == null)
+                if (activeMenu != null)
+                {
+                    CloseActiveContextMenu();
+                }
+                else
                 {
                     SetOutcome(RepairSessionOutcome.Cancelled);
                     return;
@@ -383,7 +726,11 @@ namespace RepairTasksEvolved.Client.UI
             if (escDown && !_wasEscapeDown)
             {
                 _wasEscapeDown = true;
-                if (activeMenu == null)
+                if (activeMenu != null)
+                {
+                    CloseActiveContextMenu();
+                }
+                else
                 {
                     SetOutcome(RepairSessionOutcome.Cancelled);
                     return;
@@ -396,15 +743,10 @@ namespace RepairTasksEvolved.Client.UI
 
             if (leftDown && !_wasLeftDown)
             {
-                if (!overContextMenu && _settingsButton.Rect.Contains(mousePt) && activeMenu == null)
-                {
-                    OpenNativeSettingsContextMenu();
-                }
-                else if (activeMenu == null &&
-                         !_headerGroup.Rect.Contains(mousePt) &&
-                         !_dragHandle.Rect.Contains(mousePt) &&
-                         !_settingsButton.Rect.Contains(mousePt) &&
-                         canvasRect.Contains(mousePt))
+                if (activeMenu == null &&
+                    !_dragHandle.Rect.Contains(mousePt) &&
+                    !_settingsButton.Rect.Contains(mousePt) &&
+                    canvasRect.Contains(mousePt))
                 {
                     _minigame.OnMouseDown(MinigameMouseButton.Left, mousePos, canvasRect);
                 }
@@ -445,85 +787,153 @@ namespace RepairTasksEvolved.Client.UI
         {
             _rootFrame.DrawManually(spriteBatch);
 
-            DrawHeaderFallbackIcons(spriteBatch);
+            DrawHeaderIcons(spriteBatch);
             DrawTitleAndFooter(spriteBatch);
 
             Rectangle canvasRect = GetCanvasRect();
             Vector2 mousePos = PlayerInput.MousePosition;
             _minigame.Draw(spriteBatch, canvasRect, mousePos);
 
-            if (GUIContextMenu.CurrentContextMenu != null)
+            GUIContextMenu? activeMenu = GUIContextMenu.CurrentContextMenu;
+            bool hasContextMenu = activeMenu != null;
+            if (hasContextMenu)
             {
-                GUIContextMenu.CurrentContextMenu.DrawManually(spriteBatch);
+                Rectangle fullScreen = new Rectangle(0, 0, GameMain.GraphicsWidth, GameMain.GraphicsHeight);
+                spriteBatch.GraphicsDevice.ScissorRectangle = fullScreen;
+                try
+                {
+                    activeMenu!.DrawManually(spriteBatch, alsoChildren: true);
+                }
+                finally
+                {
+                    spriteBatch.GraphicsDevice.ScissorRectangle = fullScreen;
+                }
             }
 
-            GUI.DrawCursor(spriteBatch);
+            bool hideVanillaCursor = !hasContextMenu &&
+                (_minigame as RepairMinigameBase)?.ShouldHideDefaultCursor(canvasRect, mousePos) == true;
+
+            if (!hideVanillaCursor)
+            {
+                GUI.DrawCursor(spriteBatch);
+            }
         }
 
-        private static UISprite? GetVanillaGuiSprite(params string[] fieldNames)
+        private static GUIFont? SelectCrispFont(float desiredPixelHeight, out float drawScale)
         {
-            const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
-            Type styleType = typeof(GUIStyle);
-
-            foreach (string name in fieldNames)
+            GUIFont?[] candidates =
             {
-                FieldInfo? field = styleType.GetField(name, flags);
-                if (field?.GetValue(null) is UISprite uiSprite)
+                GUIStyle.SmallFont,
+                GUIStyle.Font,
+                GUIStyle.SubHeadingFont,
+                GUIStyle.LargeFont
+            };
+
+            GUIFont? chosen = null;
+            float chosenHeight = 0f;
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                GUIFont? candidate = candidates[i];
+                if (candidate == null) continue;
+
+                float nativeHeight = candidate.MeasureString("Ag").Y;
+                if (nativeHeight <= 1f) continue;
+
+                if (chosen == null)
                 {
-                    return uiSprite;
+                    chosen = candidate;
+                    chosenHeight = nativeHeight;
                 }
 
-                PropertyInfo? prop = styleType.GetProperty(name, flags);
-                if (prop?.GetValue(null) is UISprite propSprite)
+                if (nativeHeight >= desiredPixelHeight * 0.96f)
                 {
-                    return propSprite;
+                    chosen = candidate;
+                    chosenHeight = nativeHeight;
+                    break;
+                }
+
+                if (nativeHeight > chosenHeight)
+                {
+                    chosen = candidate;
+                    chosenHeight = nativeHeight;
                 }
             }
 
-            return null;
+            if (chosen == null || chosenHeight <= 1f)
+            {
+                drawScale = 1f;
+                return GUIStyle.Font ?? GUIStyle.SmallFont;
+            }
+
+            drawScale = Math.Clamp(desiredPixelHeight / chosenHeight, 0.45f, 1.02f);
+            return chosen;
         }
 
-        private void DrawHeaderFallbackIcons(SpriteBatch sb)
+        private void DrawHeaderIcons(SpriteBatch sb)
         {
             Vector2 mousePos = PlayerInput.MousePosition;
+            bool leftDown = IsPrimaryMouseDown();
 
+            // 1. Ícone de configurações (engrenagem) no canto superior esquerdo
             Rectangle sr = _settingsButton.Rect;
-            Color metallicGear = sr.Contains(mousePos)
-                ? new Color(188, 204, 198, 255)
-                : new Color(138, 154, 148, 255);
+            bool gearHovered = sr.Contains(mousePos);
+            Color gearTint = gearHovered
+                ? (leftDown ? VanillaHeaderIconPressedColor : VanillaHeaderIconHoverColor)
+                : VanillaHeaderIconColor;
 
             if (_cachedSettingsSprite != null)
             {
-                _cachedSettingsSprite.Draw(sb, sr, metallicGear);
+                float fitScale = Math.Min(
+                    (float)sr.Width / Math.Max(1f, _cachedSettingsSprite.size.X),
+                    (float)sr.Height / Math.Max(1f, _cachedSettingsSprite.size.Y));
+                _cachedSettingsSprite.Draw(
+                    sb,
+                    sr.Center.ToVector2(),
+                    gearTint,
+                    _cachedSettingsSprite.Origin,
+                    rotate: 0f,
+                    scale: fitScale);
             }
-            else if (!_hasSettingsSprite)
+            else
             {
                 Vector2 c = sr.Center.ToVector2();
-                float rHub = Math.Max(4.5f, sr.Width * 0.24f);
+                float rHub = Math.Max(4f, sr.Width * 0.24f);
                 int hubDia = (int)MathF.Round(rHub * 2f);
-                GUI.DrawRectangle(sb, new Rectangle((int)(c.X - rHub), (int)(c.Y - rHub), hubDia, hubDia), metallicGear, isFilled: true);
+                GUI.DrawRectangle(sb, new Rectangle((int)(c.X - rHub), (int)(c.Y - rHub), hubDia, hubDia), gearTint, isFilled: true);
                 for (int i = 0; i < 8; i++)
                 {
                     float ang = i * (MathHelper.TwoPi / 8f);
                     Vector2 dir = new Vector2(MathF.Cos(ang), MathF.Sin(ang));
-                    GUI.DrawLine(sb, c + dir * (rHub * 0.6f), c + dir * (rHub * 1.45f), metallicGear, 3);
+                    GUI.DrawLine(sb, c + dir * (rHub * 0.6f), c + dir * (rHub * 1.45f), gearTint, 3);
                 }
                 int hole = Math.Max(4, (int)MathF.Round(rHub * 0.85f));
                 GUI.DrawRectangle(sb, new Rectangle((int)(c.X - hole * 0.5f), (int)(c.Y - hole * 0.5f), hole, hole), new Color(24, 32, 28, 255), isFilled: true);
             }
 
+            // 2. Ícone de arraste (6 pontos) centralizado na barra superior
             Rectangle dr = _dragHandle.Rect;
-            Color gripCol = _isPositionLocked
-                ? new Color(75, 86, 82, 140)
-                : (dr.Contains(mousePos) ? new Color(195, 210, 204, 255) : new Color(145, 160, 154, 235));
+            bool dragHovered = dr.Contains(mousePos) && !gearHovered;
+            Color gripTint = _isPositionLocked
+                ? VanillaDragHandleLockedColor
+                : (dragHovered ? VanillaHeaderIconHoverColor : VanillaDragHandleColor);
 
             if (_cachedDragHandleSprite != null)
             {
-                _cachedDragHandleSprite.Draw(sb, dr, gripCol);
+                float fitScale = Math.Min(
+                    (float)dr.Width / Math.Max(1f, _cachedDragHandleSprite.size.X),
+                    (float)dr.Height / Math.Max(1f, _cachedDragHandleSprite.size.Y));
+                _cachedDragHandleSprite.Draw(
+                    sb,
+                    dr.Center.ToVector2(),
+                    gripTint,
+                    _cachedDragHandleSprite.Origin,
+                    rotate: 0f,
+                    scale: fitScale);
             }
-            else if (!_hasDragHandleSprite)
+            else
             {
-                float centerX = _rootFrame.Rect.Center.X;
+                float centerX = dr.Center.X;
                 float centerY = dr.Center.Y;
                 for (int row = 0; row < 2; row++)
                 {
@@ -531,7 +941,7 @@ namespace RepairTasksEvolved.Client.UI
                     for (int col = -1; col <= 1; col++)
                     {
                         int dx = (int)MathF.Round(centerX + col * 5f);
-                        GUI.DrawRectangle(sb, new Rectangle(dx - 1, dy - 1, 3, 3), gripCol, isFilled: true);
+                        GUI.DrawRectangle(sb, new Rectangle(dx - 1, dy - 1, 3, 3), gripTint, isFilled: true);
                     }
                 }
             }
@@ -542,73 +952,94 @@ namespace RepairTasksEvolved.Client.UI
             Rectangle rootRect = _rootFrame.Rect;
             Rectangle canvasRect = _canvasHolder.Rect;
 
-            GUIFont titleFont = GUIStyle.SubHeadingFont ?? GUIStyle.LargeFont ?? GUIStyle.Font;
-            if (titleFont != null && !string.IsNullOrEmpty(_titleText))
+            GUIFont? baseSubHeading = GUIStyle.SubHeadingFont ?? GUIStyle.LargeFont ?? GUIStyle.Font;
+            if (baseSubHeading != null && !string.IsNullOrEmpty(_titleText))
             {
-                float maxTitleW = rootRect.Width * 0.90f;
-                float scale = Math.Clamp(GUI.Scale, 0.85f, 1.35f) * GlobalSizeMultiplier;
-                Vector2 measured = titleFont.MeasureString(_titleText) * scale;
-                if (measured.X > maxTitleW && measured.X > 1f)
+                float legacyScale = Math.Clamp(GUI.Scale, 0.85f, 1.35f) * GlobalSizeMultiplier;
+                float desiredHeight = baseSubHeading.MeasureString("Ag").Y * legacyScale;
+                GUIFont? titleFont = SelectCrispFont(desiredHeight, out float scale);
+
+                if (titleFont != null)
                 {
-                    scale *= maxTitleW / measured.X;
-                    measured = titleFont.MeasureString(_titleText) * scale;
+                    float maxTitleW = rootRect.Width * 0.90f;
+                    Vector2 measured = titleFont.MeasureString(_titleText) * scale;
+                    if (measured.X > maxTitleW && measured.X > 1f)
+                    {
+                        scale *= maxTitleW / measured.X;
+                        measured = titleFont.MeasureString(_titleText) * scale;
+                    }
+
+                    int topBarBottom = rootRect.Top + Math.Max(20, _lastTopBarHeight);
+                    float titleCenterY = (topBarBottom + canvasRect.Top) * 0.5f;
+                    Vector2 titlePos = new Vector2(
+                        MathF.Round(rootRect.Center.X - measured.X * 0.5f),
+                        MathF.Round(titleCenterY - measured.Y * 0.5f));
+
+                    titleFont.DrawString(sb, _titleText, titlePos + new Vector2(1f, 1f), Color.Black * 0.75f, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+                    titleFont.DrawString(sb, _titleText, titlePos, MinigameRenderHelpers.HeadingVanilla, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
                 }
-
-                float titleCenterY = (_headerGroup.Rect.Bottom + canvasRect.Top) * 0.5f;
-                Vector2 titlePos = new Vector2(
-                    MathF.Round(rootRect.Center.X - measured.X * 0.5f),
-                    MathF.Round(titleCenterY - measured.Y * 0.5f));
-
-                titleFont.DrawString(sb, _titleText, titlePos + new Vector2(1f, 1f), Color.Black * 0.75f, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
-                titleFont.DrawString(sb, _titleText, titlePos, MinigameRenderHelpers.HeadingVanilla, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
             }
 
-            GUIFont smallFont = GUIStyle.SmallFont ?? GUIStyle.Font;
-            if (smallFont != null)
+            GUIFont? baseSmall = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (baseSmall != null)
             {
-                float footerScale = 0.74f * EffectiveScale;
-                float footerCenterY = (canvasRect.Bottom + rootRect.Bottom) * 0.5f - 2f;
-                float sidePad = rootRect.Width * 0.05f;
+                float desiredFooterHeight = baseSmall.MeasureString("Ag").Y * (0.74f * EffectiveScale);
+                GUIFont? footerFont = SelectCrispFont(desiredFooterHeight, out float footerScale);
 
-                if (!string.IsNullOrEmpty(_statusText))
+                if (footerFont != null)
                 {
-                    Vector2 sSize = smallFont.MeasureString(_statusText) * footerScale;
-                    Vector2 sPos = new Vector2(
-                        MathF.Round(rootRect.X + sidePad),
-                        MathF.Round(footerCenterY - sSize.Y * 0.5f));
-                    smallFont.DrawString(sb, _statusText, sPos, MinigameRenderHelpers.CyanTelemetry, 0f, Vector2.Zero, footerScale, SpriteEffects.None, 0f);
-                }
+                    float footerCenterY = (canvasRect.Bottom + rootRect.Bottom) * 0.5f - 1f;
+                    float sidePad = rootRect.Width * 0.045f;
 
-                if (!string.IsNullOrEmpty(_cancelHintText))
-                {
-                    Vector2 hSize = smallFont.MeasureString(_cancelHintText) * footerScale;
-                    Vector2 hPos = new Vector2(
-                        MathF.Round(rootRect.Right - sidePad - hSize.X),
-                        MathF.Round(footerCenterY - hSize.Y * 0.5f));
-                    smallFont.DrawString(sb, _cancelHintText, hPos, MinigameRenderHelpers.TextPrimary, 0f, Vector2.Zero, footerScale, SpriteEffects.None, 0f);
+                    float hintWidth = 0f;
+                    if (!string.IsNullOrEmpty(_cancelHintText))
+                    {
+                        Vector2 hSize = footerFont.MeasureString(_cancelHintText) * footerScale;
+                        hintWidth = hSize.X;
+                        Vector2 hPos = new Vector2(
+                            MathF.Round(rootRect.Right - sidePad - hSize.X),
+                            MathF.Round(footerCenterY - hSize.Y * 0.5f));
+                        footerFont.DrawString(sb, _cancelHintText, hPos, MinigameRenderHelpers.TextPrimary, 0f, Vector2.Zero, footerScale, SpriteEffects.None, 0f);
+                    }
+
+                    if (!string.IsNullOrEmpty(_statusText))
+                    {
+                        float statusScale = footerScale;
+                        Vector2 sSize = footerFont.MeasureString(_statusText) * statusScale;
+                        float maxStatusW = Math.Max(40f, rootRect.Width - sidePad * 2f - hintWidth - 10f * EffectiveScale);
+                        if (sSize.X > maxStatusW && sSize.X > 1f)
+                        {
+                            statusScale *= maxStatusW / sSize.X;
+                            sSize = footerFont.MeasureString(_statusText) * statusScale;
+                        }
+
+                        Vector2 sPos = new Vector2(
+                            MathF.Round(rootRect.X + sidePad),
+                            MathF.Round(footerCenterY - sSize.Y * 0.5f));
+                        footerFont.DrawString(sb, _statusText, sPos, MinigameRenderHelpers.CyanTelemetry, 0f, Vector2.Zero, statusScale, SpriteEffects.None, 0f);
+                    }
                 }
             }
         }
 
-        private void OpenNativeSettingsContextMenu()
+        private void OpenVanillaSettingsContextMenu()
         {
-            LocalizedString lockLabel = _isPositionLocked
-                ? TextManager.Get("unlock").Fallback("Unlock position")
-                : TextManager.Get("lock").Fallback("Lock position");
+            EnsureVanillaContextTextsResolved();
 
-            LocalizedString resetLabel = TextManager.Get("reset").Fallback("Reset position");
+            LocalizedString resetLabel = _resolvedResetText;
+            LocalizedString lockLabel = _isPositionLocked ? _resolvedUnlockText : _resolvedLockText;
 
             GUIContextMenu.CreateContextMenu(
-                new ContextMenuOption(lockLabel, isEnabled: true, onSelected: () =>
-                {
-                    _isPositionLocked = !_isPositionLocked;
-                    _lockedRelativeCenter = _isPositionLocked ? _rootFrame.RectTransform.RelativeOffset : null;
-                }),
                 new ContextMenuOption(resetLabel, isEnabled: true, onSelected: () =>
                 {
                     _isPositionLocked = false;
                     _lockedRelativeCenter = null;
                     ResetToDefaultPosition();
+                }),
+                new ContextMenuOption(lockLabel, isEnabled: true, onSelected: () =>
+                {
+                    _isPositionLocked = !_isPositionLocked;
+                    _lockedRelativeCenter = _isPositionLocked ? _rootFrame.RectTransform.RelativeOffset : null;
                 })
             );
         }
@@ -622,7 +1053,7 @@ namespace RepairTasksEvolved.Client.UI
         private Rectangle GetCanvasRect()
         {
             Rectangle r = _canvasHolder.Rect;
-            int pad = Math.Max(4, (int)(4 * EffectiveScale));
+            int pad = Math.Max(4, (int)MathF.Round(4f * EffectiveScale));
             return new Rectangle(
                 r.X + pad,
                 r.Y + pad,

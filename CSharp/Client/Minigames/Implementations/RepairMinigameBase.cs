@@ -30,6 +30,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         private float _lastDialDragY;
         private bool _isPrimaryMouseHeld;
 
+        /// <summary>
+        /// Quando verdadeiro, o overlay suprime o cursor padrão do jogo para permitir um cursor customizado nítido.
+        /// </summary>
+        public virtual bool ShouldHideDefaultCursor(Rectangle canvasRect, Vector2 mousePos) => false;
+
         protected static string T(string key, string fallback)
         {
             LocalizedString loc = TextManager.Get(key);
@@ -38,6 +43,83 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected static string Tf(string key, string fallback, params object[] args)
             => string.Format(CultureInfo.InvariantCulture, T(key, fallback), args);
+
+        /// <summary>
+        /// Renderiza texto centralizado escolhendo a fonte bitmap nativa mais próxima da altura desejada (drawScale &lt;= 1.0f).
+        /// </summary>
+        protected static void DrawCrispCenteredText(SpriteBatch sb, string text, Vector2 center, Color color, float smallFontEquivalentScale, bool shadow = true)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+
+            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (refFont == null) return;
+
+            float desiredHeight = refFont.MeasureString("Ag").Y * smallFontEquivalentScale;
+            GUIFont? font = SelectNativeFontForHeight(desiredHeight, out float drawScale);
+            if (font == null) return;
+
+            Vector2 size = font.MeasureString(text) * drawScale;
+            Vector2 pos = new Vector2(
+                MathF.Round(center.X - size.X * 0.5f),
+                MathF.Round(center.Y - size.Y * 0.5f));
+
+            if (shadow)
+            {
+                font.DrawString(sb, text, pos + new Vector2(1f, 1f), Color.Black * 0.80f, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
+            }
+            font.DrawString(sb, text, pos, color, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
+        }
+
+        private static GUIFont? SelectNativeFontForHeight(float desiredHeight, out float drawScale)
+        {
+            GUIFont?[] candidates =
+            {
+                GUIStyle.SmallFont,
+                GUIStyle.Font,
+                GUIStyle.SubHeadingFont,
+                GUIStyle.LargeFont
+            };
+
+            GUIFont? chosen = null;
+            float chosenHeight = 0f;
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                GUIFont? candidate = candidates[i];
+                if (candidate == null) continue;
+
+                float h = candidate.MeasureString("Ag").Y;
+                if (h <= 1f) continue;
+
+                if (chosen == null)
+                {
+                    chosen = candidate;
+                    chosenHeight = h;
+                }
+
+                if (h >= desiredHeight * 0.96f)
+                {
+                    chosen = candidate;
+                    chosenHeight = h;
+                    break;
+                }
+
+                if (h > chosenHeight)
+                {
+                    chosen = candidate;
+                    chosenHeight = h;
+                }
+            }
+
+            if (chosen == null || chosenHeight <= 1f)
+            {
+                drawScale = 1f;
+                return GUIStyle.Font ?? GUIStyle.SmallFont;
+            }
+
+            drawScale = Math.Clamp(desiredHeight / chosenHeight, 0.45f, 1.02f);
+            return chosen;
+        }
 
         /// <summary>
         /// Calcula o deslocamento visual de vibração do submarino atenuado pela habilidade.

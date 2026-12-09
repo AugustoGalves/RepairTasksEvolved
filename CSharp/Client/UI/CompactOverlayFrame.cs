@@ -21,10 +21,8 @@ namespace RepairTasksEvolved.Client.UI
 {
     public sealed class CompactOverlayFrame : IDisposable
     {
-        // Multiplicador global de tamanho da UI de todos os minigames (1.0f = original, 1.32f = +32%)
         public const float GlobalSizeMultiplier = 1.32f;
 
-        // Cores exatas dos ícones do cabeçalho ItemUI no Barotrauma vanilla
         private static readonly Color VanillaHeaderIconColor = new Color(169, 186, 178, 255);
         private static readonly Color VanillaHeaderIconHoverColor = Color.White;
         private static readonly Color VanillaHeaderIconPressedColor = new Color(130, 145, 138, 255);
@@ -123,7 +121,6 @@ namespace RepairTasksEvolved.Client.UI
                 CanBeFocused = false
             };
 
-            // 1. GUIDragHandle nativo
             _dragHandle = new GUIDragHandle(
                 new RectTransform(new Point(handleSize, handleSize), _rootFrame.RectTransform, Anchor.TopCenter)
                 {
@@ -139,7 +136,6 @@ namespace RepairTasksEvolved.Client.UI
                 CanBeFocused = true
             };
 
-            // 2. GUIButton de configurações nativo abrindo o GUIContextMenu oficial do Barotrauma
             _settingsButton = new GUIButton(
                 new RectTransform(new Point(gearSize, gearSize), _rootFrame.RectTransform, Anchor.TopLeft)
                 {
@@ -160,7 +156,6 @@ namespace RepairTasksEvolved.Client.UI
                 }
             };
 
-            // 3. Canvas principal do minigame posicionado abaixo da faixa de título
             int canvasWidth = Math.Max(80, size.X - sidePad * 2);
             int canvasHeight = Math.Max(80, size.Y - canvasTop - footerHeight);
             _canvasHolder = new GUIFrame(
@@ -168,9 +163,9 @@ namespace RepairTasksEvolved.Client.UI
                 {
                     AbsoluteOffset = new Point(0, canvasTop)
                 },
-                style: null)
+                style: "InnerFrame")
             {
-                Color = new Color(8, 11, 14, 215),
+                Color = new Color(12, 16, 20, 225),
                 OutlineColor = MinigameRenderHelpers.BorderSteel,
                 OutlineThickness = Math.Max(1, (int)MathF.Round(uiScale * 0.85f)),
                 CanBeFocused = false
@@ -268,7 +263,6 @@ namespace RepairTasksEvolved.Client.UI
             }
             _resolvedLanguage = currentLang;
 
-            // 1. Tenta primeiro diretamente via TextManager.Get com os identificadores possíveis
             string? resetDirect = TryGetDirectText(
                 "resetuiposition", "resetposition", "itemui.resetposition",
                 "resetitemuiposition", "ui.resetposition", "hud.resetposition");
@@ -289,7 +283,6 @@ namespace RepairTasksEvolved.Client.UI
                 return;
             }
 
-            // 2. Lê os XMLs oficiais de texto do Barotrauma em Content/Texts/ para o idioma ativo
             string textsRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Content", "Texts");
             if (!Directory.Exists(textsRoot))
             {
@@ -301,7 +294,6 @@ namespace RepairTasksEvolved.Client.UI
                 string langName = currentLang.Value.Value;
                 var candidateFiles = new List<string>();
 
-                // Arquivos específicos do idioma selecionado (ex: BrazilianPortuguese)
                 foreach (string file in Directory.EnumerateFiles(textsRoot, "*.xml", SearchOption.AllDirectories))
                 {
                     if (file.IndexOf(langName, StringComparison.OrdinalIgnoreCase) >= 0)
@@ -310,7 +302,6 @@ namespace RepairTasksEvolved.Client.UI
                     }
                 }
 
-                // Fallback para os arquivos em inglês do jogo base para descobrir o nome exato da tag XML
                 var englishFiles = Directory.EnumerateFiles(textsRoot, "*English*.xml", SearchOption.AllDirectories).ToList();
 
                 Identifier resetTag = FindTagInXmlFiles(englishFiles, new[] { "Reset position", "Reset UI position" });
@@ -371,7 +362,6 @@ namespace RepairTasksEvolved.Client.UI
                 }
                 catch
                 {
-                    // Ignora arquivos XML malformados de terceiros
                 }
             }
             return Identifier.Empty;
@@ -400,7 +390,6 @@ namespace RepairTasksEvolved.Client.UI
                 }
                 catch
                 {
-                    // Ignora arquivos XML malformados
                 }
             }
             return null;
@@ -905,7 +894,6 @@ namespace RepairTasksEvolved.Client.UI
             Vector2 mousePos = PlayerInput.MousePosition;
             bool leftDown = IsPrimaryMouseDown();
 
-            // 1. Ícone de configurações (engrenagem) no canto superior esquerdo
             Rectangle sr = _settingsButton.Rect;
             bool gearHovered = sr.Contains(mousePos);
             Color gearTint = gearHovered
@@ -941,7 +929,6 @@ namespace RepairTasksEvolved.Client.UI
                 GUI.DrawRectangle(sb, new Rectangle((int)(c.X - hole * 0.5f), (int)(c.Y - hole * 0.5f), hole, hole), new Color(24, 32, 28, 255), isFilled: true);
             }
 
-            // 2. Ícone de arraste (6 pontos) centralizado na barra superior
             Rectangle dr = _dragHandle.Rect;
             bool dragHovered = dr.Contains(mousePos) && !gearHovered;
             Color gripTint = _isPositionLocked

@@ -145,7 +145,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     Context.Audio.PlayTorqueClick();
                 }
 
-                // Falha apenas se ultrapassar o torque máximo recomendado
                 if (_boltTorqueNm[holdingBolt] > _targetMaxNm[holdingBolt])
                 {
                     CompleteFailure();
@@ -279,23 +278,23 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         {
             UpdateLayout(canvasRect, out Rectangle assemblyRect, out float boltRadius, out Vector2 dialCenter);
 
-            // 1. Painel elétrico aberto como enclosure principal
+            // 1. Painel elétrico aberto (ElectricPanelOpened.png prioritário; fallback estilo vanilla InnerFrame)
             var enclosureRect = new Rectangle(
                 canvasRect.X + Si(4),
                 canvasRect.Y + Si(15),
                 canvasRect.Width - Si(8),
                 canvasRect.Height - Si(19));
 
-            if (_cachedPanelTexture != null)
+            if (_cachedPanelTexture != null && !_cachedPanelTexture.IsDisposed)
             {
                 sb.Draw(_cachedPanelTexture, enclosureRect, Color.White);
             }
             else
             {
-                MinigameRenderHelpers.DrawPanelBox(sb, enclosureRect, new Color(42, 44, 48, 245), MinigameRenderHelpers.BorderSteel, 2);
+                MinigameRenderHelpers.DrawPanelBox(sb, enclosureRect, MinigameRenderHelpers.ChassisHeader, MinigameRenderHelpers.BorderSteel, 2);
             }
 
-            // 2. Conjunto SSR + dissipador com animação de assentamento progressivo na placa traseira
+            // 2. Conjunto SSR + dissipador (SsrHeatsinkAssembly.png prioritário)
             float unseatedAmount = 1f - _seatingVisualProgress;
             int liftOffsetY = (int)MathF.Round(unseatedAmount * S(5f)) - (_seatingPulseTimer > 0f ? Si(1.5f) : 0);
             float scaleDelta = (1f - unseatedAmount) * 0.03f;
@@ -308,7 +307,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 assemblyRect.Width + padW,
                 assemblyRect.Height + padH);
 
-            // Indicador visual de folga enquanto ainda não totalmente fixado (4 args int para evitar CS0121)
             if (unseatedAmount > 0.05f)
             {
                 var ghostRect = new Rectangle(
@@ -320,16 +318,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 GUI.DrawRectangle(sb, ghostRect, new Color(0, 0, 0, ghostAlpha), isFilled: true);
             }
 
-            if (_cachedHeatsinkTexture != null)
+            if (_cachedHeatsinkTexture != null && !_cachedHeatsinkTexture.IsDisposed)
             {
                 sb.Draw(_cachedHeatsinkTexture, animatedAssemblyRect, Color.White);
             }
             else
             {
-                MinigameRenderHelpers.DrawCircleOutline(sb, animatedAssemblyRect.Center.ToVector2(), animatedAssemblyRect.Width * 0.45f, MinigameRenderHelpers.BorderHighlight, 16, 2);
+                MinigameRenderHelpers.DrawPanelBox(sb, animatedAssemblyRect, MinigameRenderHelpers.RecessBg, MinigameRenderHelpers.BorderHighlight, 2);
             }
 
-            // Sincroniza os centros dos 4 parafusos com a posição animada do conjunto
             UpdateBoltCentersForRect(animatedAssemblyRect);
 
             int refIdx = _activeBolt >= 0 ? _activeBolt : Math.Max(0, ExpectedBoltIndex);
@@ -341,7 +338,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 MinigameRenderHelpers.AmberAlert,
                 0.62f * Scale);
 
-            // 3. Quatro parafusos de montagem vetoriais aprimorados nos cantos do dissipador
+            // 3. Quatro parafusos de montagem nos cantos do dissipador
             for (int i = 0; i < 4; i++)
             {
                 Vector2 c = _boltCenters[i];
@@ -369,7 +366,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 MinigameRenderHelpers.DrawCenteredText(sb, tag, new Vector2(c.X, labelY), boltCol, 0.52f * Scale);
             }
 
-            // 4. Torquímetro preservado ao lado da montagem
+            // 4. Torquímetro com estilo vanilla InnerFrame/GUIStyle
             float currentTorque = _boltTorqueNm[refIdx];
             bool inZone = currentTorque >= _targetMinNm[refIdx] && currentTorque <= _targetMaxNm[refIdx];
             bool overZone = currentTorque > _targetMaxNm[refIdx];
@@ -407,14 +404,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             Color accentColor)
         {
             int capPad = (int)MathF.Round(radius + S(2f));
-            GUI.DrawRectangle(
-                sb,
-                new Rectangle((int)MathF.Round(center.X) - capPad, (int)MathF.Round(center.Y) - capPad, capPad * 2, capPad * 2),
-                new Color(14, 16, 20, 190),
-                isFilled: true);
-
-            int ringThickness = seatProgress > 0.5f ? 3 : 2;
-            MinigameRenderHelpers.DrawCircleOutline(sb, center, radius + S(1.5f), accentColor, 12, ringThickness);
+            var capRect = new Rectangle((int)MathF.Round(center.X) - capPad, (int)MathF.Round(center.Y) - capPad, capPad * 2, capPad * 2);
+            MinigameRenderHelpers.DrawPanelBox(sb, capRect, MinigameRenderHelpers.RecessBg, accentColor, seatProgress > 0.5f ? 2 : 1);
 
             int coreHalf = Math.Max(3, (int)MathF.Round(radius * (0.72f - 0.12f * seatProgress)));
             Color coreFill = Color.Lerp(new Color(54, 58, 64, 240), new Color(34, 48, 40, 250), seatProgress);

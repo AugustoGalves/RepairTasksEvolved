@@ -29,16 +29,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         protected int ActiveDialIndex { get; set; } = -1;
         private float _lastDialDragY;
         private bool _isPrimaryMouseHeld;
+        private bool _isSecondaryMouseHeld;
 
-        /// <summary>
-        /// Quando verdadeiro, o overlay suprime o cursor padrão do jogo para permitir um cursor customizado nítido.
-        /// </summary>
         public virtual bool ShouldHideDefaultCursor(Rectangle canvasRect, Vector2 mousePos) => false;
 
-        /// <summary>
-        /// Indica se o clique com o botão direito deve fechar/cancelar o minigame na posição atual do cursor.
-        /// Por padrão retorna <c>true</c>; sobrescreva em minigames que utilizam o botão direito como ação interna.
-        /// </summary>
         public virtual bool ShouldCloseOnRightClick(Rectangle windowRect, Rectangle canvasRect, Vector2 mousePos) => true;
 
         protected static string T(string key, string fallback)
@@ -67,9 +61,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             }
         }
 
-        /// <summary>
-        /// Renderiza texto centralizado escolhendo a fonte bitmap nativa mais próxima da altura desejada (drawScale &lt;= 1.0f).
-        /// </summary>
         protected static void DrawCrispCenteredText(SpriteBatch sb, string text, Vector2 center, Color color, float smallFontEquivalentScale, bool shadow = true)
         {
             if (string.IsNullOrEmpty(text)) return;
@@ -85,6 +76,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             Vector2 pos = new Vector2(
                 MathF.Round(center.X - size.X * 0.5f),
                 MathF.Round(center.Y - size.Y * 0.5f));
+
+            if (shadow)
+            {
+                font.DrawString(sb, text, pos + new Vector2(1f, 1f), Color.Black * 0.80f, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
+            }
+            font.DrawString(sb, text, pos, color, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
+        }
+
+        protected static void DrawCrispLeftText(SpriteBatch sb, string text, Vector2 topLeft, Color color, float smallFontEquivalentScale, bool shadow = true)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+
+            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (refFont == null) return;
+
+            float desiredHeight = refFont.MeasureString("Ag").Y * smallFontEquivalentScale;
+            GUIFont? font = SelectNativeFontForHeight(desiredHeight, out float drawScale);
+            if (font == null) return;
+
+            Vector2 pos = new Vector2(MathF.Round(topLeft.X), MathF.Round(topLeft.Y));
 
             if (shadow)
             {
@@ -144,9 +155,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             return chosen;
         }
 
-        /// <summary>
-        /// Calcula o deslocamento visual de vibração do submarino atenuado pela habilidade.
-        /// </summary>
         protected Vector2 GetJitter(float strength)
         {
             float skillAttenuation = 1f - 0.5f * Context.EffectiveSkillFactor;
@@ -169,6 +177,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             PendingOutcome = null;
             ActiveDialIndex = -1;
             _isPrimaryMouseHeld = false;
+            _isSecondaryMouseHeld = false;
             OnInitialize();
         }
 
@@ -183,6 +192,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             {
                 _isPrimaryMouseHeld = true;
             }
+            else if (button == MinigameMouseButton.Right)
+            {
+                _isSecondaryMouseHeld = true;
+            }
             OnMouseDown(button, mousePos, canvasRect);
         }
 
@@ -191,6 +204,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             if (button == MinigameMouseButton.Left)
             {
                 _isPrimaryMouseHeld = false;
+            }
+            else if (button == MinigameMouseButton.Right)
+            {
+                _isSecondaryMouseHeld = false;
             }
             OnMouseUp(button, mousePos, canvasRect);
         }
@@ -240,6 +257,31 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             }
 
             return _isPrimaryMouseHeld || rawLeftDown;
+        }
+
+        protected bool IsSecondaryMouseDown()
+        {
+            if (GameMain.Instance != null && !GameMain.Instance.IsActive)
+            {
+                _isSecondaryMouseHeld = false;
+                return false;
+            }
+
+            bool rawRightDown = Mouse.GetState().RightButton == ButtonState.Pressed;
+            bool barotraumaRightDown = PlayerInput.SecondaryMouseButtonDown();
+
+            if (!rawRightDown && !barotraumaRightDown)
+            {
+                _isSecondaryMouseHeld = false;
+                return false;
+            }
+
+            if (barotraumaRightDown)
+            {
+                _isSecondaryMouseHeld = true;
+            }
+
+            return _isSecondaryMouseHeld || rawRightDown;
         }
 
         protected bool TryBeginDialDrag(Vector2 mousePos, Vector2[] dialCenters, float dialRadius)

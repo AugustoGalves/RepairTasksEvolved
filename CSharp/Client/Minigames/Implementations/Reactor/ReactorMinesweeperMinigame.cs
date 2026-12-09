@@ -475,7 +475,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 return;
             }
 
-            GetLayout(canvasRect, out _, out _);
+            GetLayout(canvasRect, out _);
 
             int clickedIdx = -1;
             for (int i = 0; i < TotalCells; i++)
@@ -647,83 +647,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         private void UpdateStatusReadout()
         {
-            int remainingMines = _mineCount - _flagsPlaced;
-            StatusReadout = Tf(
-                "rte.ui.rx_minesweeper.status",
-                "MINES: {0} | CLEARED: {1}/{2}",
-                remainingMines,
-                _safeCellsRevealed,
-                _safeCellsTotal);
+            StatusReadout = string.Empty;
         }
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
             EnsureRenderTextures();
-            GetLayout(canvasRect, out Rectangle housingRect, out Rectangle gridRect);
+            GetLayout(canvasRect, out Rectangle gridRect);
 
             bool solved = _safeCellsRevealed >= _safeCellsTotal;
             bool failed = _detonatedCellIndex >= 0;
 
-            // 1. Cabeçalho superior de telemetria
-            var topStrip = new Rectangle(canvasRect.X + Si(8), canvasRect.Y + Si(4), canvasRect.Width - Si(16), Si(19));
-            MinigameRenderHelpers.DrawPanelBox(sb, topStrip, MinigameRenderHelpers.ChassisHeader, MinigameRenderHelpers.BorderSteel, 1);
-
-            Color headerLedCol = failed
+            Color frameBorder = failed
                 ? MinigameRenderHelpers.CriticalRed
-                : (solved ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry);
-
-            MinigameRenderHelpers.DrawStatusLed(
-                sb,
-                new Vector2(topStrip.X + S(8), topStrip.Center.Y),
-                S(2.3f),
-                headerLedCol,
-                true);
-
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                T("rte.ui.rx_minesweeper.header", "MINESWEEPER"),
-                new Vector2(topStrip.X + S(15), topStrip.Y + S(3.5f)),
-                MinigameRenderHelpers.TextPrimary,
-                0.56f * Scale);
-
-            // Contadores compactos à direita: minas restantes e progresso limpo
-            int remainingMines = _mineCount - _flagsPlaced;
-            string minesLabel = string.Format("MIN:{0:00}", remainingMines);
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                minesLabel,
-                new Vector2(topStrip.Right - S(78), topStrip.Y + S(4)),
-                remainingMines < 0 ? MinigameRenderHelpers.CriticalRed : MinigameRenderHelpers.AmberAlert,
-                0.50f * Scale);
-
-            string clearedLabel = string.Format("{0}/{1}", _safeCellsRevealed, _safeCellsTotal);
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                clearedLabel,
-                new Vector2(topStrip.Right - S(38), topStrip.Y + S(4)),
-                solved ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry,
-                0.50f * Scale);
-
-            // 2. Carcaça principal da matriz 9x9
-            Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (0.25f * (1f - 0.5f * Context.EffectiveSkillFactor));
-            var jitteredHousing = new Rectangle(
-                housingRect.X + (int)MathF.Round(jitter.X),
-                housingRect.Y + (int)MathF.Round(jitter.Y),
-                housingRect.Width,
-                housingRect.Height);
-
-            Color housingBorder = failed
-                ? MinigameRenderHelpers.CriticalRed
-                : (solved ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.BorderSteel);
-
-            MinigameRenderHelpers.DrawPanelBox(sb, jitteredHousing, MinigameRenderHelpers.RecessBg, housingBorder, 1);
-            DrawChassisCornerBolts(sb, jitteredHousing);
+                : (solved ? MinigameRenderHelpers.NominalGreen : new Color(46, 60, 70, 255));
 
             // Moldura da grade 9x9
             var gridFrame = new Rectangle(gridRect.X - 2, gridRect.Y - 2, gridRect.Width + 4, gridRect.Height + 4);
-            MinigameRenderHelpers.DrawPanelBox(sb, gridFrame, new Color(8, 12, 16, 255), new Color(46, 60, 70, 255), 1);
+            MinigameRenderHelpers.DrawPanelBox(sb, gridFrame, new Color(8, 12, 16, 255), frameBorder, 1);
 
-            // 3. Renderiza as 81 células (9x9)
+            // Renderiza as 81 células (9x9)
             for (int i = 0; i < TotalCells; i++)
             {
                 DrawMatrixCell(sb, i, mousePos);
@@ -892,33 +835,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             };
         }
 
-        private void DrawChassisCornerBolts(SpriteBatch sb, Rectangle boxRect)
-        {
-            if (_circleTex == null)
-            {
-                return;
-            }
-
-            int inset = Si(5);
-            float r = S(1.9f);
-            Color boltOuter = new Color(24, 30, 36, 255);
-            Color boltInner = new Color(72, 86, 98, 255);
-
-            Vector2[] corners =
-            {
-                new Vector2(boxRect.Left + inset, boxRect.Top + inset),
-                new Vector2(boxRect.Right - inset, boxRect.Top + inset),
-                new Vector2(boxRect.Left + inset, boxRect.Bottom - inset),
-                new Vector2(boxRect.Right - inset, boxRect.Bottom - inset)
-            };
-
-            for (int i = 0; i < corners.Length; i++)
-            {
-                DrawFilledCircle(sb, _circleTex, corners[i], r + 0.5f, boltOuter);
-                DrawFilledCircle(sb, _circleTex, corners[i], r, boltInner);
-            }
-        }
-
         private static void DrawFilledCircle(SpriteBatch sb, Texture2D circle, Vector2 center, float radius, Color color)
         {
             if (radius <= 0.1f)
@@ -995,27 +911,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             }
         }
 
-        private void GetLayout(Rectangle canvas, out Rectangle housingRect, out Rectangle gridRect)
+        private void GetLayout(Rectangle canvas, out Rectangle gridRect)
         {
             int padX = Si(8);
-            int topOffset = Si(26);
-            int bottomPad = Si(5);
+            int padY = Si(6);
 
-            housingRect = new Rectangle(
-                canvas.X + padX,
-                canvas.Y + topOffset,
-                canvas.Width - padX * 2,
-                Math.Max(Si(90), canvas.Height - topOffset - bottomPad));
-
-            int availW = Math.Max(Si(81), housingRect.Width - Si(16));
-            int availH = Math.Max(Si(81), housingRect.Height - Si(8));
+            int availW = Math.Max(Si(81), canvas.Width - padX * 2);
+            int availH = Math.Max(Si(81), canvas.Height - padY * 2);
 
             int cellSize = Math.Max(Si(10), Math.Min(availW / GridSize, availH / GridSize));
             int gridW = cellSize * GridSize;
             int gridH = cellSize * GridSize;
 
-            int gridX = housingRect.Center.X - gridW / 2;
-            int gridY = housingRect.Center.Y - gridH / 2;
+            int gridX = canvas.Center.X - gridW / 2;
+            int gridY = canvas.Center.Y - gridH / 2;
             gridRect = new Rectangle(gridX, gridY, gridW, gridH);
 
             for (int r = 0; r < GridSize; r++)

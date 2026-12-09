@@ -35,6 +35,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         /// </summary>
         public virtual bool ShouldHideDefaultCursor(Rectangle canvasRect, Vector2 mousePos) => false;
 
+        /// <summary>
+        /// Indica se o clique com o botão direito deve fechar/cancelar o minigame na posição atual do cursor.
+        /// Por padrão retorna <c>true</c>; sobrescreva em minigames que utilizam o botão direito como ação interna.
+        /// </summary>
+        public virtual bool ShouldCloseOnRightClick(Rectangle windowRect, Rectangle canvasRect, Vector2 mousePos) => true;
+
         protected static string T(string key, string fallback)
         {
             LocalizedString loc = TextManager.Get(key);

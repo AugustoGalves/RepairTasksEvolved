@@ -65,6 +65,7 @@ namespace RepairTasksEvolved.Client.UI
         private string _statusText = string.Empty;
         private bool _wasLeftDown;
         private bool _wasRightDown;
+        private bool _isRightMouseForwarded;
         private bool _wasEscapeDown;
         private int _lateralSign = 1;
         private float _lastAppliedUiScale = -1f;
@@ -245,6 +246,17 @@ namespace RepairTasksEvolved.Client.UI
 
             return PlayerInput.PrimaryMouseButtonDown() ||
                    Mouse.GetState().LeftButton == ButtonState.Pressed;
+        }
+
+        private static bool IsSecondaryMouseDown()
+        {
+            if (GameMain.Instance != null && !GameMain.Instance.IsActive)
+            {
+                return false;
+            }
+
+            return PlayerInput.SecondaryMouseButtonDown() ||
+                   Mouse.GetState().RightButton == ButtonState.Pressed;
         }
 
         private static void EnsureVanillaContextTextsResolved()
@@ -706,7 +718,9 @@ namespace RepairTasksEvolved.Client.UI
                 }
             }
 
-            bool rightDown = PlayerInput.SecondaryMouseButtonDown() || Mouse.GetState().RightButton == ButtonState.Pressed;
+            Rectangle canvasRect = GetCanvasRect();
+
+            bool rightDown = IsSecondaryMouseDown();
             if (rightDown && !_wasRightDown)
             {
                 _wasRightDown = true;
@@ -714,10 +728,28 @@ namespace RepairTasksEvolved.Client.UI
                 {
                     CloseActiveContextMenu();
                 }
-                else
+                else if (_minigame.ShouldCloseOnRightClick(_rootFrame.Rect, canvasRect, mousePos))
                 {
                     SetOutcome(RepairSessionOutcome.Cancelled);
                     return;
+                }
+                else if (!_dragHandle.Rect.Contains(mousePt) &&
+                         !_settingsButton.Rect.Contains(mousePt) &&
+                         canvasRect.Contains(mousePt))
+                {
+                    _isRightMouseForwarded = true;
+                    _minigame.OnMouseDown(MinigameMouseButton.Right, mousePos, canvasRect);
+                }
+            }
+            else if (!rightDown && _wasRightDown)
+            {
+                if (_isRightMouseForwarded)
+                {
+                    _isRightMouseForwarded = false;
+                    Vector2 clampedPos = new Vector2(
+                        Math.Clamp(mousePos.X, canvasRect.Left, canvasRect.Right),
+                        Math.Clamp(mousePos.Y, canvasRect.Top, canvasRect.Bottom));
+                    _minigame.OnMouseUp(MinigameMouseButton.Right, clampedPos, canvasRect);
                 }
             }
             _wasRightDown = rightDown;
@@ -738,9 +770,7 @@ namespace RepairTasksEvolved.Client.UI
             }
             _wasEscapeDown = escDown;
 
-            Rectangle canvasRect = GetCanvasRect();
             bool leftDown = IsPrimaryMouseDown();
-
             if (leftDown && !_wasLeftDown)
             {
                 if (activeMenu == null &&

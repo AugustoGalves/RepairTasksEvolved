@@ -26,6 +26,8 @@ namespace RepairTasksEvolved.Client.Minigames
         void OnMouseUp(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect);
         void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect);
         void OnKeyDown(Keys key);
+
+        bool ShouldCloseOnRightClick(Rectangle windowRect, Rectangle canvasRect, Vector2 mousePos) => true;
     }
 }
 #endif

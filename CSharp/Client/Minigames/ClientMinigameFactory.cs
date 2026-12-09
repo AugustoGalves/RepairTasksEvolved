@@ -42,6 +42,8 @@ namespace RepairTasksEvolved.Client.Minigames
             public void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect) { }
             public void OnKeyDown(Keys key) { }
 
+            public bool ShouldCloseOnRightClick(Rectangle windowRect, Rectangle canvasRect, Vector2 mousePos) => true;
+
             public void Draw(SpriteBatch spriteBatch, Rectangle canvasRect, Vector2 mousePos)
             {
                 MinigameRenderHelpers.DrawCenteredText(

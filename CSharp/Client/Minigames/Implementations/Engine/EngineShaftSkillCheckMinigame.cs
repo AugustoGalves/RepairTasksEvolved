@@ -1,5 +1,10 @@
 #if CLIENT
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -25,6 +30,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
         private static Texture2D? _pixelTex;
         private static Texture2D? _circleTex;
 
+        private static bool _vanillaBulbResolved;
+        private static Sprite? _vanillaBulbOffSprite;
+        private static Sprite? _vanillaBulbGreenSprite;
+        private static Texture2D? _vanillaUiAtlasDevicesTex;
+        private static Rectangle _vanillaBulbOffRect;
+        private static Rectangle _vanillaBulbGreenRect;
+
         private readonly SparkParticle[] _sparks = new SparkParticle[MaxSparks];
 
         private int _locksCompleted;
@@ -41,6 +53,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
         protected override void OnInitialize()
         {
             EnsureRenderTextures();
+            EnsureVanillaDeviceBulbResolved();
 
             _locksCompleted = 0;
             _cursorPos = 0.08f;
@@ -178,56 +191,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
             EnsureRenderTextures();
+            EnsureVanillaDeviceBulbResolved();
             GetLayout(canvasRect, out Rectangle housingRect, out Rectangle engageBtn);
 
             bool inZone = IsCursorInTargetZone();
 
-            // 1. Painel superior de telemetria + indicadores dos 5 estágios
-            var topStrip = new Rectangle(canvasRect.X + Si(8), canvasRect.Y + Si(5), canvasRect.Width - Si(16), Si(22));
-            MinigameRenderHelpers.DrawPanelBox(sb, topStrip, MinigameRenderHelpers.ChassisHeader, MinigameRenderHelpers.BorderSteel, 1);
+            // 1. Lâmpadas no topo
+            int headerY = canvasRect.Y + Si(5);
+            int headerH = Si(18);
 
-            Vector2 headerLedPos = new Vector2(topStrip.X + S(9), topStrip.Center.Y);
-            MinigameRenderHelpers.DrawStatusLed(
-                sb,
-                headerLedPos,
-                S(2.5f),
-                inZone ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry,
-                true);
-
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                T("rte.ui.eng_shaft.header", "DRIVE SHAFT COUPLING"),
-                new Vector2(topStrip.X + S(16), topStrip.Y + S(5)),
-                MinigameRenderHelpers.TextPrimary,
-                0.60f * Scale);
-
-            int pipW = Si(12);
-            int pipH = Si(12);
-            int pipGap = Si(3);
-            int totalPipW = RequiredLocks * pipW + (RequiredLocks - 1) * pipGap;
-            int pipStartX = topStrip.Right - Si(7) - totalPipW;
-            int pipY = topStrip.Center.Y - pipH / 2;
+            int bulbSize = Math.Max(Si(14), Si(16));
+            int bulbGap = Si(3);
+            int totalBulbsW = RequiredLocks * bulbSize + (RequiredLocks - 1) * bulbGap;
+            int bulbStartX = canvasRect.Right - Si(8) - totalBulbsW;
+            int bulbY = headerY + (headerH - bulbSize) / 2;
 
             for (int i = 0; i < RequiredLocks; i++)
             {
                 bool locked = i < _locksCompleted;
-                bool isNext = i == _locksCompleted;
-                var pipRect = new Rectangle(pipStartX + i * (pipW + pipGap), pipY, pipW, pipH);
-
-                Color pipFill = locked
-                    ? new Color(24, 68, 46, 255)
-                    : (isNext ? new Color(22, 36, 44, 255) : new Color(12, 16, 20, 255));
-                Color pipBorder = locked
-                    ? MinigameRenderHelpers.NominalGreen
-                    : (isNext ? MinigameRenderHelpers.CyanTelemetry * 0.85f : MinigameRenderHelpers.BorderSteel);
-
-                MinigameRenderHelpers.DrawPanelBox(sb, pipRect, pipFill, pipBorder, 1);
-
-                Vector2 pinLedPos = pipRect.Center.ToVector2();
-                Color pinLedCol = locked
-                    ? MinigameRenderHelpers.NominalGreen
-                    : (isNext ? (inZone ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert) : new Color(44, 54, 62, 255));
-                MinigameRenderHelpers.DrawStatusLed(sb, pinLedPos, S(2.1f), pinLedCol, locked || isNext);
+                var bulbRect = new Rectangle(bulbStartX + i * (bulbSize + bulbGap), bulbY, bulbSize, bulbSize);
+                DrawVanillaDeviceBulb(sb, bulbRect, locked);
             }
 
             // 2. Carcaça mecânica principal
@@ -283,11 +266,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
             // Efeitos de impacto ao travar
             DrawLockEffects(sb, trackRect);
 
-            // 3. Barra segmentada de progresso (5 estágios)
-            var stageBar = new Rectangle(canvasRect.X + Si(8), housingRect.Bottom + Si(5), canvasRect.Width - Si(16), Si(12));
-            DrawSegmentedTorqueBar(sb, stageBar);
-
-            // 4. Botão industrial de engate
+            // 3. Botão industrial de engate
             string btnLabel = inZone
                 ? T("rte.ui.eng_shaft.engage_ready", "LOCK COUPLING NOW [SPACE]")
                 : T("rte.ui.eng_shaft.engage", "ENGAGE COUPLING [SPACE]");
@@ -298,6 +277,361 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
                 btnLabel,
                 mousePos,
                 inZone ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry);
+        }
+
+        private static void DrawVanillaDeviceBulb(SpriteBatch sb, Rectangle destRect, bool isLit)
+        {
+            if (destRect.Width <= 0 || destRect.Height <= 0)
+            {
+                return;
+            }
+
+            Vector2 center = destRect.Center.ToVector2();
+            float sizePx = Math.Min(destRect.Width, destRect.Height);
+
+            if (_vanillaBulbOffSprite != null && _vanillaBulbGreenSprite != null &&
+                !ReferenceEquals(_vanillaBulbOffSprite, _vanillaBulbGreenSprite))
+            {
+                Sprite activeSprite = isLit ? _vanillaBulbGreenSprite : _vanillaBulbOffSprite;
+                float maxDim = Math.Max(1f, Math.Max(activeSprite.size.X, activeSprite.size.Y));
+                float spriteScale = sizePx / maxDim;
+                activeSprite.Draw(
+                    sb,
+                    center,
+                    Color.White,
+                    activeSprite.Origin,
+                    rotate: 0f,
+                    scale: spriteScale);
+                return;
+            }
+
+            if (_vanillaUiAtlasDevicesTex != null && !_vanillaUiAtlasDevicesTex.IsDisposed)
+            {
+                Rectangle srcRect = isLit ? _vanillaBulbGreenRect : _vanillaBulbOffRect;
+                if (srcRect.Width > 0 && srcRect.Height > 0)
+                {
+                    float maxDim = Math.Max(1f, Math.Max(srcRect.Width, srcRect.Height));
+                    float spriteScale = sizePx / maxDim;
+                    Vector2 origin = new Vector2(srcRect.Width * 0.5f, srcRect.Height * 0.5f);
+
+                    sb.Draw(
+                        _vanillaUiAtlasDevicesTex,
+                        center,
+                        srcRect,
+                        Color.White,
+                        0f,
+                        origin,
+                        spriteScale,
+                        SpriteEffects.None,
+                        0f);
+                    return;
+                }
+            }
+
+            Sprite? singleSprite = isLit ? _vanillaBulbGreenSprite : _vanillaBulbOffSprite;
+            if (singleSprite != null)
+            {
+                float maxDim = Math.Max(1f, Math.Max(singleSprite.size.X, singleSprite.size.Y));
+                float spriteScale = sizePx / maxDim;
+                singleSprite.Draw(
+                    sb,
+                    center,
+                    Color.White,
+                    singleSprite.Origin,
+                    rotate: 0f,
+                    scale: spriteScale);
+                return;
+            }
+
+            Color fallbackCol = isLit ? MinigameRenderHelpers.NominalGreen : new Color(90, 98, 106, 255);
+            MinigameRenderHelpers.DrawStatusLed(sb, center, sizePx * 0.28f, fallbackCol, lit: isLit);
+        }
+
+        private static void EnsureVanillaDeviceBulbResolved()
+        {
+            if (_vanillaBulbResolved)
+            {
+                return;
+            }
+            _vanillaBulbResolved = true;
+
+            string[] offNames = { "IndicatorLight", "IndicatorLamp", "StatusLight", "DeviceIndicatorLight", "PowerIndicator" };
+            string[] greenNames = { "IndicatorLightGreen" };
+
+            foreach (string name in offNames)
+            {
+                Sprite? sp = ExtractFirstSprite(GUIStyle.GetComponentStyle(name));
+                if (sp != null && IsValidBulbSprite(sp))
+                {
+                    _vanillaBulbOffSprite = sp;
+                    break;
+                }
+            }
+
+            foreach (string name in greenNames)
+            {
+                Sprite? sp = ExtractFirstSprite(GUIStyle.GetComponentStyle(name));
+                if (sp != null && IsValidBulbSprite(sp))
+                {
+                    _vanillaBulbGreenSprite = sp;
+                    break;
+                }
+            }
+
+            if (_vanillaBulbOffSprite == null || _vanillaBulbGreenSprite == null ||
+                ReferenceEquals(_vanillaBulbOffSprite, _vanillaBulbGreenSprite))
+            {
+                const BindingFlags flags = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static;
+                foreach (FieldInfo field in typeof(GUIStyle).GetFields(flags))
+                {
+                    if (field.GetValue(null) is not IDictionary dict)
+                    {
+                        continue;
+                    }
+
+                    foreach (DictionaryEntry entry in dict)
+                    {
+                        if (entry.Value is not GUIComponentStyle rootStyle)
+                        {
+                            continue;
+                        }
+
+                        string rootKey = entry.Key?.ToString() ?? rootStyle.Name ?? string.Empty;
+                        ScanStyleForBulbSprites(rootStyle, rootKey);
+                    }
+                }
+            }
+
+            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
+            if (gd == null)
+            {
+                return;
+            }
+
+            string[] candidatePaths =
+            {
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Content", "UI", "UIAtlasDevices.png"),
+                Path.Combine("Content", "UI", "UIAtlasDevices.png")
+            };
+
+            foreach (string path in candidatePaths)
+            {
+                if (!File.Exists(path))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    using FileStream fs = File.OpenRead(path);
+                    Texture2D tex = Texture2D.FromStream(gd, fs);
+                    if (DetectTopBulbRowBounds(tex, out Rectangle offRect, out Rectangle greenRect))
+                    {
+                        _vanillaUiAtlasDevicesTex = tex;
+                        _vanillaBulbOffRect = offRect;
+                        _vanillaBulbGreenRect = greenRect;
+
+                        if (ReferenceEquals(_vanillaBulbOffSprite, _vanillaBulbGreenSprite))
+                        {
+                            _vanillaBulbOffSprite = null;
+                            _vanillaBulbGreenSprite = null;
+                        }
+                    }
+                    else
+                    {
+                        tex.Dispose();
+                    }
+                    break;
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private static bool DetectTopBulbRowBounds(Texture2D atlas, out Rectangle offRect, out Rectangle greenRect)
+        {
+            offRect = Rectangle.Empty;
+            greenRect = Rectangle.Empty;
+
+            int width = atlas.Width;
+            int height = atlas.Height;
+            var pixels = new Color[width * height];
+            atlas.GetData(pixels);
+
+            int maxScanY = Math.Max(64, height / 2);
+            var visited = new bool[width * maxScanY];
+            var queue = new int[width * maxScanY];
+            var bulbs = new List<(Rectangle Bounds, float GreenDominance)>();
+
+            for (int y = 0; y < maxScanY; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int startIdx = y * width + x;
+                    if (visited[startIdx] || pixels[startIdx].A < 32)
+                    {
+                        continue;
+                    }
+
+                    int head = 0;
+                    int tail = 0;
+                    visited[startIdx] = true;
+                    queue[tail++] = startIdx;
+
+                    int minX = x, maxX = x;
+                    int minY = y, maxY = y;
+                    int opaqueCount = 0;
+                    long greenSum = 0;
+                    long redSum = 0;
+
+                    while (head < tail)
+                    {
+                        int curr = queue[head++];
+                        int cx = curr % width;
+                        int cy = curr / width;
+                        Color c = pixels[curr];
+
+                        opaqueCount++;
+                        greenSum += c.G;
+                        redSum += c.R;
+
+                        if (cx < minX) minX = cx;
+                        if (cx > maxX) maxX = cx;
+                        if (cy < minY) minY = cy;
+                        if (cy > maxY) maxY = cy;
+
+                        for (int dy = -1; dy <= 1; dy++)
+                        {
+                            int ny = cy + dy;
+                            if (ny < 0 || ny >= maxScanY) continue;
+
+                            for (int dx = -1; dx <= 1; dx++)
+                            {
+                                if (dx == 0 && dy == 0) continue;
+                                int nx = cx + dx;
+                                if (nx < 0 || nx >= width) continue;
+
+                                int nIdx = ny * width + nx;
+                                if (!visited[nIdx] && pixels[nIdx].A >= 32)
+                                {
+                                    visited[nIdx] = true;
+                                    queue[tail++] = nIdx;
+                                }
+                            }
+                        }
+                    }
+
+                    int bw = maxX - minX + 1;
+                    int bh = maxY - minY + 1;
+                    int minSize = Math.Max(18, (int)MathF.Round(width * 0.04f));
+                    int maxSize = Math.Max(72, (int)MathF.Round(width * 0.14f));
+
+                    if (bw >= minSize && bh >= minSize && bw <= maxSize && bh <= maxSize && Math.Abs(bw - bh) <= 4)
+                    {
+                        float fillRatio = opaqueCount / (float)(bw * bh);
+                        if (fillRatio >= 0.65f && fillRatio <= 0.90f)
+                        {
+                            float greenDom = (greenSum - redSum) / (float)Math.Max(1, opaqueCount);
+                            bulbs.Add((new Rectangle(minX, minY, bw, bh), greenDom));
+                        }
+                    }
+                }
+            }
+
+            var bestRow = bulbs
+                .GroupBy(b => b.Bounds.Center.Y / 10)
+                .Select(g => g.OrderBy(b => b.Bounds.X).ToList())
+                .Where(row => row.Count >= 3)
+                .OrderByDescending(row => row.Count)
+                .ThenBy(row => row[0].Bounds.Top)
+                .FirstOrDefault();
+
+            if (bestRow != null && bestRow.Count >= 2)
+            {
+                Rectangle firstBulbBounds = bestRow[0].Bounds;
+                offRect = firstBulbBounds;
+
+                var greenCandidate = bestRow
+                    .Where(b => b.Bounds != firstBulbBounds)
+                    .OrderByDescending(b => b.GreenDominance)
+                    .FirstOrDefault();
+
+                greenRect = greenCandidate.Bounds.Width > 0 ? greenCandidate.Bounds : bestRow[bestRow.Count - 1].Bounds;
+                return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsValidBulbSprite(Sprite sp)
+        {
+            string filePath = sp.FilePath?.Value ?? string.Empty;
+            if (filePath.IndexOf("UIAtlasDevices", StringComparison.OrdinalIgnoreCase) < 0)
+            {
+                return false;
+            }
+
+            int w = (int)MathF.Round(sp.size.X);
+            int h = (int)MathF.Round(sp.size.Y);
+            return w >= 18 && h >= 18 && w <= 128 && h <= 128 && Math.Abs(w - h) <= 4;
+        }
+
+        private static Sprite? ExtractFirstSprite(GUIComponentStyle? style)
+        {
+            if (style?.Sprites == null) return null;
+            foreach (var list in style.Sprites.Values)
+            {
+                UISprite? uiSprite = list?.FirstOrDefault(s => s?.Sprite != null);
+                if (uiSprite?.Sprite != null)
+                {
+                    return uiSprite.Sprite;
+                }
+            }
+            return null;
+        }
+
+        private static void ScanStyleForBulbSprites(GUIComponentStyle style, string styleKey)
+        {
+            bool keyMatchesIndicator =
+                styleKey.IndexOf("indicator", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                styleKey.IndexOf("lamp", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                styleKey.IndexOf("statuslight", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                styleKey.IndexOf("powerlight", StringComparison.OrdinalIgnoreCase) >= 0;
+
+            if (keyMatchesIndicator && style.Sprites != null)
+            {
+                foreach (var list in style.Sprites.Values)
+                {
+                    if (list == null) continue;
+                    foreach (UISprite? uiSprite in list)
+                    {
+                        Sprite? sp = uiSprite?.Sprite;
+                        if (sp == null || !IsValidBulbSprite(sp)) continue;
+
+                        if (styleKey.IndexOf("green", StringComparison.OrdinalIgnoreCase) >= 0)
+                        {
+                            _vanillaBulbGreenSprite ??= sp;
+                        }
+                        else if (styleKey.IndexOf("red", StringComparison.OrdinalIgnoreCase) < 0 &&
+                                 styleKey.IndexOf("yellow", StringComparison.OrdinalIgnoreCase) < 0)
+                        {
+                            _vanillaBulbOffSprite ??= sp;
+                        }
+                    }
+                }
+            }
+
+            if (style.ChildStyles != null)
+            {
+                foreach (var child in style.ChildStyles)
+                {
+                    if (child.Value != null)
+                    {
+                        ScanStyleForBulbSprites(child.Value, child.Key.Value);
+                    }
+                }
+            }
         }
 
         private void DrawRotatingShaftBackdrop(SpriteBatch sb, Rectangle housing)
@@ -453,47 +787,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
             }
         }
 
-        private void DrawSegmentedTorqueBar(SpriteBatch sb, Rectangle barRect)
-        {
-            MinigameRenderHelpers.DrawPanelBox(sb, barRect, new Color(12, 16, 20, 255), MinigameRenderHelpers.BorderSteel, 1);
-
-            int pad = 2;
-            int gap = Math.Max(2, Si(2));
-            int usableW = Math.Max(10, barRect.Width - pad * 2 - gap * (RequiredLocks - 1));
-            int cellW = Math.Max(4, usableW / RequiredLocks);
-            int cellH = Math.Max(4, barRect.Height - pad * 2);
-
-            for (int i = 0; i < RequiredLocks; i++)
-            {
-                int cx = barRect.X + pad + i * (cellW + gap);
-                int w = (i == RequiredLocks - 1) ? Math.Max(cellW, barRect.Right - pad - cx) : cellW;
-                var cellRect = new Rectangle(cx, barRect.Y + pad, w, cellH);
-
-                bool filled = i < _locksCompleted;
-                bool active = i == _locksCompleted;
-
-                if (filled)
-                {
-                    GUI.DrawRectangle(sb, cellRect, MinigameRenderHelpers.NominalGreen, isFilled: true);
-                    GUI.DrawLine(
-                        sb,
-                        new Vector2(cellRect.X, cellRect.Y),
-                        new Vector2(cellRect.Right, cellRect.Y),
-                        Color.White * 0.45f,
-                        1);
-                }
-                else if (active)
-                {
-                    float pulse = 0.25f + 0.15f * MathF.Sin(_animTime * 6f);
-                    GUI.DrawRectangle(sb, cellRect, MinigameRenderHelpers.CyanTelemetry * pulse, isFilled: true);
-                }
-                else
-                {
-                    GUI.DrawRectangle(sb, cellRect, new Color(18, 25, 30, 255), isFilled: true);
-                }
-            }
-        }
-
         private void DrawChassisCornerBolts(SpriteBatch sb, Rectangle boxRect)
         {
             if (_circleTex == null) return;
@@ -620,8 +913,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
         private void GetLayout(Rectangle canvas, out Rectangle housingRect, out Rectangle engageBtn)
         {
             int padX = Si(8);
-            int topOffset = Si(32);
-            int bottomReserve = Si(45);
+            int topOffset = Si(26);
+            int bottomReserve = Si(36);
 
             housingRect = new Rectangle(
                 canvas.X + padX,

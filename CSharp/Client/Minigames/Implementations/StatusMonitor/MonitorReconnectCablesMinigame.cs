@@ -42,6 +42,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private static Vector2 _screwdriverOrigin2;
         private static bool _cursorTexturesAttempted;
 
+        private static bool _atlasAssetsResolved;
+        private static Texture2D? _uiAtlasDevicesTex;
+        private static Rectangle _atlasSwitchOffRect;
+        private static Rectangle _atlasSwitchOnRect;
+        private static Rectangle _atlasRedButtonRect;
+
         // Reflexão em cache para ocultar o cursor de software do Barotrauma (GUI.MouseCursor / GUI.HideCursor)
         private static bool _guiCursorReflectionInitialized;
         private static PropertyInfo? _guiMouseCursorProp;
@@ -72,6 +78,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             EnsureRenderTextures();
             EnsureCursorTexturesLoaded();
             EnsureGuiCursorReflection();
+            EnsureAtlasAssetsResolved();
 
             for (int i = 0; i < PinCount; i++)
             {
@@ -101,9 +108,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             _animTime = 0f;
             _screwAnimTimer = 0f;
 
-            StatusReadout = _requiresTermination120Ohm
-                ? T("rte.ui.mon_cab.status_eol", "BUS: END OF LINE")
-                : T("rte.ui.mon_cab.status_stub", "BUS: STUB DROP");
+            StatusReadout = string.Empty;
         }
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
@@ -116,11 +121,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 _screwAnimTimer = Math.Max(0f, _screwAnimTimer - deltaTime);
             }
 
-            // Suaviza o deslize do atuador da chave 120Ω
             float targetSlide = _isTermination120OhmOn ? 1f : 0f;
             _switchSlideProgress = MathHelper.Lerp(_switchSlideProgress, targetSlide, Math.Clamp(deltaTime * 16f, 0f, 1f));
 
-            // Atualiza o aperto dos parafusos Phillips nos bornes ocupados
             for (int slot = 0; slot < PinCount; slot++)
             {
                 if (IsSlotOccupied(slot))
@@ -170,7 +173,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 return;
             }
 
-            // Permite agarrar o conector de origem à esquerda ou a ponteira curta do fio solto
             for (int w = 0; w < PinCount; w++)
             {
                 Vector2 start = GetWireOriginAnchor(w);
@@ -293,47 +295,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
             EnsureRenderTextures();
+            EnsureAtlasAssetsResolved();
             UpdateCursorVisibility(canvasRect, mousePos);
             GetLayout(canvasRect, out Rectangle scopeRect, out Rectangle busPanelRect, out Rectangle termSwitchRect, out Rectangle testBtn);
 
-            // Topologia exigida no topo esquerdo + chave seletora industrial 120Ω no topo direito
-            string topoText = _requiresTermination120Ohm
-                ? T("rte.ui.mon_cab.topo_eol", "END OF LINE (120Ω)")
-                : T("rte.ui.mon_cab.topo_stub", "STUB DROP (NO 120Ω)");
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                topoText,
-                new Vector2(canvasRect.X + S(6), canvasRect.Y + S(6)),
-                MinigameRenderHelpers.AmberAlert,
-                0.66f * Scale);
-
-            DrawTerminationSwitch(sb, termSwitchRect, mousePos);
-
-            // Osciloscópio de integridade do barramento RS-485
             DrawOscilloscopeDisplay(sb, scopeRect);
 
-            // Chassi recuado da área de cabeamento
-            MinigameRenderHelpers.DrawPanelBox(sb, busPanelRect, MinigameRenderHelpers.RecessBg, MinigameRenderHelpers.BorderSteel, 1);
-            DrawChassisCornerBolts(sb, busPanelRect);
-
-            // Trilha central sutil no fundo do chassi
-            Color traceBg = new Color(22, 34, 42, 180);
-            int midX = busPanelRect.Center.X;
-            GUI.DrawRectangle(sb, new Rectangle(midX - 1, busPanelRect.Y + Si(8), 2, busPanelRect.Height - Si(16)), traceBg, isFilled: true);
-
-            // 1. Conectores de destino à direita (com parafusos Phillips)
             for (int slot = 0; slot < PinCount; slot++)
             {
                 DrawDestinationHeader(sb, slot, mousePos);
             }
 
-            // 2. Conectores de origem à esquerda
             for (int w = 0; w < PinCount; w++)
             {
                 DrawSourceBoot(sb, w, mousePos);
             }
 
-            // 3. Cabos contínuos em arco Bézier (conectados -> rabichos soltos -> fio sendo arrastado)
             float wireThickness = Math.Max(3.8f, S(4.6f));
 
             for (int w = 0; w < PinCount; w++)
@@ -384,87 +361,291 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 DrawContinuousCable(sb, p0, p1, p2, p3, PinColors[w], wireThickness, isSelected: true, drawLooseFerrule: true);
             }
 
-            // 4. Partículas de faísca ao encaixar
             DrawSparks(sb);
 
-            // 5. Botão de validação do barramento
-            MinigameRenderHelpers.DrawActionButton(
+            // Alavanca vertical oficial do reator nuclear (UIAtlasDevices.png) + "120Ω"
+            DrawTerminationSwitch(sb, termSwitchRect, mousePos);
+
+            // Botão vermelho + texto alinhados na extrema direita
+            DrawTestBusButton(
                 sb,
                 testBtn,
-                T("rte.ui.mon_cab.test", "TEST BUS"),
-                mousePos,
-                MinigameRenderHelpers.CyanTelemetry);
+                T("rte.ui.mon_cab.test", "TESTAR BARRAMENTO"),
+                mousePos);
 
-            // 6. Cursor customizado da chave de fenda por cima de todos os elementos
             DrawScrewdriverCursor(sb, canvasRect, mousePos);
+        }
+
+        private float MeasureLabelWidth(string text, float scale)
+        {
+            GUIFont? font = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (font == null || string.IsNullOrEmpty(text))
+            {
+                return S(115f);
+            }
+
+            return font.MeasureString(text).X * scale;
+        }
+
+        private float GetCenteredTextTopY(string text, float centerY, float scale)
+        {
+            GUIFont? font = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (font == null || string.IsNullOrEmpty(text))
+            {
+                return centerY - S(4.5f);
+            }
+
+            Vector2 size = font.MeasureString(text) * scale;
+            return centerY - size.Y * 0.5f;
+        }
+
+        private void DrawTestBusButton(SpriteBatch sb, Rectangle rect, string label, Vector2 mousePos)
+        {
+            bool hovered = rect.Contains(mousePos);
+            int btnSize = Math.Max(Si(42), rect.Height);
+            float textScale = 0.70f * Scale;
+            float labelW = MeasureLabelWidth(label, textScale);
+            float totalGroupW = btnSize + S(4f) + labelW;
+
+            int iconX = Math.Max(rect.X, (int)MathF.Round(rect.Right - totalGroupW));
+            var iconRect = new Rectangle(
+                iconX,
+                rect.Center.Y - btnSize / 2,
+                btnSize,
+                btnSize);
+
+            Color tint = hovered ? new Color(255, 225, 225, 255) : Color.White;
+
+            if (_uiAtlasDevicesTex != null && !_uiAtlasDevicesTex.IsDisposed &&
+                _atlasRedButtonRect.Width > 0 && _atlasRedButtonRect.Height > 0)
+            {
+                sb.Draw(_uiAtlasDevicesTex, iconRect, _atlasRedButtonRect, tint);
+            }
+            else
+            {
+                DrawFilledCircle(sb, iconRect.Center.ToVector2(), btnSize * 0.46f, MinigameRenderHelpers.CriticalRed);
+            }
+
+            float textY = GetCenteredTextTopY(label, iconRect.Center.Y, textScale);
+            Color textCol = hovered ? Color.White : new Color(255, 208, 208, 255);
+            MinigameRenderHelpers.DrawLeftText(
+                sb,
+                label,
+                new Vector2(iconRect.Right + S(4f), textY),
+                textCol,
+                textScale);
         }
 
         private void DrawTerminationSwitch(SpriteBatch sb, Rectangle rect, Vector2 mousePos)
         {
             bool hovered = rect.Contains(mousePos);
-            Color housingBorder = hovered
-                ? MinigameRenderHelpers.BorderHighlight
-                : (_isTermination120OhmOn ? MinigameRenderHelpers.CyanTelemetry : MinigameRenderHelpers.BorderSteel);
+            Rectangle srcRect = _isTermination120OhmOn ? _atlasSwitchOnRect : _atlasSwitchOffRect;
 
-            // Carcaça metálica externa do módulo seletor
-            MinigameRenderHelpers.DrawPanelBox(sb, rect, new Color(20, 27, 33, 255), housingBorder, 1);
+            // Alinha os dois sprites pela cápsula estacionária no atlas para que o trilho nunca se mova
+            int trackAtlasTop = (_atlasSwitchOnRect.Width > 0 && _atlasSwitchOffRect.Width > 0)
+                ? Math.Max(_atlasSwitchOnRect.Y, _atlasSwitchOffRect.Y)
+                : srcRect.Y;
+            int trackAtlasBottom = (_atlasSwitchOnRect.Width > 0 && _atlasSwitchOffRect.Width > 0)
+                ? Math.Max(trackAtlasTop + 10, Math.Min(_atlasSwitchOnRect.Bottom, _atlasSwitchOffRect.Bottom))
+                : srcRect.Bottom;
+            int trackAtlasH = Math.Max(1, trackAtlasBottom - trackAtlasTop);
 
-            // Faixa superior de destaque sutil na carcaça
-            GUI.DrawRectangle(
-                sb,
-                new Rectangle(rect.X + 1, rect.Y + 1, rect.Width - 2, Math.Max(1, Si(2))),
-                new Color(46, 58, 68, 190),
-                isFilled: true);
+            float trackRenderH = Math.Max(Si(28), rect.Height * 0.80f);
+            float pixelScale = trackRenderH / trackAtlasH;
 
-            // LED de estado + etiqueta serigrafada "120Ω" à esquerda
-            Vector2 ledPos = new Vector2(rect.X + S(7), rect.Center.Y);
-            MinigameRenderHelpers.DrawStatusLed(
-                sb,
-                ledPos,
-                S(2.4f),
-                _isTermination120OhmOn ? MinigameRenderHelpers.CyanTelemetry : new Color(48, 56, 64, 255),
-                _isTermination120OhmOn);
+            int maxSpriteW = Math.Max(_atlasSwitchOnRect.Width, _atlasSwitchOffRect.Width);
+            if (maxSpriteW <= 0)
+            {
+                maxSpriteW = 40;
+            }
+
+            float trackSlotW = maxSpriteW * pixelScale;
+            float trackCenterX = rect.X + S(2f) + trackSlotW * 0.5f;
+            float trackRenderTop = rect.Center.Y - trackRenderH * 0.5f;
+
+            int drawW = Math.Max(Si(11), (int)MathF.Round(srcRect.Width * pixelScale));
+            int drawH = Math.Max(Si(32), (int)MathF.Round(srcRect.Height * pixelScale));
+            int topOverhangAtlas = Math.Max(0, trackAtlasTop - srcRect.Y);
+            int drawX = (int)MathF.Round(trackCenterX - drawW * 0.5f);
+            int drawY = (int)MathF.Round(trackRenderTop - topOverhangAtlas * pixelScale);
+
+            var leverRect = new Rectangle(drawX, drawY, drawW, drawH);
+            Color tint = hovered ? new Color(255, 252, 244, 255) : Color.White;
+
+            if (_uiAtlasDevicesTex != null && !_uiAtlasDevicesTex.IsDisposed &&
+                srcRect.Width > 0 && srcRect.Height > 0)
+            {
+                sb.Draw(_uiAtlasDevicesTex, leverRect, srcRect, tint);
+            }
+
+            const string ohmText = "120Ω";
+            float textScale = 0.70f * Scale;
+            float textY = GetCenteredTextTopY(ohmText, rect.Center.Y, textScale);
+            float textX = trackCenterX + trackSlotW * 0.5f + S(6f);
+
+            Color labelCol = hovered
+                ? Color.White
+                : (_isTermination120OhmOn ? MinigameRenderHelpers.TextPrimary : MinigameRenderHelpers.TextMuted);
 
             MinigameRenderHelpers.DrawLeftText(
                 sb,
-                "120Ω",
-                new Vector2(rect.X + S(13), rect.Y + S(3.5f)),
-                _isTermination120OhmOn ? MinigameRenderHelpers.TextPrimary : MinigameRenderHelpers.TextMuted,
-                0.60f * Scale);
+                ohmText,
+                new Vector2(textX, textY),
+                labelCol,
+                textScale);
+        }
 
-            // Trilho recuado da chave deslizante à direita
-            int trackW = Si(40);
-            int trackH = rect.Height - Si(6);
-            var trackRect = new Rectangle(rect.Right - trackW - Si(3), rect.Y + Si(3), trackW, trackH);
-            MinigameRenderHelpers.DrawPanelBox(sb, trackRect, new Color(10, 14, 18, 255), new Color(44, 54, 62, 255), 1);
+        private static void EnsureAtlasAssetsResolved()
+        {
+            if (_atlasAssetsResolved)
+            {
+                return;
+            }
+            _atlasAssetsResolved = true;
 
-            // Atuador metálico deslizante (esquerda = OFF, direita = ON)
-            int thumbW = Math.Max(Si(18), trackW / 2);
-            int maxTravel = Math.Max(0, trackW - thumbW - 2);
-            int thumbX = trackRect.X + 1 + (int)MathF.Round(maxTravel * _switchSlideProgress);
-            var thumbRect = new Rectangle(thumbX, trackRect.Y + 1, thumbW, trackRect.Height - 2);
+            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
+            if (gd == null)
+            {
+                return;
+            }
 
-            Color thumbFill = _isTermination120OhmOn
-                ? new Color(34, 88, 108, 255)
-                : new Color(48, 56, 64, 255);
-            Color thumbBorder = _isTermination120OhmOn
-                ? MinigameRenderHelpers.CyanTelemetry
-                : new Color(96, 108, 118, 255);
+            string[] candidatePaths =
+            {
+                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Content", "UI", "UIAtlasDevices.png"),
+                Path.Combine("Content", "UI", "UIAtlasDevices.png")
+            };
 
-            MinigameRenderHelpers.DrawPanelBox(sb, thumbRect, thumbFill, thumbBorder, 1);
+            foreach (string path in candidatePaths)
+            {
+                if (!File.Exists(path))
+                {
+                    continue;
+                }
 
-            // Ranhuras táteis verticais no centro do atuador
-            int gripX = thumbRect.Center.X;
-            Color gripCol = new Color(190, 215, 230, 110);
-            GUI.DrawLine(sb, new Vector2(gripX - 2, thumbRect.Y + 3), new Vector2(gripX - 2, thumbRect.Bottom - 3), gripCol, 1);
-            GUI.DrawLine(sb, new Vector2(gripX + 2, thumbRect.Y + 3), new Vector2(gripX + 2, thumbRect.Bottom - 3), gripCol, 1);
+                try
+                {
+                    using FileStream fs = File.OpenRead(path);
+                    Texture2D tex = Texture2D.FromStream(gd, fs);
+                    ComputeAtlasLeverRects(tex, out Rectangle offRect, out Rectangle onRect);
+                    Rectangle redBtnRect = ComputeAtlasRedButtonRect(tex);
 
-            MinigameRenderHelpers.DrawCenteredText(
-                sb,
-                _isTermination120OhmOn ? "ON" : "OFF",
-                thumbRect.Center.ToVector2(),
-                _isTermination120OhmOn ? Color.White : new Color(185, 195, 204, 255),
-                0.50f * Scale);
+                    _uiAtlasDevicesTex = tex;
+                    _atlasSwitchOffRect = offRect;
+                    _atlasSwitchOnRect = onRect;
+                    _atlasRedButtonRect = redBtnRect;
+                    break;
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private static void ComputeAtlasLeverRects(
+            Texture2D atlas,
+            out Rectangle offRect,
+            out Rectangle onRect)
+        {
+            int w = atlas.Width;
+            int h = atlas.Height;
+
+            // Alavanca vertical oficial do reator nuclear (SwitchVertical no UIAtlasDevices.png):
+            // Esquerda (x: 0.593..0.639, y: 0.280..0.402) = alavanca para CIMA (ON / 120Ω ativo)
+            // Direita  (x: 0.641..0.690, y: 0.286..0.409) = alavanca para BAIXO (OFF / 120Ω inativo)
+            int onLeft = (int)MathF.Floor(w * 0.593f);
+            int onRight = (int)MathF.Floor(w * 0.639f);
+            Rectangle onSearchWindow = ClampToTexture(
+                new Rectangle(
+                    onLeft,
+                    (int)MathF.Floor(h * 0.280f),
+                    Math.Max(16, onRight - onLeft),
+                    Math.Max(32, (int)MathF.Ceiling(h * 0.122f))),
+                w, h);
+
+            int offLeft = (int)MathF.Floor(w * 0.641f);
+            int offRight = (int)MathF.Floor(w * 0.690f);
+            Rectangle offSearchWindow = ClampToTexture(
+                new Rectangle(
+                    offLeft,
+                    (int)MathF.Floor(h * 0.286f),
+                    Math.Max(16, offRight - offLeft),
+                    Math.Max(32, (int)MathF.Ceiling(h * 0.123f))),
+                w, h);
+
+            onRect = FindTightAlphaBounds(atlas, onSearchWindow, onSearchWindow);
+            offRect = FindTightAlphaBounds(atlas, offSearchWindow, offSearchWindow);
+        }
+
+        private static Rectangle ComputeAtlasRedButtonRect(Texture2D atlas)
+        {
+            int w = atlas.Width;
+            int h = atlas.Height;
+
+            // Botão circular vermelho com aro metálico no canto superior direito do UIAtlasDevices.png
+            Rectangle searchWindow = ClampToTexture(
+                new Rectangle(
+                    (int)MathF.Floor(w * 0.830f),
+                    (int)MathF.Floor(h * 0.155f),
+                    Math.Max(28, (int)MathF.Ceiling(w * 0.150f)),
+                    Math.Max(28, (int)MathF.Ceiling(h * 0.155f))),
+                w, h);
+
+            return FindTightAlphaBounds(atlas, searchWindow, searchWindow);
+        }
+
+        private static Rectangle FindTightAlphaBounds(Texture2D tex, Rectangle searchWindow, Rectangle fallback)
+        {
+            try
+            {
+                int texW = tex.Width;
+                int texH = tex.Height;
+                Rectangle win = ClampToTexture(searchWindow, texW, texH);
+                var data = new Color[win.Width * win.Height];
+                tex.GetData(0, win, data, 0, data.Length);
+
+                int minX = win.Width;
+                int minY = win.Height;
+                int maxX = -1;
+                int maxY = -1;
+
+                for (int y = 0; y < win.Height; y++)
+                {
+                    int rowOffset = y * win.Width;
+                    for (int x = 0; x < win.Width; x++)
+                    {
+                        if (data[rowOffset + x].A > 15)
+                        {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+                }
+
+                if (maxX >= minX && maxY >= minY)
+                {
+                    return new Rectangle(
+                        win.X + minX,
+                        win.Y + minY,
+                        (maxX - minX) + 1,
+                        (maxY - minY) + 1);
+                }
+            }
+            catch
+            {
+            }
+
+            return fallback;
+        }
+
+        private static Rectangle ClampToTexture(Rectangle rect, int texW, int texH)
+        {
+            int x = Math.Clamp(rect.X, 0, Math.Max(0, texW - 1));
+            int y = Math.Clamp(rect.Y, 0, Math.Max(0, texH - 1));
+            int width = Math.Clamp(rect.Width, 1, Math.Max(1, texW - x));
+            int height = Math.Clamp(rect.Height, 1, Math.Max(1, texH - y));
+            return new Rectangle(x, y, width, height);
         }
 
         private void DrawSourceBoot(SpriteBatch sb, int wireIndex, Vector2 mousePos)
@@ -505,11 +686,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             MinigameRenderHelpers.DrawPanelBox(sb, tRect, MinigameRenderHelpers.ChassisHeader, border, 1);
 
-            // Mordente metálico esquerdo onde entra a ponteira do fio
             var jawRect = new Rectangle(tRect.X + Si(2), tRect.Y + Si(3), Si(6), tRect.Height - Si(6));
             GUI.DrawRectangle(sb, jawRect, occupied ? new Color(150, 178, 194, 255) : new Color(56, 68, 76, 255), isFilled: true);
 
-            // Cabeça de parafuso Phillips giratória (similar ao painel de distribuição)
             Vector2 screwCenter = new Vector2(tRect.X + Si(14), tRect.Center.Y);
             float screwRadius = S(4.4f);
             float tighten = _screwTightenProgress[slot];
@@ -529,11 +708,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 sb.Draw(_pixelTex, screwCenter, null, slotColor, slotAngle + MathHelper.PiOver2, slotOrigin, new Vector2(slotLen, slotThick), SpriteEffects.None, 0f);
             }
 
-            // Faixa colorida da via à direita
             var strip = new Rectangle(tRect.Right - Si(4), tRect.Y + Si(2), Si(3), tRect.Height - Si(4));
             GUI.DrawRectangle(sb, strip, col, isFilled: true);
 
-            // LED neutro de plugue encaixado (não entrega se a ordem está certa antes do TEST BUS)
             Vector2 ledPos = new Vector2(tRect.Right - S(9), tRect.Center.Y);
             MinigameRenderHelpers.DrawStatusLed(
                 sb,
@@ -542,7 +719,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 occupied ? MinigameRenderHelpers.CyanTelemetry : new Color(52, 62, 70, 255),
                 occupied);
 
-            // Símbolo + etiqueta do pino ao lado do parafuso
             MinigameRenderHelpers.DrawLeftText(
                 sb,
                 $"{PinSymbols[pinIdx]} {PinLabels[pinIdx]}",
@@ -553,21 +729,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         private void DrawOscilloscopeDisplay(SpriteBatch sb, Rectangle outerRect)
         {
-            // Moldura externa metálica do osciloscópio
             MinigameRenderHelpers.DrawPanelBox(sb, outerRect, new Color(18, 24, 28, 255), MinigameRenderHelpers.BorderSteel, 1);
 
-            // Tela interna de fósforo CRT
             var screen = new Rectangle(outerRect.X + 2, outerRect.Y + 2, Math.Max(8, outerRect.Width - 4), Math.Max(8, outerRect.Height - 4));
             GUI.DrawRectangle(sb, screen, new Color(5, 13, 16, 255), isFilled: true);
 
-            // Scanlines sutis horizontais de tubo CRT
             Color scanlineCol = new Color(10, 24, 28, 120);
             for (int y = screen.Y + 2; y < screen.Bottom - 1; y += 3)
             {
                 GUI.DrawLine(sb, new Vector2(screen.X + 1, y), new Vector2(screen.Right - 1, y), scanlineCol, 1);
             }
 
-            // Retículo calibrado (8 divisões horizontais x 4 divisões verticais)
             Color gridCol = new Color(18, 46, 52, 130);
             Color axisCol = new Color(28, 68, 76, 185);
             const int hDivs = 8;
@@ -587,7 +759,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 GUI.DrawLine(sb, new Vector2(screen.X + 1, gy), new Vector2(screen.Right - 1, gy), isCenter ? axisCol : gridCol, 1);
             }
 
-            // Subdivisões (ticks) nos eixos centrais X e Y
             int midX = screen.Center.X;
             int midY = screen.Center.Y;
             for (int t = 1; t < hDivs * 4; t++)
@@ -611,7 +782,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             Color innerGlow = traceCol * 0.48f;
             Color hotCore = Color.Lerp(traceCol, Color.White, 0.55f);
 
-            // Micro-telemetria de canal e trigger nos cantos superiores do visor
             Color hudCol = new Color(75, 130, 140, 210);
             MinigameRenderHelpers.DrawLeftText(sb, "CH1: RS-485", new Vector2(screen.X + S(4), screen.Y + S(1)), hudCol, 0.46f * Scale);
 
@@ -624,7 +794,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 dataOk ? hudCol : MinigameRenderHelpers.CriticalRed * 0.85f,
                 0.46f * Scale);
 
-            // Amostragem de alta densidade para linha contínua sem frestas
             const int steps = 180;
             Span<Vector2> tracePoints = stackalloc Vector2[steps + 1];
 
@@ -640,18 +809,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
                 if (!dataOk)
                 {
-                    // Linha base morta (0V) com ruído térmico de baixa amplitude
                     float noise = MathF.Sin(u * 95f + _waveAnim * 5.3f) * 0.6f
                                 + MathF.Cos(u * 173f - _waveAnim * 8.1f) * 0.4f;
                     yVal = noise * S(1.4f);
                 }
                 else
                 {
-                    // Trem de pulsos digitais RS-485 (3 ciclos na tela)
                     float cycles = u * 3.0f + (_waveAnim / MathHelper.TwoPi);
-                    float frac = cycles - MathF.Floor(cycles); // [0, 1) dentro de cada período
+                    float frac = cycles - MathF.Floor(cycles);
 
-                    // Transições suaves nas bordas (0.0 e 0.5) para espessura uniforme do feixe
                     const float edgeWidth = 0.035f;
                     float baseLevel;
                     if (frac < edgeWidth)
@@ -673,7 +839,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
                     yVal = baseLevel * amp;
 
-                    // Reflexão / ringing nas bordas quando a terminação de 120Ω está descasada
                     if (!impedanceOk)
                     {
                         if (frac >= edgeWidth && frac < 0.5f)
@@ -695,12 +860,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 tracePoints[i] = new Vector2(x, clampedY);
             }
 
-            // Renderiza os 3 passes de fósforo de forma contínua e suave
             DrawOscilloscopeTracePass(sb, tracePoints, Math.Max(3.4f, S(3.8f)), outerGlow);
             DrawOscilloscopeTracePass(sb, tracePoints, Math.Max(1.9f, S(2.1f)), innerGlow);
             DrawOscilloscopeTracePass(sb, tracePoints, Math.Max(1.1f, S(1.15f)), hotCore);
 
-            // Ponto luminoso do feixe de varredura na ponta direita
             Vector2 lastPt = tracePoints[steps];
             DrawFilledCircle(sb, lastPt, S(2.6f), outerGlow);
             DrawFilledCircle(sb, lastPt, S(1.3f), Color.White);
@@ -864,18 +1027,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                  + (3f * uu * t * p1)
                  + (3f * u * tt * p2)
                  + (ttt * p3);
-        }
-
-        private void DrawChassisCornerBolts(SpriteBatch sb, Rectangle boxRect)
-        {
-            int inset = Si(6);
-            float r = S(2.2f);
-            Color boltCol = new Color(64, 78, 88, 255);
-
-            DrawFilledCircle(sb, new Vector2(boxRect.Left + inset, boxRect.Top + inset), r, boltCol);
-            DrawFilledCircle(sb, new Vector2(boxRect.Right - inset, boxRect.Top + inset), r, boltCol);
-            DrawFilledCircle(sb, new Vector2(boxRect.Left + inset, boxRect.Bottom - inset), r, boltCol);
-            DrawFilledCircle(sb, new Vector2(boxRect.Right - inset, boxRect.Bottom - inset), r, boltCol);
         }
 
         private void DrawScrewdriverCursor(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
@@ -1443,20 +1594,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             out Rectangle termSwitchRect,
             out Rectangle testBtn)
         {
-            termSwitchRect = new Rectangle(canvas.Right - Si(102), canvas.Y + Si(3), Si(96), Si(20));
-            scopeRect = new Rectangle(canvas.X + Si(6), canvas.Y + Si(25), canvas.Width - Si(12), Si(34));
+            int padX = Si(6);
+            int topPad = Si(5);
+            scopeRect = new Rectangle(canvas.X + padX, canvas.Y + topPad, canvas.Width - padX * 2, Si(36));
 
+            int btnH = Si(38);
+            int bottomY = canvas.Bottom - btnH - Si(5);
             int panelTop = scopeRect.Bottom + Si(4);
-            int panelBottom = canvas.Bottom - Si(26);
             busPanelRect = new Rectangle(
-                canvas.X + Si(6),
+                canvas.X + padX,
                 panelTop,
-                canvas.Width - Si(12),
-                Math.Max(Si(68), panelBottom - panelTop));
+                canvas.Width - padX * 2,
+                Math.Max(Si(58), bottomY - panelTop - Si(6)));
 
             int innerTop = busPanelRect.Y + Si(5);
             int innerBottom = busPanelRect.Bottom - Si(5);
-            int usableH = Math.Max(Si(58), innerBottom - innerTop);
+            int usableH = Math.Max(Si(54), innerBottom - innerTop);
             float rowSpan = usableH / (float)PinCount;
 
             int rowH = Math.Max(Si(15), Math.Min(Si(21), (int)(rowSpan - Si(3))));
@@ -1470,7 +1623,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 _termRects[i] = new Rectangle(busPanelRect.Right - Si(5) - rightW, cy - rowH / 2, rightW, rowH);
             }
 
-            testBtn = new Rectangle(canvas.X + Si(24), canvas.Bottom - Si(22), canvas.Width - Si(48), Si(19));
+            int switchW = Si(68);
+            termSwitchRect = new Rectangle(canvas.X + padX, bottomY, switchW, btnH);
+
+            string testLabel = T("rte.ui.mon_cab.test", "TESTAR BARRAMENTO");
+            int testBtnSize = Math.Max(Si(42), btnH + Si(6));
+            float textScale = 0.70f * Scale;
+            float labelW = MeasureLabelWidth(testLabel, textScale);
+            int testGroupW = testBtnSize + (int)MathF.Ceiling(S(4f) + labelW);
+            int testX = Math.Max(termSwitchRect.Right + Si(8), canvas.Right - padX - testGroupW);
+            int testCenterY = bottomY + btnH / 2;
+
+            testBtn = new Rectangle(
+                testX,
+                testCenterY - testBtnSize / 2,
+                Math.Max(Si(60), canvas.Right - padX - testX),
+                testBtnSize);
         }
     }
 }

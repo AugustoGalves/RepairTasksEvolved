@@ -102,7 +102,7 @@
 
   <!-- 5.2 Navigation Terminal: Триангуляция сонара (NavAlignCoordinatesMinigame) -->
   <rte.ui.nav_coord.echoes>T1:{0}мс | T2:{1}мс</rte.ui.nav_coord.echoes>
-  <rte.ui.nav_coord.status>R1:{0:0}м | R2:{1:0}м</rte.ui.nav_coord.status>
+  <rte.ui.nav_coord.status>c={0:0}м/с d=c·Δt/2</rte.ui.nav_coord.status>
 
   <!-- 5.2 Navigation Terminal: Пайка ИС (NavReconnectComponentsMinigame) -->
   <rte.ui.nav_comp.status>ЭВТЕКТИКА: 185-225°C</rte.ui.nav_comp.status>

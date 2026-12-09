@@ -48,7 +48,24 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         }
 
         protected static string Tf(string key, string fallback, params object[] args)
-            => string.Format(CultureInfo.InvariantCulture, T(key, fallback), args);
+        {
+            string pattern = T(key, fallback);
+            try
+            {
+                return string.Format(CultureInfo.InvariantCulture, pattern, args);
+            }
+            catch (FormatException)
+            {
+                try
+                {
+                    return string.Format(CultureInfo.InvariantCulture, fallback, args);
+                }
+                catch (FormatException)
+                {
+                    return fallback;
+                }
+            }
+        }
 
         /// <summary>
         /// Renderiza texto centralizado escolhendo a fonte bitmap nativa mais próxima da altura desejada (drawScale &lt;= 1.0f).

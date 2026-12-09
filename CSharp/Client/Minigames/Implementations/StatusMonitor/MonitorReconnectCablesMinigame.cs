@@ -12,30 +12,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
     public sealed class MonitorReconnectCablesMinigame : RepairMinigameBase
     {
         private const int PinCount = 4;
-        private const int CurveSegments = 40;
         private const int MaxSparks = 28;
-
-        private struct SparkParticle
-        {
-            public Vector2 Position;
-            public Vector2 Velocity;
-            public float Life;
-            public float MaxLife;
-            public Color Color;
-        }
 
         private static readonly string[] PinLabels = { "D+", "D-", "GND", "SHLD" };
         private static readonly string[] PinSymbols = { "▲", "■", "●", "◆" };
+
+        // Paleta dessaturada e desgastada padrão Barotrauma
         private static readonly Color[] PinColors =
         {
-            new Color(242, 184, 56, 255),  // D+   - Amber Gold
-            new Color(72, 198, 235, 255),  // D-   - Cyan Blue
-            new Color(165, 175, 185, 255), // GND  - Cool Silver
-            new Color(88, 206, 132, 255)   // SHLD - Emerald Green
+            new Color(170, 134, 58, 255),  // D+   - Tarnished Ochre
+            new Color(64, 130, 150, 255),  // D-   - Weathered Slate Blue
+            new Color(124, 132, 138, 255), // GND  - Oxidized Lead Grey
+            new Color(70, 138, 90, 255)    // SHLD - Industrial Olive Green
         };
 
-        private static Texture2D? _pixelTex;
-        private static Texture2D? _circleTex;
         private static Texture2D? _screwdriverTex1;
         private static Texture2D? _screwdriverTex2;
         private static Vector2 _screwdriverOrigin1;
@@ -62,7 +52,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private readonly float[] _swayPhases = new float[PinCount];
         private readonly Rectangle[] _wireOrigins = new Rectangle[PinCount];
         private readonly Rectangle[] _termRects = new Rectangle[PinCount];
-        private readonly SparkParticle[] _sparks = new SparkParticle[MaxSparks];
+        private readonly CableRenderHelpers.SparkParticle[] _sparks = new CableRenderHelpers.SparkParticle[MaxSparks];
 
         private bool _requiresTermination120Ohm;
         private bool _isTermination120OhmOn;
@@ -75,7 +65,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         protected override void OnInitialize()
         {
-            EnsureRenderTextures();
+            CableRenderHelpers.EnsureTextures();
             EnsureCursorTexturesLoaded();
             EnsureGuiCursorReflection();
             EnsureAtlasAssetsResolved();
@@ -139,7 +129,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 }
             }
 
-            UpdateSparks(deltaTime);
+            CableRenderHelpers.UpdateSparks(_sparks, deltaTime);
             UpdateCursorVisibility(canvasRect, mousePos);
 
             if (_draggingWire >= 0 && !IsPrimaryMouseDown())
@@ -243,7 +233,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 _screwAnimTimer = 0.56f;
 
                 Vector2 contactPos = new Vector2(_termRects[bestSlot].Left + S(5), _termRects[bestSlot].Center.Y);
-                SpawnSparks(contactPos, PinColors[wireIndex], 9);
+                CableRenderHelpers.SpawnSparks(_sparks, Rng, contactPos, PinColors[wireIndex], 9, Scale);
                 Context.Audio.PlayWireSnap();
             }
         }
@@ -294,7 +284,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            EnsureRenderTextures();
+            CableRenderHelpers.EnsureTextures();
             EnsureAtlasAssetsResolved();
             UpdateCursorVisibility(canvasRect, mousePos);
             GetLayout(canvasRect, out Rectangle scopeRect, out Rectangle busPanelRect, out Rectangle termSwitchRect, out Rectangle testBtn);
@@ -328,7 +318,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 Vector2 p1 = p0 + new Vector2(span, sag);
                 Vector2 p2 = p3 + new Vector2(-span, sag * 0.85f);
 
-                DrawContinuousCable(sb, p0, p1, p2, p3, PinColors[w], wireThickness, isSelected: false, drawLooseFerrule: false);
+                CableRenderHelpers.DrawContinuousCable(
+                    sb, p0, p1, p2, p3,
+                    PinColors[w],
+                    wireThickness,
+                    Scale,
+                    isSelected: false,
+                    drawLooseFerrule: false,
+                    wearSeed: w * 29 + 17);
             }
 
             for (int w = 0; w < PinCount; w++)
@@ -344,7 +341,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 Vector2 p2 = p3 + new Vector2(-S(4f), -S(5f));
 
                 bool hovered = _wireOrigins[w].Contains(mousePos) || Vector2.Distance(mousePos, p3) <= S(14f);
-                DrawContinuousCable(sb, p0, p1, p2, p3, PinColors[w], wireThickness, isSelected: hovered, drawLooseFerrule: true);
+                CableRenderHelpers.DrawContinuousCable(
+                    sb, p0, p1, p2, p3,
+                    PinColors[w],
+                    wireThickness,
+                    Scale,
+                    isSelected: hovered,
+                    drawLooseFerrule: true,
+                    wearSeed: w * 29 + 17);
             }
 
             if (_draggingWire >= 0 && _draggingWire < PinCount)
@@ -358,10 +362,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 Vector2 p1 = p0 + new Vector2(spanX, sag);
                 Vector2 p2 = p3 + new Vector2(-spanX * 0.72f, sag * 0.45f);
 
-                DrawContinuousCable(sb, p0, p1, p2, p3, PinColors[w], wireThickness, isSelected: true, drawLooseFerrule: true);
+                CableRenderHelpers.DrawContinuousCable(
+                    sb, p0, p1, p2, p3,
+                    PinColors[w],
+                    wireThickness,
+                    Scale,
+                    isSelected: true,
+                    drawLooseFerrule: true,
+                    wearSeed: w * 29 + 17);
             }
 
-            DrawSparks(sb);
+            CableRenderHelpers.DrawSparks(sb, _sparks, Scale);
 
             // Alavanca vertical oficial do reator nuclear (UIAtlasDevices.png) + "120Ω"
             DrawTerminationSwitch(sb, termSwitchRect, mousePos);
@@ -423,7 +434,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             }
             else
             {
-                DrawFilledCircle(sb, iconRect.Center.ToVector2(), btnSize * 0.46f, MinigameRenderHelpers.CriticalRed);
+                CableRenderHelpers.DrawFilledCircle(sb, iconRect.Center.ToVector2(), btnSize * 0.46f, MinigameRenderHelpers.CriticalRed);
             }
 
             float textY = GetCenteredTextTopY(label, iconRect.Center.Y, textScale);
@@ -549,9 +560,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             int w = atlas.Width;
             int h = atlas.Height;
 
-            // Alavanca vertical oficial do reator nuclear (SwitchVertical no UIAtlasDevices.png):
-            // Esquerda (x: 0.593..0.639, y: 0.280..0.402) = alavanca para CIMA (ON / 120Ω ativo)
-            // Direita  (x: 0.641..0.690, y: 0.286..0.409) = alavanca para BAIXO (OFF / 120Ω inativo)
             int onLeft = (int)MathF.Floor(w * 0.593f);
             int onRight = (int)MathF.Floor(w * 0.639f);
             Rectangle onSearchWindow = ClampToTexture(
@@ -581,7 +589,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             int w = atlas.Width;
             int h = atlas.Height;
 
-            // Botão circular vermelho com aro metálico no canto superior direito do UIAtlasDevices.png
             Rectangle searchWindow = ClampToTexture(
                 new Rectangle(
                     (int)MathF.Floor(w * 0.830f),
@@ -652,6 +659,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         {
             Rectangle wRect = _wireOrigins[wireIndex];
             Color col = PinColors[wireIndex];
+            Color labelCol = Color.Lerp(col, new Color(214, 218, 220, 255), 0.26f);
             bool active = _draggingWire == wireIndex || (_connectedToTerminal[wireIndex] < 0 && wRect.Contains(mousePos));
 
             MinigameRenderHelpers.DrawPanelBox(
@@ -668,7 +676,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 sb,
                 $"{PinLabels[wireIndex]} {PinSymbols[wireIndex]}",
                 new Vector2(wRect.Center.X - S(1), wRect.Center.Y),
-                col,
+                labelCol,
                 0.66f * Scale);
         }
 
@@ -677,6 +685,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             int pinIdx = _terminalOrder[slot];
             Rectangle tRect = _termRects[slot];
             Color col = PinColors[pinIdx];
+            Color labelCol = Color.Lerp(col, new Color(214, 218, 220, 255), 0.26f);
             bool occupied = IsSlotOccupied(slot);
             bool hovered = _draggingWire >= 0 && tRect.Contains(mousePos);
 
@@ -687,25 +696,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             MinigameRenderHelpers.DrawPanelBox(sb, tRect, MinigameRenderHelpers.ChassisHeader, border, 1);
 
             var jawRect = new Rectangle(tRect.X + Si(2), tRect.Y + Si(3), Si(6), tRect.Height - Si(6));
-            GUI.DrawRectangle(sb, jawRect, occupied ? new Color(150, 178, 194, 255) : new Color(56, 68, 76, 255), isFilled: true);
+            GUI.DrawRectangle(sb, jawRect, occupied ? new Color(132, 152, 164, 255) : new Color(54, 64, 70, 255), isFilled: true);
 
             Vector2 screwCenter = new Vector2(tRect.X + Si(14), tRect.Center.Y);
             float screwRadius = S(4.4f);
             float tighten = _screwTightenProgress[slot];
             float slotAngle = MathHelper.Lerp(MathHelper.PiOver4, 0f, tighten);
 
-            DrawFilledCircle(sb, screwCenter, screwRadius + S(0.8f), new Color(12, 16, 20, 255));
-            DrawFilledCircle(sb, screwCenter, screwRadius, occupied ? new Color(175, 192, 204, 255) : new Color(116, 130, 140, 255));
+            CableRenderHelpers.DrawFilledCircle(sb, screwCenter, screwRadius + S(0.8f), new Color(12, 15, 18, 255));
+            CableRenderHelpers.DrawFilledCircle(sb, screwCenter, screwRadius, occupied ? new Color(142, 154, 162, 255) : new Color(102, 114, 122, 255));
 
-            if (_pixelTex != null)
+            Texture2D? pixel = CableRenderHelpers.PixelTexture;
+            if (pixel != null)
             {
-                Color slotColor = new Color(24, 30, 36, 255);
+                Color slotColor = new Color(22, 26, 30, 255);
                 float slotLen = screwRadius * 1.45f;
                 float slotThick = Math.Max(1.1f, S(1.25f));
                 Vector2 slotOrigin = new Vector2(0.5f, 0.5f);
 
-                sb.Draw(_pixelTex, screwCenter, null, slotColor, slotAngle, slotOrigin, new Vector2(slotLen, slotThick), SpriteEffects.None, 0f);
-                sb.Draw(_pixelTex, screwCenter, null, slotColor, slotAngle + MathHelper.PiOver2, slotOrigin, new Vector2(slotLen, slotThick), SpriteEffects.None, 0f);
+                sb.Draw(pixel, screwCenter, null, slotColor, slotAngle, slotOrigin, new Vector2(slotLen, slotThick), SpriteEffects.None, 0f);
+                sb.Draw(pixel, screwCenter, null, slotColor, slotAngle + MathHelper.PiOver2, slotOrigin, new Vector2(slotLen, slotThick), SpriteEffects.None, 0f);
             }
 
             var strip = new Rectangle(tRect.Right - Si(4), tRect.Y + Si(2), Si(3), tRect.Height - Si(4));
@@ -723,7 +733,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 sb,
                 $"{PinSymbols[pinIdx]} {PinLabels[pinIdx]}",
                 new Vector2(tRect.X + S(21), tRect.Y + S(3)),
-                col,
+                labelCol,
                 0.60f * Scale);
         }
 
@@ -865,8 +875,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             DrawOscilloscopeTracePass(sb, tracePoints, Math.Max(1.1f, S(1.15f)), hotCore);
 
             Vector2 lastPt = tracePoints[steps];
-            DrawFilledCircle(sb, lastPt, S(2.6f), outerGlow);
-            DrawFilledCircle(sb, lastPt, S(1.3f), Color.White);
+            CableRenderHelpers.DrawFilledCircle(sb, lastPt, S(2.6f), outerGlow);
+            CableRenderHelpers.DrawFilledCircle(sb, lastPt, S(1.3f), Color.White);
         }
 
         private static void DrawOscilloscopeTracePass(
@@ -880,8 +890,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 return;
             }
 
-            Texture2D? pixel = _pixelTex;
-            Texture2D? circle = _circleTex;
+            Texture2D? pixel = CableRenderHelpers.PixelTexture;
             if (pixel == null)
             {
                 int intThick = Math.Max(1, (int)MathF.Round(thickness));
@@ -894,11 +903,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             Vector2 origin = new Vector2(0f, 0.5f);
             float radius = thickness * 0.5f;
-
-            if (circle != null)
-            {
-                DrawFilledCircle(sb, circle, points[0], radius, color);
-            }
+            CableRenderHelpers.DrawFilledCircle(sb, points[0], radius, color);
 
             for (int i = 1; i < points.Length; i++)
             {
@@ -913,120 +918,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     sb.Draw(pixel, a, null, color, angle, origin, new Vector2(len + 0.65f, thickness), SpriteEffects.None, 0f);
                 }
 
-                if (circle != null)
-                {
-                    DrawFilledCircle(sb, circle, b, radius, color);
-                }
+                CableRenderHelpers.DrawFilledCircle(sb, b, radius, color);
             }
-        }
-
-        private void DrawContinuousCable(
-            SpriteBatch sb,
-            Vector2 p0,
-            Vector2 p1,
-            Vector2 p2,
-            Vector2 p3,
-            Color jacketColor,
-            float thickness,
-            bool isSelected,
-            bool drawLooseFerrule)
-        {
-            Texture2D? pixel = _pixelTex;
-            Texture2D? circle = _circleTex;
-            if (pixel == null || circle == null)
-            {
-                return;
-            }
-
-            float outerThickness = thickness + Math.Max(1.8f, S(2.0f));
-            float shadowThickness = outerThickness + Math.Max(1.4f, S(1.5f));
-            float highlightThickness = Math.Max(1.3f, thickness * 0.28f);
-
-            Color shadowColor = new Color(5, 8, 12, 140);
-            Color casingColor = isSelected ? new Color(220, 245, 255, 255) : new Color(11, 15, 20, 255);
-            Color highlightColor = Color.Lerp(jacketColor, Color.White, 0.52f) * 0.75f;
-
-            Vector2 shadowOffset = new Vector2(0f, S(2.0f));
-            Vector2 highlightOffset = new Vector2(0f, -thickness * 0.22f);
-
-            DrawBezierPass(sb, pixel, circle, p0 + shadowOffset, p1 + shadowOffset, p2 + shadowOffset, p3 + shadowOffset, shadowThickness, shadowColor);
-            DrawBezierPass(sb, pixel, circle, p0, p1, p2, p3, outerThickness, casingColor);
-            DrawBezierPass(sb, pixel, circle, p0, p1, p2, p3, thickness, jacketColor);
-            DrawBezierPass(sb, pixel, circle, p0 + highlightOffset, p1 + highlightOffset, p2 + highlightOffset, p3 + highlightOffset, highlightThickness, highlightColor);
-
-            if (drawLooseFerrule)
-            {
-                Vector2 tangent = p3 - EvaluateCubicBezier(p0, p1, p2, p3, 0.90f);
-                if (tangent.LengthSquared() < 0.0001f)
-                {
-                    tangent = Vector2.UnitX;
-                }
-                else
-                {
-                    tangent.Normalize();
-                }
-
-                float angle = MathF.Atan2(tangent.Y, tangent.X);
-                float ferruleLen = S(5.8f);
-                float copperLen = S(3.5f);
-                Vector2 copperStart = p3 + tangent * (ferruleLen * 0.75f);
-                Vector2 origin = new Vector2(0f, 0.5f);
-
-                sb.Draw(pixel, copperStart, null, new Color(228, 146, 74, 255), angle, origin, new Vector2(copperLen, thickness * 0.54f), SpriteEffects.None, 0f);
-                sb.Draw(pixel, p3, null, new Color(188, 202, 212, 255), angle, origin, new Vector2(ferruleLen, thickness * 0.86f), SpriteEffects.None, 0f);
-
-                if (isSelected)
-                {
-                    DrawFilledCircle(sb, circle, p3, thickness * 1.25f, new Color(110, 235, 255, 85));
-                }
-            }
-        }
-
-        private static void DrawBezierPass(
-            SpriteBatch sb,
-            Texture2D pixel,
-            Texture2D circle,
-            Vector2 p0,
-            Vector2 p1,
-            Vector2 p2,
-            Vector2 p3,
-            float thickness,
-            Color color)
-        {
-            Vector2 prev = p0;
-            Vector2 origin = new Vector2(0f, 0.5f);
-            DrawFilledCircle(sb, circle, prev, thickness * 0.5f, color);
-
-            for (int step = 1; step <= CurveSegments; step++)
-            {
-                float t = step / (float)CurveSegments;
-                Vector2 curr = EvaluateCubicBezier(p0, p1, p2, p3, t);
-                Vector2 delta = curr - prev;
-                float len = delta.Length();
-
-                if (len > 0.05f)
-                {
-                    float angle = MathF.Atan2(delta.Y, delta.X);
-                    sb.Draw(pixel, prev, null, color, angle, origin, new Vector2(len + 0.35f, thickness), SpriteEffects.None, 0f);
-                    DrawFilledCircle(sb, circle, curr, thickness * 0.5f, color);
-                }
-
-                prev = curr;
-            }
-        }
-
-        private static Vector2 EvaluateCubicBezier(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
-        {
-            float u = 1f - t;
-            float tt = t * t;
-            float uu = u * u;
-            float uuu = uu * u;
-            float ttt = tt * t;
-
-            return (uuu * p0)
-                 + (3f * uu * t * p1)
-                 + (3f * u * tt * p2)
-                 + (ttt * p3);
         }
 
         private void DrawScrewdriverCursor(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
@@ -1083,94 +976,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 animRot,
                 origin,
                 spriteScale,
-                SpriteEffects.None,
-                0f);
-        }
-
-        private void SpawnSparks(Vector2 origin, Color baseColor, int count)
-        {
-            int spawned = 0;
-            for (int i = 0; i < MaxSparks && spawned < count; i++)
-            {
-                if (_sparks[i].Life <= 0f)
-                {
-                    double angle = Rng.NextDouble() * Math.PI * 2.0;
-                    float speed = (float)(35.0 + Rng.NextDouble() * 115.0) * Scale;
-                    float life = (float)(0.18 + Rng.NextDouble() * 0.24);
-
-                    _sparks[i] = new SparkParticle
-                    {
-                        Position = origin,
-                        Velocity = new Vector2((float)Math.Cos(angle) * speed, (float)Math.Sin(angle) * speed - S(25f)),
-                        Life = life,
-                        MaxLife = life,
-                        Color = Color.Lerp(baseColor, Color.White, 0.45f)
-                    };
-                    spawned++;
-                }
-            }
-        }
-
-        private void UpdateSparks(float deltaTime)
-        {
-            for (int i = 0; i < MaxSparks; i++)
-            {
-                if (_sparks[i].Life > 0f)
-                {
-                    _sparks[i].Life -= deltaTime;
-                    _sparks[i].Position += _sparks[i].Velocity * deltaTime;
-                    _sparks[i].Velocity.Y += 210f * deltaTime;
-                    _sparks[i].Velocity *= 0.96f;
-                }
-            }
-        }
-
-        private void DrawSparks(SpriteBatch sb)
-        {
-            if (_circleTex == null)
-            {
-                return;
-            }
-
-            for (int i = 0; i < MaxSparks; i++)
-            {
-                if (_sparks[i].Life <= 0f)
-                {
-                    continue;
-                }
-
-                float alpha = Math.Clamp(_sparks[i].Life / Math.Max(0.01f, _sparks[i].MaxLife), 0f, 1f);
-                DrawFilledCircle(sb, _sparks[i].Position, S(2.0f) * alpha + 0.8f, _sparks[i].Color * alpha);
-            }
-        }
-
-        private static void DrawFilledCircle(SpriteBatch sb, Vector2 center, float radius, Color color)
-        {
-            if (_circleTex == null || radius <= 0.1f)
-            {
-                return;
-            }
-
-            DrawFilledCircle(sb, _circleTex, center, radius, color);
-        }
-
-        private static void DrawFilledCircle(SpriteBatch sb, Texture2D circle, Vector2 center, float radius, Color color)
-        {
-            if (radius <= 0.1f)
-            {
-                return;
-            }
-
-            float diameter = radius * 2f;
-            float scale = diameter / circle.Width;
-            sb.Draw(
-                circle,
-                center,
-                null,
-                color,
-                0f,
-                new Vector2(circle.Width * 0.5f, circle.Height * 0.5f),
-                scale,
                 SpriteEffects.None,
                 0f);
         }
@@ -1278,42 +1083,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             }
             catch
             {
-            }
-        }
-
-        private static void EnsureRenderTextures()
-        {
-            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd == null)
-            {
-                return;
-            }
-
-            if (_pixelTex == null || _pixelTex.IsDisposed)
-            {
-                _pixelTex = new Texture2D(gd, 1, 1);
-                _pixelTex.SetData(new[] { Color.White });
-            }
-
-            if (_circleTex == null || _circleTex.IsDisposed)
-            {
-                const int size = 32;
-                _circleTex = new Texture2D(gd, size, size);
-                var data = new Color[size * size];
-                float center = (size - 1) * 0.5f;
-                float maxR = size * 0.5f - 1f;
-
-                for (int y = 0; y < size; y++)
-                {
-                    for (int x = 0; x < size; x++)
-                    {
-                        float dist = Vector2.Distance(new Vector2(x, y), new Vector2(center, center));
-                        float alpha = Math.Clamp(maxR - dist + 0.5f, 0f, 1f);
-                        data[y * size + x] = new Color((byte)255, (byte)255, (byte)255, (byte)(alpha * 255f));
-                    }
-                }
-
-                _circleTex.SetData(data);
             }
         }
 

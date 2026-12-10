@@ -16,24 +16,29 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
     /// </summary>
     public abstract class RepairMinigameBase : IRepairMinigame
     {
+        private static readonly Vector2 ShadowOffset = new Vector2(1f, 1f);
+
         protected MinigameContext Context { get; private set; } = null!;
         protected Random Rng => Context.Rng;
 
         public RepairSessionOutcome? PendingOutcome { get; private set; }
         public string StatusReadout { get; protected set; } = string.Empty;
 
-        protected float Scale => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * (Context?.DisplayBoost ?? CompactOverlayFrame.EffectiveDisplayBoost);
+        protected float Scale => CompactOverlayFrame.ComputeUiScale(Context?.DisplayBoost ?? CompactOverlayFrame.EffectiveDisplayBoost);
         protected float S(float referencePixels) => referencePixels * Scale;
         protected int Si(float referencePixels) => (int)MathF.Round(referencePixels * Scale);
 
         protected int ActiveDialIndex { get; set; } = -1;
+        protected bool IsPrimaryMouseHeld => _isPrimaryMouseHeld;
+        protected bool IsSecondaryMouseHeld => _isSecondaryMouseHeld;
+
         private float _lastDialDragY;
         private bool _isPrimaryMouseHeld;
+        private bool _isSecondaryMouseHeld;
 
-        /// <summary>
-        /// Quando verdadeiro, o overlay suprime o cursor padrão do jogo para permitir um cursor customizado nítido.
-        /// </summary>
         public virtual bool ShouldHideDefaultCursor(Rectangle canvasRect, Vector2 mousePos) => false;
+
+        public virtual bool ShouldCloseOnRightClick(Rectangle windowRect, Rectangle canvasRect, Vector2 mousePos) => true;
 
         protected static string T(string key, string fallback)
         {
@@ -42,11 +47,25 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         }
 
         protected static string Tf(string key, string fallback, params object[] args)
-            => string.Format(CultureInfo.InvariantCulture, T(key, fallback), args);
+        {
+            string pattern = T(key, fallback);
+            try
+            {
+                return string.Format(CultureInfo.InvariantCulture, pattern, args);
+            }
+            catch (FormatException)
+            {
+                try
+                {
+                    return string.Format(CultureInfo.InvariantCulture, fallback, args);
+                }
+                catch (FormatException)
+                {
+                    return fallback;
+                }
+            }
+        }
 
-        /// <summary>
-        /// Renderiza texto centralizado escolhendo a fonte bitmap nativa mais próxima da altura desejada (drawScale &lt;= 1.0f).
-        /// </summary>
         protected static void DrawCrispCenteredText(SpriteBatch sb, string text, Vector2 center, Color color, float smallFontEquivalentScale, bool shadow = true)
         {
             if (string.IsNullOrEmpty(text)) return;
@@ -55,7 +74,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             if (refFont == null) return;
 
             float desiredHeight = refFont.MeasureString("Ag").Y * smallFontEquivalentScale;
-            GUIFont? font = SelectNativeFontForHeight(desiredHeight, out float drawScale);
+            GUIFont? font = CompactOverlayFrame.SelectNativeFontForHeight(desiredHeight, out float drawScale);
             if (font == null) return;
 
             Vector2 size = font.MeasureString(text) * drawScale;
@@ -65,65 +84,31 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
             if (shadow)
             {
-                font.DrawString(sb, text, pos + new Vector2(1f, 1f), Color.Black * 0.80f, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
+                font.DrawString(sb, text, pos + ShadowOffset, Color.Black * 0.80f, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
             }
             font.DrawString(sb, text, pos, color, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
         }
 
-        private static GUIFont? SelectNativeFontForHeight(float desiredHeight, out float drawScale)
+        protected static void DrawCrispLeftText(SpriteBatch sb, string text, Vector2 topLeft, Color color, float smallFontEquivalentScale, bool shadow = true)
         {
-            GUIFont?[] candidates =
+            if (string.IsNullOrEmpty(text)) return;
+
+            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (refFont == null) return;
+
+            float desiredHeight = refFont.MeasureString("Ag").Y * smallFontEquivalentScale;
+            GUIFont? font = CompactOverlayFrame.SelectNativeFontForHeight(desiredHeight, out float drawScale);
+            if (font == null) return;
+
+            Vector2 pos = new Vector2(MathF.Round(topLeft.X), MathF.Round(topLeft.Y));
+
+            if (shadow)
             {
-                GUIStyle.SmallFont,
-                GUIStyle.Font,
-                GUIStyle.SubHeadingFont,
-                GUIStyle.LargeFont
-            };
-
-            GUIFont? chosen = null;
-            float chosenHeight = 0f;
-
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                GUIFont? candidate = candidates[i];
-                if (candidate == null) continue;
-
-                float h = candidate.MeasureString("Ag").Y;
-                if (h <= 1f) continue;
-
-                if (chosen == null)
-                {
-                    chosen = candidate;
-                    chosenHeight = h;
-                }
-
-                if (h >= desiredHeight * 0.96f)
-                {
-                    chosen = candidate;
-                    chosenHeight = h;
-                    break;
-                }
-
-                if (h > chosenHeight)
-                {
-                    chosen = candidate;
-                    chosenHeight = h;
-                }
+                font.DrawString(sb, text, pos + ShadowOffset, Color.Black * 0.80f, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
             }
-
-            if (chosen == null || chosenHeight <= 1f)
-            {
-                drawScale = 1f;
-                return GUIStyle.Font ?? GUIStyle.SmallFont;
-            }
-
-            drawScale = Math.Clamp(desiredHeight / chosenHeight, 0.45f, 1.02f);
-            return chosen;
+            font.DrawString(sb, text, pos, color, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
         }
 
-        /// <summary>
-        /// Calcula o deslocamento visual de vibração do submarino atenuado pela habilidade.
-        /// </summary>
         protected Vector2 GetJitter(float strength)
         {
             float skillAttenuation = 1f - 0.5f * Context.EffectiveSkillFactor;
@@ -146,6 +131,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             PendingOutcome = null;
             ActiveDialIndex = -1;
             _isPrimaryMouseHeld = false;
+            _isSecondaryMouseHeld = false;
             OnInitialize();
         }
 
@@ -160,6 +146,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             {
                 _isPrimaryMouseHeld = true;
             }
+            else if (button == MinigameMouseButton.Right)
+            {
+                _isSecondaryMouseHeld = true;
+            }
             OnMouseDown(button, mousePos, canvasRect);
         }
 
@@ -168,6 +158,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             if (button == MinigameMouseButton.Left)
             {
                 _isPrimaryMouseHeld = false;
+            }
+            else if (button == MinigameMouseButton.Right)
+            {
+                _isSecondaryMouseHeld = false;
             }
             OnMouseUp(button, mousePos, canvasRect);
         }
@@ -194,6 +188,21 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected virtual void OnConfirmShortcut() { }
 
+        protected bool IsMouseHeldInCanvas(Rectangle canvasRect, Vector2 mousePos, bool allowOutsideWhileDragging = true)
+        {
+            if (!IsPrimaryMouseDown())
+            {
+                return false;
+            }
+
+            if (allowOutsideWhileDragging && _isPrimaryMouseHeld)
+            {
+                return true;
+            }
+
+            return canvasRect.Contains((int)mousePos.X, (int)mousePos.Y);
+        }
+
         protected bool IsPrimaryMouseDown()
         {
             if (GameMain.Instance != null && !GameMain.Instance.IsActive)
@@ -219,6 +228,31 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             return _isPrimaryMouseHeld || rawLeftDown;
         }
 
+        protected bool IsSecondaryMouseDown()
+        {
+            if (GameMain.Instance != null && !GameMain.Instance.IsActive)
+            {
+                _isSecondaryMouseHeld = false;
+                return false;
+            }
+
+            bool rawRightDown = Mouse.GetState().RightButton == ButtonState.Pressed;
+            bool barotraumaRightDown = PlayerInput.SecondaryMouseButtonDown();
+
+            if (!rawRightDown && !barotraumaRightDown)
+            {
+                _isSecondaryMouseHeld = false;
+                return false;
+            }
+
+            if (barotraumaRightDown)
+            {
+                _isSecondaryMouseHeld = true;
+            }
+
+            return _isSecondaryMouseHeld || rawRightDown;
+        }
+
         protected bool TryBeginDialDrag(Vector2 mousePos, Vector2[] dialCenters, float dialRadius)
         {
             float hitRadius = dialRadius + S(6f);
@@ -228,6 +262,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                 {
                     ActiveDialIndex = i;
                     _lastDialDragY = mousePos.Y;
+                    _isPrimaryMouseHeld = true;
                     return true;
                 }
             }

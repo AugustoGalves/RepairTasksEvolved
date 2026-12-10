@@ -66,6 +66,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         }
 
         private static Texture2D? _circleTex;
+        private static Texture2D? _flagPennantTex;
 
         private readonly bool[] _hasMine = new bool[TotalCells];
         private readonly int[] _adjacentMines = new int[TotalCells];
@@ -81,6 +82,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         private int _startCellIndex;
         private int _detonatedCellIndex = -1;
         private float _animTime;
+
+        public override bool ShouldCloseOnRightClick(Rectangle windowRect, Rectangle canvasRect, Vector2 mousePos)
+        {
+            return !windowRect.Contains(mousePos);
+        }
 
         protected override void OnInitialize()
         {
@@ -459,12 +465,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
+            if (_detonatedCellIndex >= 0 || _safeCellsRevealed >= _safeCellsTotal)
+            {
+                return;
+            }
+
             if (button != MinigameMouseButton.Left && button != MinigameMouseButton.Right)
             {
                 return;
             }
 
-            GetLayout(canvasRect, out _, out _);
+            GetLayout(canvasRect, out _);
 
             int clickedIdx = -1;
             for (int i = 0; i < TotalCells; i++)
@@ -636,83 +647,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         private void UpdateStatusReadout()
         {
-            int remainingMines = _mineCount - _flagsPlaced;
-            StatusReadout = Tf(
-                "rte.ui.rx_minesweeper.status",
-                "MINES: {0} | CLEARED: {1}/{2}",
-                remainingMines,
-                _safeCellsRevealed,
-                _safeCellsTotal);
+            StatusReadout = string.Empty;
         }
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
             EnsureRenderTextures();
-            GetLayout(canvasRect, out Rectangle housingRect, out Rectangle gridRect);
+            GetLayout(canvasRect, out Rectangle gridRect);
 
             bool solved = _safeCellsRevealed >= _safeCellsTotal;
             bool failed = _detonatedCellIndex >= 0;
 
-            // 1. Cabeçalho superior de telemetria
-            var topStrip = new Rectangle(canvasRect.X + Si(8), canvasRect.Y + Si(4), canvasRect.Width - Si(16), Si(19));
-            MinigameRenderHelpers.DrawPanelBox(sb, topStrip, MinigameRenderHelpers.ChassisHeader, MinigameRenderHelpers.BorderSteel, 1);
-
-            Color headerLedCol = failed
+            Color frameBorder = failed
                 ? MinigameRenderHelpers.CriticalRed
-                : (solved ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry);
-
-            MinigameRenderHelpers.DrawStatusLed(
-                sb,
-                new Vector2(topStrip.X + S(8), topStrip.Center.Y),
-                S(2.3f),
-                headerLedCol,
-                true);
-
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                T("rte.ui.rx_minesweeper.header", "MINESWEEPER"),
-                new Vector2(topStrip.X + S(15), topStrip.Y + S(3.5f)),
-                MinigameRenderHelpers.TextPrimary,
-                0.56f * Scale);
-
-            // Contadores compactos à direita: minas restantes e progresso limpo
-            int remainingMines = _mineCount - _flagsPlaced;
-            string minesLabel = string.Format("MIN:{0:00}", remainingMines);
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                minesLabel,
-                new Vector2(topStrip.Right - S(78), topStrip.Y + S(4)),
-                remainingMines < 0 ? MinigameRenderHelpers.CriticalRed : MinigameRenderHelpers.AmberAlert,
-                0.50f * Scale);
-
-            string clearedLabel = string.Format("{0}/{1}", _safeCellsRevealed, _safeCellsTotal);
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                clearedLabel,
-                new Vector2(topStrip.Right - S(38), topStrip.Y + S(4)),
-                solved ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry,
-                0.50f * Scale);
-
-            // 2. Carcaça principal da matriz 9x9
-            Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (0.25f * (1f - 0.5f * Context.EffectiveSkillFactor));
-            var jitteredHousing = new Rectangle(
-                housingRect.X + (int)MathF.Round(jitter.X),
-                housingRect.Y + (int)MathF.Round(jitter.Y),
-                housingRect.Width,
-                housingRect.Height);
-
-            Color housingBorder = failed
-                ? MinigameRenderHelpers.CriticalRed
-                : (solved ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.BorderSteel);
-
-            MinigameRenderHelpers.DrawPanelBox(sb, jitteredHousing, MinigameRenderHelpers.RecessBg, housingBorder, 1);
-            DrawChassisCornerBolts(sb, jitteredHousing);
+                : (solved ? MinigameRenderHelpers.NominalGreen : new Color(46, 60, 70, 255));
 
             // Moldura da grade 9x9
             var gridFrame = new Rectangle(gridRect.X - 2, gridRect.Y - 2, gridRect.Width + 4, gridRect.Height + 4);
-            MinigameRenderHelpers.DrawPanelBox(sb, gridFrame, new Color(8, 12, 16, 255), new Color(46, 60, 70, 255), 1);
+            MinigameRenderHelpers.DrawPanelBox(sb, gridFrame, new Color(8, 12, 16, 255), frameBorder, 1);
 
-            // 3. Renderiza as 81 células (9x9)
+            // Renderiza as 81 células (9x9)
             for (int i = 0; i < TotalCells; i++)
             {
                 DrawMatrixCell(sb, i, mousePos);
@@ -730,11 +684,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             {
                 // Célula coberta
                 Color tileFill = isFlagged
-                    ? new Color(56, 30, 24, 255)
+                    ? (isHovered ? new Color(58, 32, 32, 255) : new Color(46, 24, 24, 255))
                     : (isHovered ? new Color(42, 56, 68, 255) : new Color(26, 35, 43, 255));
 
                 Color tileBorder = isFlagged
-                    ? MinigameRenderHelpers.AmberAlert
+                    ? new Color(214, 92, 72, 255)
                     : (isHovered ? MinigameRenderHelpers.CyanTelemetry : new Color(52, 66, 78, 255));
 
                 GUI.DrawRectangle(sb, cell, tileFill, isFilled: true);
@@ -805,24 +759,52 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         private void DrawHazardFlagMarker(SpriteBatch sb, Rectangle cell)
         {
-            Vector2 center = cell.Center.ToVector2();
-            float r = Math.Max(3f, Math.Min(cell.Width, cell.Height) * 0.28f);
+            float unit = Math.Min(cell.Width, cell.Height);
+            int flagH = Math.Max(10, (int)MathF.Round(unit * 0.58f));
+            int mastW = Math.Max(2, (int)MathF.Round(unit * 0.08f));
+            int baseW = Math.Max(6, (int)MathF.Round(unit * 0.38f));
+            int baseH = Math.Max(2, (int)MathF.Round(unit * 0.08f));
+            int pennantW = Math.Max(6, (int)MathF.Round(unit * 0.40f));
+            int pennantH = Math.Max(6, (int)MathF.Round(flagH * 0.56f));
 
-            Vector2 top = new Vector2(center.X, center.Y - r);
-            Vector2 right = new Vector2(center.X + r, center.Y);
-            Vector2 bottom = new Vector2(center.X, center.Y + r);
-            Vector2 left = new Vector2(center.X - r, center.Y);
+            int totalW = Math.Max(baseW, mastW + pennantW);
+            int startX = cell.Center.X - totalW / 2;
+            int topY = cell.Center.Y - flagH / 2;
 
-            Color flagCol = MinigameRenderHelpers.AmberAlert;
-            GUI.DrawLine(sb, top, right, flagCol, 1);
-            GUI.DrawLine(sb, right, bottom, flagCol, 1);
-            GUI.DrawLine(sb, bottom, left, flagCol, 1);
-            GUI.DrawLine(sb, left, top, flagCol, 1);
+            int mastX = startX + Math.Max(1, baseW / 2 - mastW / 2);
+            int bottomY = topY + flagH;
+            int baseX = mastX + mastW / 2 - baseW / 2;
+            int baseY = bottomY - baseH;
 
-            if (_circleTex != null)
+            Color shadowCol = Color.Black * 0.65f;
+            Color mastCol = new Color(224, 234, 242, 255);
+            Color pennantCol = MinigameRenderHelpers.CriticalRed;
+            Color trimCol = MinigameRenderHelpers.AmberAlert;
+
+            // 1. Sombra projetada
+            GUI.DrawRectangle(sb, new Rectangle(mastX + 1, topY + 1, mastW, flagH), shadowCol, isFilled: true);
+            GUI.DrawRectangle(sb, new Rectangle(baseX + 1, baseY + 1, baseW, baseH), shadowCol, isFilled: true);
+
+            // 2. Flâmula triangular preenchida
+            int pennantX = mastX + mastW;
+            int pennantY = topY + 1;
+            if (_flagPennantTex != null)
             {
-                DrawFilledCircle(sb, _circleTex, center, Math.Max(1.4f, r * 0.42f), MinigameRenderHelpers.CriticalRed);
+                sb.Draw(_flagPennantTex, new Rectangle(pennantX + 1, pennantY + 1, pennantW, pennantH), shadowCol);
+                sb.Draw(_flagPennantTex, new Rectangle(pennantX, pennantY, pennantW, pennantH), pennantCol);
             }
+
+            // Realce superior âmbar na flâmula
+            GUI.DrawLine(
+                sb,
+                new Vector2(pennantX, pennantY + 0.5f),
+                new Vector2(pennantX + pennantW - 1, pennantY + pennantH * 0.5f),
+                trimCol,
+                1);
+
+            // 3. Mastro metálico e base horizontal
+            GUI.DrawRectangle(sb, new Rectangle(mastX, topY, mastW, flagH), mastCol, isFilled: true);
+            GUI.DrawRectangle(sb, new Rectangle(baseX, baseY, baseW, baseH), mastCol, isFilled: true);
         }
 
         private void DrawCoreMineIcon(SpriteBatch sb, Rectangle cell, bool isDetonated)
@@ -851,33 +833,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 4 => new Color(214, 128, 255, 255),
                 _ => MinigameRenderHelpers.CriticalRed
             };
-        }
-
-        private void DrawChassisCornerBolts(SpriteBatch sb, Rectangle boxRect)
-        {
-            if (_circleTex == null)
-            {
-                return;
-            }
-
-            int inset = Si(5);
-            float r = S(1.9f);
-            Color boltOuter = new Color(24, 30, 36, 255);
-            Color boltInner = new Color(72, 86, 98, 255);
-
-            Vector2[] corners =
-            {
-                new Vector2(boxRect.Left + inset, boxRect.Top + inset),
-                new Vector2(boxRect.Right - inset, boxRect.Top + inset),
-                new Vector2(boxRect.Left + inset, boxRect.Bottom - inset),
-                new Vector2(boxRect.Right - inset, boxRect.Bottom - inset)
-            };
-
-            for (int i = 0; i < corners.Length; i++)
-            {
-                DrawFilledCircle(sb, _circleTex, corners[i], r + 0.5f, boltOuter);
-                DrawFilledCircle(sb, _circleTex, corners[i], r, boltInner);
-            }
         }
 
         private static void DrawFilledCircle(SpriteBatch sb, Texture2D circle, Vector2 center, float radius, Color color)
@@ -929,29 +884,47 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
                 _circleTex.SetData(data);
             }
+
+            if (_flagPennantTex == null || _flagPennantTex.IsDisposed)
+            {
+                const int size = 32;
+                _flagPennantTex = new Texture2D(gd, size, size);
+                var data = new Color[size * size];
+                const float invHypot = 0.8944272f;
+
+                for (int y = 0; y < size; y++)
+                {
+                    float v = (y + 0.5f) / size;
+                    for (int x = 0; x < size; x++)
+                    {
+                        float u = (x + 0.5f) / size;
+                        float dLeft = u * size;
+                        float dTop = (v - 0.5f * u) * size * invHypot;
+                        float dBot = ((1f - 0.5f * u) - v) * size * invHypot;
+                        float minDist = Math.Min(dLeft, Math.Min(dTop, dBot));
+                        float alpha = Math.Clamp(minDist + 0.5f, 0f, 1f);
+                        data[y * size + x] = new Color((byte)255, (byte)255, (byte)255, (byte)(alpha * 255f));
+                    }
+                }
+
+                _flagPennantTex.SetData(data);
+            }
         }
 
-        private void GetLayout(Rectangle canvas, out Rectangle housingRect, out Rectangle gridRect)
+        private void GetLayout(Rectangle canvas, out Rectangle gridRect)
         {
             int padX = Si(8);
-            int topOffset = Si(26);
-            int bottomPad = Si(5);
+            int padY = Si(6);
 
-            housingRect = new Rectangle(
-                canvas.X + padX,
-                canvas.Y + topOffset,
-                canvas.Width - padX * 2,
-                Math.Max(Si(90), canvas.Height - topOffset - bottomPad));
-
-            int availW = Math.Max(Si(81), housingRect.Width - Si(16));
-            int availH = Math.Max(Si(81), housingRect.Height - Si(8));
+            int availW = Math.Max(Si(81), canvas.Width - padX * 2);
+            int availH = Math.Max(Si(81), canvas.Height - padY * 2);
 
             int cellSize = Math.Max(Si(10), Math.Min(availW / GridSize, availH / GridSize));
             int gridW = cellSize * GridSize;
             int gridH = cellSize * GridSize;
 
-            int gridX = housingRect.Center.X - gridW / 2;
-            int gridY = housingRect.Center.Y - gridH / 2;
+            int gridX = canvas.Center.X - gridW / 2;
+            int gridY = canvas.Center.Y - gridH / 2;
             gridRect = new Rectangle(gridX, gridY, gridW, gridH);
 
             for (int r = 0; r < GridSize; r++)

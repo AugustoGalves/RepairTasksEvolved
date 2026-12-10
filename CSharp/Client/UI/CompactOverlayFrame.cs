@@ -21,15 +21,14 @@ namespace RepairTasksEvolved.Client.UI
 {
     public sealed class CompactOverlayFrame : IDisposable
     {
-        // Multiplicador global de tamanho da UI de todos os minigames (1.0f = original, 1.32f = +32%)
         public const float GlobalSizeMultiplier = 1.32f;
 
-        // Cores exatas dos ícones do cabeçalho ItemUI no Barotrauma vanilla
         private static readonly Color VanillaHeaderIconColor = new Color(169, 186, 178, 255);
         private static readonly Color VanillaHeaderIconHoverColor = Color.White;
         private static readonly Color VanillaHeaderIconPressedColor = new Color(130, 145, 138, 255);
         private static readonly Color VanillaDragHandleColor = new Color(169, 186, 178, 235);
         private static readonly Color VanillaDragHandleLockedColor = new Color(95, 108, 102, 130);
+        private static readonly Vector2 TextShadowOffset = new Vector2(1f, 1f);
 
         private static bool _isPositionLocked;
         private static Vector2? _lockedRelativeCenter;
@@ -63,15 +62,25 @@ namespace RepairTasksEvolved.Client.UI
         private readonly GUIFrame _canvasHolder;
 
         private string _statusText = string.Empty;
+        private string _cachedDefaultStatusText = string.Empty;
+        private int _lastSkillPct = -1;
+        private int _lastVibPct = -1;
+
         private bool _wasLeftDown;
+        private bool _isLeftMouseForwarded;
         private bool _wasRightDown;
+        private bool _isRightMouseForwarded;
         private bool _wasEscapeDown;
         private int _lateralSign = 1;
         private float _lastAppliedUiScale = -1f;
         private int _lastTopBarHeight = -1;
 
         public static float EffectiveDisplayBoost => MinigameContext.DefaultDisplayBoost * GlobalSizeMultiplier;
-        private static float EffectiveScale => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * EffectiveDisplayBoost;
+
+        public static float ComputeUiScale(float displayBoost) =>
+            Math.Clamp(GUI.Scale, 0.85f, 1.5f) * displayBoost;
+
+        private static float EffectiveScale => ComputeUiScale(EffectiveDisplayBoost);
         private static float VanillaHudScale => Math.Clamp(GUI.Scale, 0.75f, 1.5f);
 
         public RepairSession Session => _session;
@@ -122,7 +131,6 @@ namespace RepairTasksEvolved.Client.UI
                 CanBeFocused = false
             };
 
-            // 1. GUIDragHandle nativo
             _dragHandle = new GUIDragHandle(
                 new RectTransform(new Point(handleSize, handleSize), _rootFrame.RectTransform, Anchor.TopCenter)
                 {
@@ -138,7 +146,6 @@ namespace RepairTasksEvolved.Client.UI
                 CanBeFocused = true
             };
 
-            // 2. GUIButton de configurações nativo abrindo o GUIContextMenu oficial do Barotrauma
             _settingsButton = new GUIButton(
                 new RectTransform(new Point(gearSize, gearSize), _rootFrame.RectTransform, Anchor.TopLeft)
                 {
@@ -159,7 +166,6 @@ namespace RepairTasksEvolved.Client.UI
                 }
             };
 
-            // 3. Canvas principal do minigame posicionado abaixo da faixa de título
             int canvasWidth = Math.Max(80, size.X - sidePad * 2);
             int canvasHeight = Math.Max(80, size.Y - canvasTop - footerHeight);
             _canvasHolder = new GUIFrame(
@@ -167,9 +173,9 @@ namespace RepairTasksEvolved.Client.UI
                 {
                     AbsoluteOffset = new Point(0, canvasTop)
                 },
-                style: null)
+                style: "InnerFrame")
             {
-                Color = new Color(8, 11, 14, 215),
+                Color = new Color(12, 16, 20, 225),
                 OutlineColor = MinigameRenderHelpers.BorderSteel,
                 OutlineThickness = Math.Max(1, (int)MathF.Round(uiScale * 0.85f)),
                 CanBeFocused = false
@@ -247,6 +253,17 @@ namespace RepairTasksEvolved.Client.UI
                    Mouse.GetState().LeftButton == ButtonState.Pressed;
         }
 
+        private static bool IsSecondaryMouseDown()
+        {
+            if (GameMain.Instance != null && !GameMain.Instance.IsActive)
+            {
+                return false;
+            }
+
+            return PlayerInput.SecondaryMouseButtonDown() ||
+                   Mouse.GetState().RightButton == ButtonState.Pressed;
+        }
+
         private static void EnsureVanillaContextTextsResolved()
         {
             LanguageIdentifier currentLang = GameSettings.CurrentConfig.Language;
@@ -256,7 +273,6 @@ namespace RepairTasksEvolved.Client.UI
             }
             _resolvedLanguage = currentLang;
 
-            // 1. Tenta primeiro diretamente via TextManager.Get com os identificadores possíveis
             string? resetDirect = TryGetDirectText(
                 "resetuiposition", "resetposition", "itemui.resetposition",
                 "resetitemuiposition", "ui.resetposition", "hud.resetposition");
@@ -277,7 +293,6 @@ namespace RepairTasksEvolved.Client.UI
                 return;
             }
 
-            // 2. Lê os XMLs oficiais de texto do Barotrauma em Content/Texts/ para o idioma ativo
             string textsRoot = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Content", "Texts");
             if (!Directory.Exists(textsRoot))
             {
@@ -289,7 +304,6 @@ namespace RepairTasksEvolved.Client.UI
                 string langName = currentLang.Value.Value;
                 var candidateFiles = new List<string>();
 
-                // Arquivos específicos do idioma selecionado (ex: BrazilianPortuguese)
                 foreach (string file in Directory.EnumerateFiles(textsRoot, "*.xml", SearchOption.AllDirectories))
                 {
                     if (file.IndexOf(langName, StringComparison.OrdinalIgnoreCase) >= 0)
@@ -298,7 +312,6 @@ namespace RepairTasksEvolved.Client.UI
                     }
                 }
 
-                // Fallback para os arquivos em inglês do jogo base para descobrir o nome exato da tag XML
                 var englishFiles = Directory.EnumerateFiles(textsRoot, "*English*.xml", SearchOption.AllDirectories).ToList();
 
                 Identifier resetTag = FindTagInXmlFiles(englishFiles, new[] { "Reset position", "Reset UI position" });
@@ -359,7 +372,6 @@ namespace RepairTasksEvolved.Client.UI
                 }
                 catch
                 {
-                    // Ignora arquivos XML malformados de terceiros
                 }
             }
             return Identifier.Empty;
@@ -388,7 +400,6 @@ namespace RepairTasksEvolved.Client.UI
                 }
                 catch
                 {
-                    // Ignora arquivos XML malformados
                 }
             }
             return null;
@@ -623,6 +634,22 @@ namespace RepairTasksEvolved.Client.UI
             backingField?.SetValue(null, null);
         }
 
+        private static GUIComponent? FindHoveredContextMenuChild(GUIComponent root, Point mousePt)
+        {
+            GUIComponent? deepest = null;
+            foreach (GUIComponent child in root.Children)
+            {
+                if (child == null || !child.Visible || child is GUIScissorComponent || !child.Rect.Contains(mousePt))
+                {
+                    continue;
+                }
+
+                GUIComponent? nested = FindHoveredContextMenuChild(child, mousePt);
+                deepest = nested ?? child;
+            }
+            return deepest;
+        }
+
         public void Update(float deltaTime)
         {
             if (ResolvedOutcome.HasValue)
@@ -686,9 +713,7 @@ namespace RepairTasksEvolved.Client.UI
 
             if (activeMenu != null && activeMenu.Rect.Contains(mousePt))
             {
-                GUIComponent? hoveredMenuChild = activeMenu.GetAllChildren()
-                    .LastOrDefault(c => c != null && c.Visible && c is not GUIScissorComponent && c.Rect.Contains(mousePt));
-                GUI.MouseOn = hoveredMenuChild ?? activeMenu;
+                GUI.MouseOn = FindHoveredContextMenuChild(activeMenu, mousePt) ?? activeMenu;
             }
             else if (activeMenu == null && (_rootFrame.Rect.Contains(mousePt) || GUI.IsMouseOn(_dragHandle)))
             {
@@ -706,7 +731,9 @@ namespace RepairTasksEvolved.Client.UI
                 }
             }
 
-            bool rightDown = PlayerInput.SecondaryMouseButtonDown() || Mouse.GetState().RightButton == ButtonState.Pressed;
+            Rectangle canvasRect = GetCanvasRect();
+
+            bool rightDown = IsSecondaryMouseDown();
             if (rightDown && !_wasRightDown)
             {
                 _wasRightDown = true;
@@ -714,10 +741,28 @@ namespace RepairTasksEvolved.Client.UI
                 {
                     CloseActiveContextMenu();
                 }
-                else
+                else if (_minigame.ShouldCloseOnRightClick(_rootFrame.Rect, canvasRect, mousePos))
                 {
                     SetOutcome(RepairSessionOutcome.Cancelled);
                     return;
+                }
+                else if (!_dragHandle.Rect.Contains(mousePt) &&
+                         !_settingsButton.Rect.Contains(mousePt) &&
+                         canvasRect.Contains(mousePt))
+                {
+                    _isRightMouseForwarded = true;
+                    _minigame.OnMouseDown(MinigameMouseButton.Right, mousePos, canvasRect);
+                }
+            }
+            else if (!rightDown && _wasRightDown)
+            {
+                if (_isRightMouseForwarded)
+                {
+                    _isRightMouseForwarded = false;
+                    Vector2 clampedPos = new Vector2(
+                        Math.Clamp(mousePos.X, canvasRect.Left, canvasRect.Right),
+                        Math.Clamp(mousePos.Y, canvasRect.Top, canvasRect.Bottom));
+                    _minigame.OnMouseUp(MinigameMouseButton.Right, clampedPos, canvasRect);
                 }
             }
             _wasRightDown = rightDown;
@@ -738,9 +783,7 @@ namespace RepairTasksEvolved.Client.UI
             }
             _wasEscapeDown = escDown;
 
-            Rectangle canvasRect = GetCanvasRect();
             bool leftDown = IsPrimaryMouseDown();
-
             if (leftDown && !_wasLeftDown)
             {
                 if (activeMenu == null &&
@@ -748,15 +791,20 @@ namespace RepairTasksEvolved.Client.UI
                     !_settingsButton.Rect.Contains(mousePt) &&
                     canvasRect.Contains(mousePt))
                 {
+                    _isLeftMouseForwarded = true;
                     _minigame.OnMouseDown(MinigameMouseButton.Left, mousePos, canvasRect);
                 }
             }
             else if (!leftDown && _wasLeftDown)
             {
-                Vector2 clampedPos = new Vector2(
-                    Math.Clamp(mousePos.X, canvasRect.Left, canvasRect.Right),
-                    Math.Clamp(mousePos.Y, canvasRect.Top, canvasRect.Bottom));
-                _minigame.OnMouseUp(MinigameMouseButton.Left, clampedPos, canvasRect);
+                if (_isLeftMouseForwarded)
+                {
+                    _isLeftMouseForwarded = false;
+                    Vector2 clampedPos = new Vector2(
+                        Math.Clamp(mousePos.X, canvasRect.Left, canvasRect.Right),
+                        Math.Clamp(mousePos.Y, canvasRect.Top, canvasRect.Bottom));
+                    _minigame.OnMouseUp(MinigameMouseButton.Left, clampedPos, canvasRect);
+                }
             }
             _wasLeftDown = leftDown;
 
@@ -773,9 +821,22 @@ namespace RepairTasksEvolved.Client.UI
 
             _minigame.Update(deltaTime, canvasRect, mousePos);
 
-            _statusText = !string.IsNullOrEmpty(_minigame.StatusReadout)
-                ? _minigame.StatusReadout
-                : string.Format("SKL {0}% | VIB {1}%", (int)(_context.EffectiveSkillFactor * 100), (int)(_context.SubmarineInstability * 100));
+            if (!string.IsNullOrEmpty(_minigame.StatusReadout))
+            {
+                _statusText = _minigame.StatusReadout;
+            }
+            else
+            {
+                int skillPct = (int)(_context.EffectiveSkillFactor * 100f);
+                int vibPct = (int)(_context.SubmarineInstability * 100f);
+                if (skillPct != _lastSkillPct || vibPct != _lastVibPct)
+                {
+                    _lastSkillPct = skillPct;
+                    _lastVibPct = vibPct;
+                    _cachedDefaultStatusText = $"SKL {skillPct}% | VIB {vibPct}%";
+                }
+                _statusText = _cachedDefaultStatusText;
+            }
 
             if (_minigame.PendingOutcome.HasValue)
             {
@@ -819,46 +880,27 @@ namespace RepairTasksEvolved.Client.UI
             }
         }
 
-        private static GUIFont? SelectCrispFont(float desiredPixelHeight, out float drawScale)
+        internal static GUIFont? SelectNativeFontForHeight(float desiredPixelHeight, out float drawScale)
         {
-            GUIFont?[] candidates =
-            {
-                GUIStyle.SmallFont,
-                GUIStyle.Font,
-                GUIStyle.SubHeadingFont,
-                GUIStyle.LargeFont
-            };
-
             GUIFont? chosen = null;
             float chosenHeight = 0f;
 
-            for (int i = 0; i < candidates.Length; i++)
+            if (EvaluateFontCandidate(GUIStyle.SmallFont, desiredPixelHeight, ref chosen, ref chosenHeight))
             {
-                GUIFont? candidate = candidates[i];
-                if (candidate == null) continue;
-
-                float nativeHeight = candidate.MeasureString("Ag").Y;
-                if (nativeHeight <= 1f) continue;
-
-                if (chosen == null)
-                {
-                    chosen = candidate;
-                    chosenHeight = nativeHeight;
-                }
-
-                if (nativeHeight >= desiredPixelHeight * 0.96f)
-                {
-                    chosen = candidate;
-                    chosenHeight = nativeHeight;
-                    break;
-                }
-
-                if (nativeHeight > chosenHeight)
-                {
-                    chosen = candidate;
-                    chosenHeight = nativeHeight;
-                }
+                drawScale = Math.Clamp(desiredPixelHeight / chosenHeight, 0.45f, 1.02f);
+                return chosen;
             }
+            if (EvaluateFontCandidate(GUIStyle.Font, desiredPixelHeight, ref chosen, ref chosenHeight))
+            {
+                drawScale = Math.Clamp(desiredPixelHeight / chosenHeight, 0.45f, 1.02f);
+                return chosen;
+            }
+            if (EvaluateFontCandidate(GUIStyle.SubHeadingFont, desiredPixelHeight, ref chosen, ref chosenHeight))
+            {
+                drawScale = Math.Clamp(desiredPixelHeight / chosenHeight, 0.45f, 1.02f);
+                return chosen;
+            }
+            EvaluateFontCandidate(GUIStyle.LargeFont, desiredPixelHeight, ref chosen, ref chosenHeight);
 
             if (chosen == null || chosenHeight <= 1f)
             {
@@ -870,12 +912,31 @@ namespace RepairTasksEvolved.Client.UI
             return chosen;
         }
 
+        private static bool EvaluateFontCandidate(
+            GUIFont? candidate,
+            float desiredPixelHeight,
+            ref GUIFont? chosen,
+            ref float chosenHeight)
+        {
+            if (candidate == null) return false;
+
+            float nativeHeight = candidate.MeasureString("Ag").Y;
+            if (nativeHeight <= 1f) return false;
+
+            if (chosen == null || nativeHeight > chosenHeight)
+            {
+                chosen = candidate;
+                chosenHeight = nativeHeight;
+            }
+
+            return nativeHeight >= desiredPixelHeight * 0.96f;
+        }
+
         private void DrawHeaderIcons(SpriteBatch sb)
         {
             Vector2 mousePos = PlayerInput.MousePosition;
             bool leftDown = IsPrimaryMouseDown();
 
-            // 1. Ícone de configurações (engrenagem) no canto superior esquerdo
             Rectangle sr = _settingsButton.Rect;
             bool gearHovered = sr.Contains(mousePos);
             Color gearTint = gearHovered
@@ -911,7 +972,6 @@ namespace RepairTasksEvolved.Client.UI
                 GUI.DrawRectangle(sb, new Rectangle((int)(c.X - hole * 0.5f), (int)(c.Y - hole * 0.5f), hole, hole), new Color(24, 32, 28, 255), isFilled: true);
             }
 
-            // 2. Ícone de arraste (6 pontos) centralizado na barra superior
             Rectangle dr = _dragHandle.Rect;
             bool dragHovered = dr.Contains(mousePos) && !gearHovered;
             Color gripTint = _isPositionLocked
@@ -957,7 +1017,7 @@ namespace RepairTasksEvolved.Client.UI
             {
                 float legacyScale = Math.Clamp(GUI.Scale, 0.85f, 1.35f) * GlobalSizeMultiplier;
                 float desiredHeight = baseSubHeading.MeasureString("Ag").Y * legacyScale;
-                GUIFont? titleFont = SelectCrispFont(desiredHeight, out float scale);
+                GUIFont? titleFont = SelectNativeFontForHeight(desiredHeight, out float scale);
 
                 if (titleFont != null)
                 {
@@ -975,7 +1035,7 @@ namespace RepairTasksEvolved.Client.UI
                         MathF.Round(rootRect.Center.X - measured.X * 0.5f),
                         MathF.Round(titleCenterY - measured.Y * 0.5f));
 
-                    titleFont.DrawString(sb, _titleText, titlePos + new Vector2(1f, 1f), Color.Black * 0.75f, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+                    titleFont.DrawString(sb, _titleText, titlePos + TextShadowOffset, Color.Black * 0.75f, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
                     titleFont.DrawString(sb, _titleText, titlePos, MinigameRenderHelpers.HeadingVanilla, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
                 }
             }
@@ -984,7 +1044,7 @@ namespace RepairTasksEvolved.Client.UI
             if (baseSmall != null)
             {
                 float desiredFooterHeight = baseSmall.MeasureString("Ag").Y * (0.74f * EffectiveScale);
-                GUIFont? footerFont = SelectCrispFont(desiredFooterHeight, out float footerScale);
+                GUIFont? footerFont = SelectNativeFontForHeight(desiredFooterHeight, out float footerScale);
 
                 if (footerFont != null)
                 {

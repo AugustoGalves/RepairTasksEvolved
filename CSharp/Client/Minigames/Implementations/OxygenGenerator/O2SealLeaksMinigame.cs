@@ -11,7 +11,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
     {
         private int _prepStage;
         private readonly bool[] _boltTorqued = new bool[4];
-        private readonly Vector2[] _boltCenters = new Vector2[4];
+        private readonly Rectangle[] _boltRects = new Rectangle[4];
         private int _torquedCount;
         private int _lastBolt = -1;
 
@@ -58,7 +58,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         {
             if (button != MinigameMouseButton.Left) return;
 
-            UpdateLayout(canvasRect, out Rectangle prepBtn, out float boltRadius, out Rectangle testBtn);
+            UpdateLayout(canvasRect, out Rectangle prepBtn, out _, out Rectangle testBtn);
 
             if (prepBtn.Contains(mousePos) && _prepStage < 3)
             {
@@ -70,15 +70,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
             for (int i = 0; i < 4; i++)
             {
-                if (!_boltTorqued[i] && Vector2.Distance(mousePos, _boltCenters[i]) <= boltRadius + S(4f))
+                if (!_boltTorqued[i] && _boltRects[i].Contains(mousePos))
                 {
-                    if (_prepStage < 3)
-                    {
-                        CompleteFailure();
-                        return;
-                    }
-
-                    if ((_torquedCount % 2 == 1) && i != ((_lastBolt + 2) % 4))
+                    if (_prepStage < 3 || ((_torquedCount % 2 == 1) && i != ((_lastBolt + 2) % 4)))
                     {
                         CompleteFailure();
                         return;
@@ -109,15 +103,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         private void UpdateStatusReadout()
         {
-            if (_pressurizingTest)
-                StatusReadout = Tf("rte.ui.o2_seal.status_test", "LEAK TEST: {0:0.0}/20b", _testPressureBar);
-            else
-                StatusReadout = Tf("rte.ui.o2_seal.status_prog", "GASKET:{0}/3 | BOLTS:{1}/4", _prepStage, _torquedCount);
+            StatusReadout = _pressurizingTest
+                ? Tf("rte.ui.o2_seal.status_test", "LEAK TEST: {0:0.0}/20b", _testPressureBar)
+                : Tf("rte.ui.o2_seal.status_prog", "GASKET:{0}/3 | BOLTS:{1}/4", _prepStage, _torquedCount);
         }
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            UpdateLayout(canvasRect, out Rectangle prepBtn, out float boltRadius, out Rectangle testBtn);
+            UpdateLayout(canvasRect, out Rectangle prepBtn, out Rectangle hubRect, out Rectangle testBtn);
 
             string prepLabel = _prepStage switch
             {
@@ -131,15 +124,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 _prepStage == 3 ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert,
                 enabled: _prepStage < 3);
 
-            Vector2 center = new Vector2(canvasRect.Center.X, canvasRect.Y + S(82f));
-            MinigameRenderHelpers.DrawCircleOutline(sb, center, S(34f), MinigameRenderHelpers.BorderHighlight, 32, 2);
-            MinigameRenderHelpers.DrawCircleOutline(sb, center, S(18f),
-                _prepStage == 3 ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry, 24, 2);
+            MinigameRenderHelpers.DrawPanelBox(
+                sb, hubRect, MinigameRenderHelpers.RecessBg,
+                _prepStage == 3 ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry, 1);
 
-            if (_pressurizingTest)
-                MinigameRenderHelpers.DrawCenteredText(sb, $"{_testPressureBar:0.0}b", center, MinigameRenderHelpers.NominalGreen, 0.72f * Scale);
-            else
-                MinigameRenderHelpers.DrawCenteredText(sb, T("rte.ui.o2_seal.cross", "CROSS"), center, MinigameRenderHelpers.TextMuted, 0.58f * Scale);
+            MinigameRenderHelpers.DrawNativeItemIcon(sb, "oxygentank", new Rectangle(hubRect.X + Si(4), hubRect.Y + Si(4), hubRect.Width - Si(8), hubRect.Height - Si(8)), Color.White * 0.35f);
+
+            MinigameRenderHelpers.DrawCenteredText(
+                sb,
+                _pressurizingTest ? $"{_testPressureBar:0.0}b" : T("rte.ui.o2_seal.cross", "CROSS"),
+                hubRect.Center.ToVector2(),
+                _pressurizingTest ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.TextPrimary,
+                0.66f * Scale);
 
             int expectedOpposite = (_prepStage == 3 && (_torquedCount % 2 == 1) && _lastBolt >= 0)
                 ? (_lastBolt + 2) % 4
@@ -147,16 +143,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
             for (int i = 0; i < 4; i++)
             {
-                Vector2 c = _boltCenters[i];
                 bool done = _boltTorqued[i];
                 bool isNextCross = i == expectedOpposite;
                 Color col = done
                     ? MinigameRenderHelpers.NominalGreen
                     : (isNextCross ? MinigameRenderHelpers.AmberAlert : MinigameRenderHelpers.CyanTelemetry);
-                int dia = (int)(boltRadius * 2f);
-                var r = new Rectangle((int)(c.X - boltRadius), (int)(c.Y - boltRadius), dia, dia);
-                MinigameRenderHelpers.DrawPanelBox(sb, r, MinigameRenderHelpers.ChassisHeader, col, isNextCross ? 3 : 2);
-                MinigameRenderHelpers.DrawCenteredText(sb, done ? "OK" : $"{i + 1}", c, col, 0.64f * Scale);
+
+                MinigameRenderHelpers.DrawActionButton(sb, _boltRects[i], done ? "OK" : $"#{i + 1}", mousePos, col, enabled: !done);
             }
 
             bool readyTest = _prepStage == 3 && _torquedCount == 4;
@@ -168,17 +161,23 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 enabled: !_pressurizingTest);
         }
 
-        private void UpdateLayout(Rectangle canvas, out Rectangle prepBtn, out float boltRadius, out Rectangle testBtn)
+        private void UpdateLayout(Rectangle canvas, out Rectangle prepBtn, out Rectangle hubRect, out Rectangle testBtn)
         {
             prepBtn = new Rectangle(canvas.X + Si(12), canvas.Y + Si(6), canvas.Width - Si(24), Si(21));
 
-            boltRadius = S(11f);
-            Vector2 fc = new Vector2(canvas.Center.X, canvas.Y + S(82f));
-            float off = S(26f);
-            _boltCenters[0] = new Vector2(fc.X - off, fc.Y - off);
-            _boltCenters[1] = new Vector2(fc.X + off, fc.Y - off);
-            _boltCenters[2] = new Vector2(fc.X + off, fc.Y + off);
-            _boltCenters[3] = new Vector2(fc.X - off, fc.Y + off);
+            int hubSize = Si(42);
+            hubRect = new Rectangle(canvas.Center.X - hubSize / 2, canvas.Y + Si(61), hubSize, hubSize);
+
+            int boltW = Si(32);
+            int boltH = Si(20);
+            int offX = Si(44);
+            int offY = Si(24);
+            Vector2 fc = hubRect.Center.ToVector2();
+
+            _boltRects[0] = new Rectangle((int)(fc.X - offX - boltW / 2f), (int)(fc.Y - offY - boltH / 2f), boltW, boltH);
+            _boltRects[1] = new Rectangle((int)(fc.X + offX - boltW / 2f), (int)(fc.Y - offY - boltH / 2f), boltW, boltH);
+            _boltRects[2] = new Rectangle((int)(fc.X + offX - boltW / 2f), (int)(fc.Y + offY - boltH / 2f), boltW, boltH);
+            _boltRects[3] = new Rectangle((int)(fc.X - offX - boltW / 2f), (int)(fc.Y + offY - boltH / 2f), boltW, boltH);
 
             testBtn = new Rectangle(canvas.X + Si(12), canvas.Bottom - Si(25), canvas.Width - Si(24), Si(20));
         }

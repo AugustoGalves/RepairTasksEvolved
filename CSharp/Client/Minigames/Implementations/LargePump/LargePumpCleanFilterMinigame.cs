@@ -18,7 +18,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
         // Âncora normalizada da ponta do bico pulverizador em Sprayer.png (superior esquerdo)
         private static readonly Vector2 SprayerNozzleNormalized = new Vector2(0.11f, 0.17f);
 
-        // Cache estático para evitar recarregar PNGs e refazer flood-fill/reamostragem a cada reparo
         private static bool _templateCached;
         private static Color[]? _cachedCleanPixels;
         private static Color[]? _cachedDirtyTemplatePixels;
@@ -747,6 +746,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 
             Rectangle filterRect = GetFilterScreenRect(canvasRect);
 
+            // Sprites do filtro BallardTankFilterClean.png + BallardTankFilterDirty.png como prioridade
             sb.Draw(_cleanTexture, filterRect, Color.White);
             sb.Draw(_dirtyWorkingTexture, filterRect, Color.White);
 
@@ -760,8 +760,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             {
                 float screenRadius = _brushRadiusTex * ((float)filterRect.Width / WorkingTextureSize);
                 Color ringColor = active
-                    ? new Color(135, 225, 255, 165)
-                    : new Color(110, 210, 240, 115);
+                    ? MinigameRenderHelpers.CyanTelemetry * 0.72f
+                    : MinigameRenderHelpers.CyanTelemetry * 0.45f;
                 MinigameRenderHelpers.DrawCircleOutline(sb, mousePos, screenRadius, ringColor, segments: 32, width: 2);
             }
 
@@ -774,6 +774,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                     DrawWaterJetCone(sb, GetSprayerNozzleScreenPos(mousePos, isSpraying: true), mousePos);
                 }
 
+                // Sprayer.png mantido como prioridade absoluta para o cursor personalizado
                 if (_cachedSprayerTexture != null && !_cachedSprayerTexture.IsDisposed)
                 {
                     DrawSprayerCursor(sb, mousePos, active);
@@ -871,7 +872,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 ? MathF.Atan2(axis.Y, axis.X)
                 : MathHelper.Pi + 0.35f;
 
-            // Jato direcional saindo do bico
             for (int i = 0; i < 5; i++)
             {
                 if (_waterParticles.Count >= 96) _waterParticles.RemoveAt(0);
@@ -897,7 +897,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 });
             }
 
-            // Respingos no impacto sobre a malha do filtro
             if (hittingFilter)
             {
                 for (int i = 0; i < 3; i++)

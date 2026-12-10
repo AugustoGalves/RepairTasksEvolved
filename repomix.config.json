@@ -21,7 +21,7 @@
     "includeFullDirectoryStructure": false,
     "tokenCountTree": false,
     "git": {
-      "sortByChanges": false,
+      "sortByChanges": true,
       "sortByChangesMaxCommits": 100,
       "includeDiffs": false,
       "includeLogs": false,

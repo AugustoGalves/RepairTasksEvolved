@@ -255,9 +255,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             for (int i = 0; i < 2; i++)
             {
                 Rectangle sRect = _socketRects[i];
-                MinigameRenderHelpers.DrawPanelBox(sb, sRect, new Color(12, 34, 24, 250), MinigameRenderHelpers.NominalGreen, 1);
+                MinigameRenderHelpers.DrawPanelBox(sb, sRect, MinigameRenderHelpers.RecessBg, MinigameRenderHelpers.NominalGreen, 1);
                 DrawNotchMarker(sb, sRect, _chips[i].TargetOrientation, MinigameRenderHelpers.NominalGreen);
-                MinigameRenderHelpers.DrawCenteredText(sb, Tf("rte.ui.nav_comp.socket", "SOCKET U{0}", i + 1), new Vector2(sRect.Center.X, sRect.Bottom + S(8)), MinigameRenderHelpers.TextMuted, 0.66f * Scale);
+                DrawCrispCenteredText(sb, Tf("rte.ui.nav_comp.socket", "SOCKET U{0}", i + 1), new Vector2(sRect.Center.X, sRect.Bottom + S(8)), MinigameRenderHelpers.TextMuted, 0.66f * Scale);
             }
 
             for (int i = 0; i < 2; i++)
@@ -271,9 +271,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     ? MinigameRenderHelpers.NominalGreen
                     : (chip.CurrentOrientation == chip.TargetOrientation ? MinigameRenderHelpers.CyanTelemetry : MinigameRenderHelpers.AmberAlert);
 
-                MinigameRenderHelpers.DrawPanelBox(sb, cRect, new Color(26, 30, 36, 255), border, 2);
+                MinigameRenderHelpers.DrawPanelBox(sb, cRect, MinigameRenderHelpers.ChassisDark, border, 2);
                 DrawNotchMarker(sb, cRect, chip.CurrentOrientation, border);
-                MinigameRenderHelpers.DrawCenteredText(sb, chip.Label, cRect.Center.ToVector2(), MinigameRenderHelpers.TextPrimary, 0.66f * Scale);
+                DrawCrispCenteredText(sb, chip.Label, cRect.Center.ToVector2(), MinigameRenderHelpers.TextPrimary, 0.66f * Scale);
             }
 
             float tempNorm = Math.Clamp((GetDisplayTemperature() - 25f) / 255f, 0f, 1f);
@@ -283,7 +283,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 : (GetDisplayTemperature() >= 183f ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry);
 
             MinigameRenderHelpers.DrawLinearGauge(sb, barRect, tempNorm, (183f - 25f) / 255f, (228f - 25f) / 255f, barCol, vertical: false);
-            MinigameRenderHelpers.DrawCenteredText(sb, $"{GetDisplayTemperature():0}°C (185-225°C)", barRect.Center.ToVector2(), MinigameRenderHelpers.TextPrimary, 0.66f * Scale);
+            DrawCrispCenteredText(sb, $"{GetDisplayTemperature():0}°C (185-225°C)", barRect.Center.ToVector2(), MinigameRenderHelpers.TextPrimary, 0.66f * Scale);
         }
 
         private float GetDisplayTemperature()

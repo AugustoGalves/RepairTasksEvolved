@@ -50,9 +50,7 @@ namespace RepairTasksEvolved.Patches
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
             if (item != null && sessions != null && sessions.IsItemLocked(item.ID))
             {
-                if (sessions.TryGetByItem(item.ID, out RepairSession session) &&
-                    __instance.CurrentFixer != null &&
-                    __instance.CurrentFixer.ID == session.CharacterEntityId)
+                if (__instance.CurrentFixer != null)
                 {
                     __instance.CurrentFixer = null;
                 }
@@ -73,6 +71,12 @@ namespace RepairTasksEvolved.Patches
 
             if (sessions.IsItemLocked(item.ID))
             {
+                // Release any residual vanilla fixer (e.g., a bot that was repairing before a player took over)
+                // so the bot does not stay stuck on a frozen Repairable component.
+                if (__instance.CurrentFixer != null)
+                {
+                    __instance.CurrentFixer = null;
+                }
                 return false;
             }
 

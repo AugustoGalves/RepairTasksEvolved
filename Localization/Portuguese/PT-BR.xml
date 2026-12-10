@@ -102,7 +102,7 @@
 
   <!-- 5.2 Navigation Terminal: Triangulação Sonar (NavAlignCoordinatesMinigame) -->
   <rte.ui.nav_coord.echoes>T1:{0}ms | T2:{1}ms</rte.ui.nav_coord.echoes>
-  <rte.ui.nav_coord.status>R1:{0:0}m | R2:{1:0}m</rte.ui.nav_coord.status>
+  <rte.ui.nav_coord.status>c={0:0}m/s d=c·Δt/2</rte.ui.nav_coord.status>
 
   <!-- 5.2 Navigation Terminal: Solda de CI (NavReconnectComponentsMinigame) -->
   <rte.ui.nav_comp.status>EUTÉTICO: 185-225°C</rte.ui.nav_comp.status>

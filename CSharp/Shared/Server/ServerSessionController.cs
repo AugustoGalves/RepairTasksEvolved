@@ -18,6 +18,11 @@ namespace RepairTasksEvolved.Server
     {
         private const float MaxSessionDurationSeconds = 180f;
 
+        private static readonly PropertyInfo? FixDurationLowSkillProp =
+            typeof(Repairable).GetProperty("FixDurationLowSkill", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly PropertyInfo? FixDurationHighSkillProp =
+            typeof(Repairable).GetProperty("FixDurationHighSkill", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+
         private readonly Random _rng = new Random();
 
         public static bool IsAuthoritative
@@ -150,6 +155,13 @@ namespace RepairTasksEvolved.Server
                 return true;
             }
 
+            // Disengage any bot that was repairing this item via vanilla Repairable.Update
+            // before locking the component for the player's minigame session.
+            if (repairable.CurrentFixer != null && repairable.CurrentFixer != character)
+            {
+                repairable.CurrentFixer = null;
+            }
+
             PluginEntry.Instance?.Network.DispatchStartMinigame(owningClient, session);
             blockVanillaCompletely = true;
             return true;
@@ -276,12 +288,39 @@ namespace RepairTasksEvolved.Server
 
         private static void ApplySuccessOutcome(Item item, Repairable repairable, Character character)
         {
-            float repairedAmount = Math.Max(0f, item.MaxCondition - item.Condition);
-            item.Condition = item.MaxCondition;
+            float maxCond = Math.Max(1f, item.MaxCondition);
+            float repairedAmount = Math.Max(0f, maxCond - item.Condition);
+            float repairedFraction = Math.Clamp(repairedAmount / maxCond, 0.05f, 1.0f);
 
-            // D-018: Reset spontaneous deterioration timer on completed repair.
-            repairable.ResetDeterioration();
-            repairable.ApplyStatusEffects(ActionType.OnSuccess, 1.0f, character);
+            float simulatedDuration = EstimateVanillaRepairDuration(repairable, character, repairedFraction);
+
+            Character? previousFixer = repairable.CurrentFixer;
+            try
+            {
+                // Bind CurrentFixer during status effect evaluation so XML conditionals
+                // and ActionType.OnUse effects (such as Immersive Repairs consuming contained
+                // engine oil or degrading filters during repair) execute identically to vanilla.
+                repairable.CurrentFixer = character;
+
+                float remaining = simulatedDuration;
+                const float stepDelta = 0.25f;
+                while (remaining > 0.0001f)
+                {
+                    float dt = Math.Min(stepDelta, remaining);
+                    repairable.ApplyStatusEffects(ActionType.OnUse, dt, character);
+                    remaining -= dt;
+                }
+
+                item.Condition = item.MaxCondition;
+
+                // D-018: Reset spontaneous deterioration timer on completed repair.
+                repairable.ResetDeterioration();
+                repairable.ApplyStatusEffects(ActionType.OnSuccess, 1.0f, character);
+            }
+            finally
+            {
+                repairable.CurrentFixer = previousFixer == character ? null : previousFixer;
+            }
 
             if (character.Info != null && repairedAmount > 0f)
             {
@@ -295,6 +334,38 @@ namespace RepairTasksEvolved.Server
 
             // D-016: Trigger native repair achievement hook if available in this build.
             TryNotifyRepairAchievement(item, character);
+        }
+
+        private static float EstimateVanillaRepairDuration(Repairable repairable, Character character, float repairedFraction)
+        {
+            float lowSkillDuration = 20f;
+            float highSkillDuration = 5f;
+
+            try
+            {
+                if (FixDurationLowSkillProp?.GetValue(repairable) is float low && low > 0.1f)
+                {
+                    lowSkillDuration = low;
+                }
+                if (FixDurationHighSkillProp?.GetValue(repairable) is float high && high > 0.1f)
+                {
+                    highSkillDuration = high;
+                }
+            }
+            catch
+            {
+            }
+
+            Skill? primaryReq = repairable.RequiredSkills.FirstOrDefault();
+            float skillRatio = 0.5f;
+            if (primaryReq != null && primaryReq.Level > 0f)
+            {
+                float charSkill = character.GetSkillLevel(primaryReq.Identifier);
+                skillRatio = Math.Clamp(charSkill / primaryReq.Level, 0f, 1f);
+            }
+
+            float fullBarDuration = MathHelper.Lerp(lowSkillDuration, highSkillDuration, skillRatio);
+            return Math.Clamp(fullBarDuration * repairedFraction, 1.0f, 25.0f);
         }
 
         private static void TryNotifyRepairAchievement(Item item, Character character)

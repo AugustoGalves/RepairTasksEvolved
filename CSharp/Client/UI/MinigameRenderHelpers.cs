@@ -12,24 +12,170 @@ namespace RepairTasksEvolved.Client.UI
         private static readonly Dictionary<string, ItemPrefab?> ItemPrefabCache =
             new Dictionary<string, ItemPrefab?>(StringComparer.OrdinalIgnoreCase);
 
-        // Paleta vinculada diretamente ao style.xml vanilla do Barotrauma via GUIStyle
-        public static Color ChassisDark => GUIStyle.GetComponentStyle("ItemUI")?.Color ?? new Color(18, 23, 28, 246);
-        public static Color ChassisHeader => GUIStyle.GetComponentStyle("GUIFrame")?.Color ?? new Color(28, 36, 44, 252);
-        public static Color RecessBg => GUIStyle.GetComponentStyle("InnerFrame")?.Color ?? new Color(11, 15, 19, 248);
-        public static Color BorderSteel => GUIStyle.GetComponentStyle("InnerFrame")?.OutlineColor
-                                           ?? GUIStyle.GetComponentStyle("ItemUI")?.OutlineColor
+        private static readonly Dictionary<string, GUIComponentStyle?> StyleCache =
+            new Dictionary<string, GUIComponentStyle?>(StringComparer.OrdinalIgnoreCase);
+
+        // Paleta vinculada diretamente ao Content/UI/style.xml via GUIStyle
+        public static Color ChassisDark => GetStyle("ItemUI")?.Color ?? new Color(18, 23, 28, 246);
+        public static Color ChassisHeader => GetStyle("GUIFrame")?.Color ?? new Color(28, 36, 44, 252);
+        public static Color RecessBg => GetStyle("InnerFrame")?.Color ?? new Color(11, 15, 19, 248);
+        public static Color BorderSteel => GetStyle("InnerFrame")?.OutlineColor
+                                           ?? GetStyle("ItemUI")?.OutlineColor
                                            ?? new Color(76, 94, 110, 255);
         public static Color BorderHighlight => GUIStyle.TextColorDim;
+
+        // Cores de texto nativas do style.xml
         public static Color TextPrimary => GUIStyle.TextColorBright;
         public static Color TextMuted => GUIStyle.TextColorDim;
-        public static Color HeadingVanilla => new Color(196, 186, 143, 255);
+        public static Color HeadingVanilla => GUIStyle.TextColorNormal;
+        public static Color ButtonDarkText => GetChildStyle("GUIButton", "GUITextBlock")?.TextColor
+                                              ?? GUIStyle.TextColorDark;
 
+        // Cores semânticas nativas do style.xml
         public static Color NominalGreen => GUIStyle.Green;
         public static Color AmberAlert => GUIStyle.Orange;
         public static Color CriticalRed => GUIStyle.Red;
         public static Color CyanTelemetry => GUIStyle.Blue;
 
         private static float UiBoost => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * CompactOverlayFrame.EffectiveDisplayBoost;
+
+        public static GUIComponentStyle? GetStyle(string styleName)
+        {
+            if (string.IsNullOrWhiteSpace(styleName))
+            {
+                return null;
+            }
+
+            if (StyleCache.TryGetValue(styleName, out GUIComponentStyle? cached))
+            {
+                return cached;
+            }
+
+            GUIComponentStyle? resolved = GUIStyle.GetComponentStyle(styleName);
+            if (resolved != null)
+            {
+                StyleCache[styleName] = resolved;
+            }
+            return resolved;
+        }
+
+        public static GUIComponentStyle? GetChildStyle(string parentStyleName, string childStyleName)
+        {
+            GUIComponentStyle? parent = GetStyle(parentStyleName);
+            if (parent?.ChildStyles == null)
+            {
+                return null;
+            }
+
+            parent.ChildStyles.TryGetValue(childStyleName.ToIdentifier(), out GUIComponentStyle? child);
+            return child;
+        }
+
+        /// <summary>
+        /// Obtém o primeiro Sprite válido de um estilo do style.xml para o estado solicitado (com fallback para None).
+        /// </summary>
+        public static Sprite? GetStyleSprite(
+            string styleName,
+            GUIComponent.ComponentState state = GUIComponent.ComponentState.None)
+        {
+            GUIComponentStyle? style = GetStyle(styleName);
+            if (style?.Sprites == null)
+            {
+                return null;
+            }
+
+            if (!style.Sprites.TryGetValue(state, out var list) || list == null || list.Count == 0)
+            {
+                if (!style.Sprites.TryGetValue(GUIComponent.ComponentState.None, out list) || list == null || list.Count == 0)
+                {
+                    foreach (var anyList in style.Sprites.Values)
+                    {
+                        if (anyList != null && anyList.Count > 0)
+                        {
+                            list = anyList;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if (list == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i]?.Sprite != null)
+                {
+                    return list[i].Sprite;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Desenha um estilo do style.xml respeitando 9-slice, tiling e estados (None, Hover, Pressed, Selected, HoverSelected).
+        /// </summary>
+        public static bool DrawComponentStyle(
+            SpriteBatch sb,
+            string styleName,
+            Rectangle rect,
+            GUIComponent.ComponentState state = GUIComponent.ComponentState.None,
+            Color? colorOverride = null)
+        {
+            GUIComponentStyle? style = GetStyle(styleName);
+            if (style == null)
+            {
+                return false;
+            }
+
+            Color tint = colorOverride ?? GetStateColor(style, state);
+            return TryDrawStyleSprite(sb, style, state, rect, tint);
+        }
+
+        /// <summary>
+        /// Desenha o Sprite de um estilo do style.xml ajustado proporcionalmente dentro de destRect (ideal para ícones, botões redondos, chaves e LEDs).
+        /// </summary>
+        public static bool DrawStyleSpriteFit(
+            SpriteBatch sb,
+            string styleName,
+            Rectangle destRect,
+            GUIComponent.ComponentState state = GUIComponent.ComponentState.None,
+            Color? colorOverride = null,
+            float rotation = 0f,
+            SpriteEffects effects = SpriteEffects.None)
+        {
+            GUIComponentStyle? style = GetStyle(styleName);
+            Sprite? sprite = GetStyleSprite(styleName, state);
+            if (sprite == null || destRect.Width <= 0 || destRect.Height <= 0)
+            {
+                return false;
+            }
+
+            Color tint = colorOverride ?? (style != null ? GetStateColor(style, state) : Color.White);
+            return DrawNativeSprite(sb, sprite, destRect, tint, rotation, effects);
+        }
+
+        public static Color GetStateColor(GUIComponentStyle style, GUIComponent.ComponentState state)
+        {
+            Color c = state switch
+            {
+                GUIComponent.ComponentState.Hover => style.HoverColor,
+                GUIComponent.ComponentState.Pressed => style.PressedColor,
+                GUIComponent.ComponentState.Selected => style.SelectedColor,
+                GUIComponent.ComponentState.HoverSelected =>
+                    (style.SelectedColor != Color.Transparent && style.SelectedColor.A > 0)
+                        ? ((style.HoverColor != Color.Transparent && style.HoverColor.A > 0)
+                            ? Color.Lerp(style.SelectedColor, style.HoverColor, 0.5f)
+                            : style.SelectedColor)
+                        : style.HoverColor,
+                _ => style.Color
+            };
+
+            return (c == Color.Transparent || c.A == 0) ? Color.White : c;
+        }
 
         public static ItemPrefab? ResolveItemPrefab(string? itemIdentifier)
         {
@@ -64,15 +210,7 @@ namespace RepairTasksEvolved.Client.UI
             float rotation = 0f,
             bool preferInventoryIcon = true)
         {
-            return DrawNativeItemIcon(
-                sb,
-                ResolveItemPrefab(itemIdentifier),
-                center,
-                maxSize,
-                tint,
-                rotation,
-                SpriteEffects.None,
-                preferInventoryIcon);
+            return DrawNativeItemIcon(sb, ResolveItemPrefab(itemIdentifier), center, maxSize, tint, rotation, SpriteEffects.None, preferInventoryIcon);
         }
 
         public static bool DrawNativeItemIcon(
@@ -84,15 +222,7 @@ namespace RepairTasksEvolved.Client.UI
             Color? tint = null,
             bool preferInventoryIcon = true)
         {
-            return DrawNativeItemIcon(
-                sb,
-                ResolveItemPrefab(itemIdentifier),
-                center,
-                maxSize,
-                tint,
-                rotation,
-                SpriteEffects.None,
-                preferInventoryIcon);
+            return DrawNativeItemIcon(sb, ResolveItemPrefab(itemIdentifier), center, maxSize, tint, rotation, SpriteEffects.None, preferInventoryIcon);
         }
 
         public static bool DrawNativeItemIcon(
@@ -105,15 +235,7 @@ namespace RepairTasksEvolved.Client.UI
             SpriteEffects spriteEffects,
             bool preferInventoryIcon = true)
         {
-            return DrawNativeItemIcon(
-                sb,
-                ResolveItemPrefab(itemIdentifier),
-                center,
-                maxSize,
-                tint,
-                rotation,
-                spriteEffects,
-                preferInventoryIcon);
+            return DrawNativeItemIcon(sb, ResolveItemPrefab(itemIdentifier), center, maxSize, tint, rotation, spriteEffects, preferInventoryIcon);
         }
 
         public static bool DrawNativeItemIcon(
@@ -124,13 +246,7 @@ namespace RepairTasksEvolved.Client.UI
             float rotation = 0f,
             bool preferInventoryIcon = true)
         {
-            return DrawNativeItemIcon(
-                sb,
-                ResolveItemPrefab(itemIdentifier),
-                destRect,
-                tint,
-                rotation,
-                preferInventoryIcon);
+            return DrawNativeItemIcon(sb, ResolveItemPrefab(itemIdentifier), destRect, tint, rotation, preferInventoryIcon);
         }
 
         public static bool DrawNativeItemIcon(
@@ -142,15 +258,7 @@ namespace RepairTasksEvolved.Client.UI
             float rotation = 0f,
             bool preferInventoryIcon = true)
         {
-            return DrawNativeItemIcon(
-                sb,
-                itemIdentifier.IsEmpty ? null : ResolveItemPrefab(itemIdentifier.Value),
-                center,
-                maxSize,
-                tint,
-                rotation,
-                SpriteEffects.None,
-                preferInventoryIcon);
+            return DrawNativeItemIcon(sb, itemIdentifier.IsEmpty ? null : ResolveItemPrefab(itemIdentifier.Value), center, maxSize, tint, rotation, SpriteEffects.None, preferInventoryIcon);
         }
 
         public static bool DrawNativeItemIcon(
@@ -162,15 +270,7 @@ namespace RepairTasksEvolved.Client.UI
             Color? tint = null,
             bool preferInventoryIcon = true)
         {
-            return DrawNativeItemIcon(
-                sb,
-                itemIdentifier.IsEmpty ? null : ResolveItemPrefab(itemIdentifier.Value),
-                center,
-                maxSize,
-                tint,
-                rotation,
-                SpriteEffects.None,
-                preferInventoryIcon);
+            return DrawNativeItemIcon(sb, itemIdentifier.IsEmpty ? null : ResolveItemPrefab(itemIdentifier.Value), center, maxSize, tint, rotation, SpriteEffects.None, preferInventoryIcon);
         }
 
         public static bool DrawNativeItemIcon(
@@ -181,13 +281,7 @@ namespace RepairTasksEvolved.Client.UI
             float rotation = 0f,
             bool preferInventoryIcon = true)
         {
-            return DrawNativeItemIcon(
-                sb,
-                itemIdentifier.IsEmpty ? null : ResolveItemPrefab(itemIdentifier.Value),
-                destRect,
-                tint,
-                rotation,
-                preferInventoryIcon);
+            return DrawNativeItemIcon(sb, itemIdentifier.IsEmpty ? null : ResolveItemPrefab(itemIdentifier.Value), destRect, tint, rotation, preferInventoryIcon);
         }
 
         public static bool DrawNativeItemIcon(
@@ -199,15 +293,7 @@ namespace RepairTasksEvolved.Client.UI
             float rotation = 0f,
             bool preferInventoryIcon = true)
         {
-            return DrawNativeItemIcon(
-                sb,
-                prefab,
-                center,
-                maxSize,
-                tint,
-                rotation,
-                SpriteEffects.None,
-                preferInventoryIcon);
+            return DrawNativeItemIcon(sb, prefab, center, maxSize, tint, rotation, SpriteEffects.None, preferInventoryIcon);
         }
 
         public static bool DrawNativeItemIcon(
@@ -246,15 +332,7 @@ namespace RepairTasksEvolved.Client.UI
             float srcH = Math.Max(1f, sprite.size.Y);
             float fitScale = Math.Min(maxSize / srcW, maxSize / srcH);
 
-            sprite.Draw(
-                sb,
-                center,
-                finalTint,
-                sprite.Origin,
-                rotate: rotation,
-                scale: fitScale,
-                spriteEffect: spriteEffects);
-
+            sprite.Draw(sb, center, finalTint, sprite.Origin, rotate: rotation, scale: fitScale, spriteEffect: spriteEffects);
             return true;
         }
 
@@ -292,14 +370,7 @@ namespace RepairTasksEvolved.Client.UI
             float srcH = Math.Max(1f, sprite.size.Y);
             float fitScale = Math.Min(destRect.Width / srcW, destRect.Height / srcH);
 
-            sprite.Draw(
-                sb,
-                destRect.Center.ToVector2(),
-                finalTint,
-                sprite.Origin,
-                rotate: rotation,
-                scale: fitScale);
-
+            sprite.Draw(sb, destRect.Center.ToVector2(), finalTint, sprite.Origin, rotate: rotation, scale: fitScale);
             return true;
         }
 
@@ -321,15 +392,7 @@ namespace RepairTasksEvolved.Client.UI
             float srcH = Math.Max(1f, sprite.size.Y);
             float fitScale = Math.Min(maxSize / srcW, maxSize / srcH);
 
-            sprite.Draw(
-                sb,
-                center,
-                tint ?? Color.White,
-                sprite.Origin,
-                rotate: rotation,
-                scale: fitScale,
-                spriteEffect: effects);
-
+            sprite.Draw(sb, center, tint ?? Color.White, sprite.Origin, rotate: rotation, scale: fitScale, spriteEffect: effects);
             return true;
         }
 
@@ -350,22 +413,14 @@ namespace RepairTasksEvolved.Client.UI
             float srcH = Math.Max(1f, sprite.size.Y);
             float fitScale = Math.Min(destRect.Width / srcW, destRect.Height / srcH);
 
-            sprite.Draw(
-                sb,
-                destRect.Center.ToVector2(),
-                tint ?? Color.White,
-                sprite.Origin,
-                rotate: rotation,
-                scale: fitScale,
-                spriteEffect: effects);
-
+            sprite.Draw(sb, destRect.Center.ToVector2(), tint ?? Color.White, sprite.Origin, rotate: rotation, scale: fitScale, spriteEffect: effects);
             return true;
         }
 
         public static void DrawPanelBox(SpriteBatch sb, Rectangle rect, Color fill, Color border, int borderThickness = 1)
         {
-            GUIComponentStyle? frameStyle = GUIStyle.GetComponentStyle("InnerFrame") ?? GUIStyle.GetComponentStyle("GUIFrame");
-            if (frameStyle != null && TryDrawStyleSprite(sb, frameStyle, GUIComponent.ComponentState.None, rect, fill))
+            if (DrawComponentStyle(sb, "InnerFrame", rect, GUIComponent.ComponentState.None, fill) ||
+                DrawComponentStyle(sb, "GUIFrame", rect, GUIComponent.ComponentState.None, fill))
             {
                 if (borderThickness > 1)
                 {
@@ -382,37 +437,59 @@ namespace RepairTasksEvolved.Client.UI
             }
         }
 
+        /// <summary>
+        /// Desenha LED indicador usando diretamente IndicatorLightGreen / IndicatorLightRed / IndicatorLightYellow do style.xml.
+        /// </summary>
         public static void DrawStatusLed(SpriteBatch sb, Vector2 center, float radius, Color color, bool lit)
         {
-            int d = Math.Max(6, (int)MathF.Round(radius * 2.2f));
+            int d = Math.Max(8, (int)MathF.Round(radius * 2.6f));
             var box = new Rectangle((int)MathF.Round(center.X - d * 0.5f), (int)MathF.Round(center.Y - d * 0.5f), d, d);
 
-            GUIComponentStyle? frameStyle = GUIStyle.GetComponentStyle("InnerFrame");
-            if (frameStyle != null)
+            string styleName = color == CriticalRed
+                ? "IndicatorLightRed"
+                : (color == AmberAlert ? "IndicatorLightYellow" : "IndicatorLightGreen");
+
+            GUIComponent.ComponentState state = lit
+                ? GUIComponent.ComponentState.Selected
+                : GUIComponent.ComponentState.None;
+
+            if (DrawStyleSpriteFit(sb, styleName, box, state, lit ? color : Color.White))
             {
-                TryDrawStyleSprite(sb, frameStyle, GUIComponent.ComponentState.None, box, new Color(16, 20, 24, 255));
-            }
-            else
-            {
-                GUI.DrawRectangle(sb, box, new Color(16, 20, 24, 255), isFilled: true);
+                return;
             }
 
+            DrawPanelBox(sb, box, new Color(16, 20, 24, 255), lit ? color : BorderSteel, 1);
             var inner = new Rectangle(box.X + 1, box.Y + 1, Math.Max(2, box.Width - 2), Math.Max(2, box.Height - 2));
-            Color core = lit ? color : new Color(36, 42, 48, 255);
-            GUI.DrawRectangle(sb, inner, core, isFilled: true);
-            GUI.DrawRectangle(sb, box, lit ? color : BorderSteel, isFilled: false);
+            GUI.DrawRectangle(sb, inner, lit ? color : new Color(36, 42, 48, 255), isFilled: true);
         }
 
         public static void DrawChassisCornerBolts(SpriteBatch sb, Rectangle boxRect, float scale)
         {
             int inset = Math.Max(4, (int)MathF.Round(5f * scale));
-            int size = Math.Max(2, (int)MathF.Round(3f * scale));
-            Color rivet = BorderSteel;
+            int size = Math.Max(4, (int)MathF.Round(6f * scale));
 
-            GUI.DrawRectangle(sb, new Rectangle(boxRect.Left + inset, boxRect.Top + inset, size, size), rivet, isFilled: true);
-            GUI.DrawRectangle(sb, new Rectangle(boxRect.Right - inset - size, boxRect.Top + inset, size, size), rivet, isFilled: true);
-            GUI.DrawRectangle(sb, new Rectangle(boxRect.Left + inset, boxRect.Bottom - inset - size, size, size), rivet, isFilled: true);
-            GUI.DrawRectangle(sb, new Rectangle(boxRect.Right - inset - size, boxRect.Bottom - inset - size, size, size), rivet, isFilled: true);
+            Rectangle[] corners =
+            {
+                new Rectangle(boxRect.Left + inset, boxRect.Top + inset, size, size),
+                new Rectangle(boxRect.Right - inset - size, boxRect.Top + inset, size, size),
+                new Rectangle(boxRect.Left + inset, boxRect.Bottom - inset - size, size, size),
+                new Rectangle(boxRect.Right - inset - size, boxRect.Bottom - inset - size, size, size)
+            };
+
+            Sprite? screwSprite = GetStyleSprite("ConnectionPanelScrew");
+            if (screwSprite != null)
+            {
+                for (int i = 0; i < corners.Length; i++)
+                {
+                    DrawNativeSprite(sb, screwSprite, corners[i], new Color(190, 200, 205, 220));
+                }
+                return;
+            }
+
+            for (int i = 0; i < corners.Length; i++)
+            {
+                GUI.DrawRectangle(sb, corners[i], BorderSteel, isFilled: true);
+            }
         }
 
         public static bool DrawActionButton(
@@ -421,33 +498,22 @@ namespace RepairTasksEvolved.Client.UI
             string label,
             Vector2 mousePos,
             Color accentColor,
-            bool enabled = true)
+            bool enabled = true,
+            string styleName = "GUIButton")
         {
             bool hovered = enabled && rect.Contains(mousePos);
             bool pressed = hovered && PlayerInput.PrimaryMouseButtonDown();
 
-            GUIComponentStyle? buttonStyle = GUIStyle.GetComponentStyle("GUIButton");
+            GUIComponent.ComponentState state = !enabled
+                ? GUIComponent.ComponentState.None
+                : (pressed
+                    ? GUIComponent.ComponentState.Pressed
+                    : (hovered ? GUIComponent.ComponentState.Hover : GUIComponent.ComponentState.None));
+
+            GUIComponentStyle? buttonStyle = GetStyle(styleName) ?? GetStyle("GUIButton");
             if (buttonStyle != null)
             {
-                GUIComponent.ComponentState state = !enabled
-                    ? GUIComponent.ComponentState.None
-                    : (pressed
-                        ? GUIComponent.ComponentState.Pressed
-                        : (hovered ? GUIComponent.ComponentState.Hover : GUIComponent.ComponentState.None));
-
-                Color stateColor = !enabled
-                    ? buttonStyle.DisabledColor
-                    : (pressed
-                        ? buttonStyle.PressedColor
-                        : (hovered ? buttonStyle.HoverColor : buttonStyle.Color));
-
-                if (stateColor == Color.Transparent || stateColor.A == 0)
-                {
-                    stateColor = !enabled
-                        ? new Color(115, 124, 120, 210)
-                        : (pressed ? new Color(152, 166, 160, 255) : (hovered ? new Color(214, 226, 220, 255) : new Color(178, 190, 184, 255)));
-                }
-
+                Color stateColor = !enabled ? buttonStyle.DisabledColor : GetStateColor(buttonStyle, state);
                 if (!TryDrawStyleSprite(sb, buttonStyle, state, rect, stateColor))
                 {
                     DrawPanelBox(sb, rect, stateColor, BorderSteel, 2);
@@ -458,7 +524,10 @@ namespace RepairTasksEvolved.Client.UI
                     GUI.DrawRectangle(sb, rect, accentColor * 0.75f, isFilled: false);
                 }
 
-                Color textCol = !enabled ? new Color(36, 44, 42, 200) : new Color(18, 26, 26, 255);
+                GUIComponentStyle? textStyle = GetChildStyle(buttonStyle.Name ?? styleName, "GUITextBlock");
+                Color baseTextCol = textStyle?.TextColor ?? ButtonDarkText;
+                Color textCol = !enabled ? baseTextCol * 0.65f : baseTextCol;
+
                 DrawButtonFontCentered(sb, label, rect.Center.ToVector2(), textCol, scale: 0.78f * UiBoost);
                 return hovered;
             }
@@ -467,10 +536,9 @@ namespace RepairTasksEvolved.Client.UI
                 ? new Color(82, 90, 88, 225)
                 : (pressed ? new Color(140, 154, 148, 255) : (hovered ? new Color(188, 202, 196, 255) : new Color(156, 168, 162, 255)));
             Color border = !enabled ? BorderSteel : (hovered ? accentColor : new Color(84, 96, 92, 255));
-            Color fallbackTextCol = !enabled ? new Color(36, 44, 42, 200) : new Color(18, 26, 26, 255);
 
             DrawPanelBox(sb, rect, bg, border, hovered ? 2 : 1);
-            DrawButtonFontCentered(sb, label, rect.Center.ToVector2(), fallbackTextCol, scale: 0.78f * UiBoost);
+            DrawButtonFontCentered(sb, label, rect.Center.ToVector2(), ButtonDarkText, scale: 0.78f * UiBoost);
             return hovered;
         }
 
@@ -526,8 +594,8 @@ namespace RepairTasksEvolved.Client.UI
         {
             normalizedValue = MathHelper.Clamp(normalizedValue, 0f, 1f);
 
-            GUIComponentStyle? barStyle = GUIStyle.GetComponentStyle("GUIProgressBar");
-            if (barStyle == null || !TryDrawStyleSprite(sb, barStyle, GUIComponent.ComponentState.None, rect, RecessBg))
+            if (!DrawComponentStyle(sb, "DeviceProgressBar", rect, GUIComponent.ComponentState.None, RecessBg) &&
+                !DrawComponentStyle(sb, "GUIProgressBar", rect, GUIComponent.ComponentState.None, RecessBg))
             {
                 DrawPanelBox(sb, rect, RecessBg, BorderSteel, 1);
             }
@@ -544,11 +612,12 @@ namespace RepairTasksEvolved.Client.UI
                 GUI.DrawRectangle(sb, band, NominalGreen, isFilled: false);
             }
 
+            GUIComponentStyle? sliderStyle = GetChildStyle("DeviceProgressBar", "Slider") ?? GetStyle("GUIProgressBar");
             if (vertical)
             {
                 int fillH = (int)((rect.Height - 4) * normalizedValue);
                 var fillRect = new Rectangle(rect.X + 2, rect.Bottom - 2 - fillH, rect.Width - 4, Math.Max(0, fillH));
-                if (fillRect.Height > 0 && (barStyle == null || !TryDrawStyleSprite(sb, barStyle, GUIComponent.ComponentState.None, fillRect, barColor)))
+                if (fillRect.Height > 0 && (sliderStyle == null || !TryDrawStyleSprite(sb, sliderStyle, GUIComponent.ComponentState.None, fillRect, barColor)))
                 {
                     GUI.DrawRectangle(sb, fillRect, barColor, isFilled: true);
                 }
@@ -557,7 +626,7 @@ namespace RepairTasksEvolved.Client.UI
             {
                 int fillW = (int)((rect.Width - 4) * normalizedValue);
                 var fillRect = new Rectangle(rect.X + 2, rect.Y + 2, Math.Max(0, fillW), rect.Height - 4);
-                if (fillRect.Width > 0 && (barStyle == null || !TryDrawStyleSprite(sb, barStyle, GUIComponent.ComponentState.None, fillRect, barColor)))
+                if (fillRect.Width > 0 && (sliderStyle == null || !TryDrawStyleSprite(sb, sliderStyle, GUIComponent.ComponentState.None, fillRect, barColor)))
                 {
                     GUI.DrawRectangle(sb, fillRect, barColor, isFilled: true);
                 }
@@ -597,14 +666,7 @@ namespace RepairTasksEvolved.Client.UI
             }
         }
 
-        public static void DrawDashedLine(
-            SpriteBatch sb,
-            Vector2 start,
-            Vector2 end,
-            Color color,
-            float dashLength = 6f,
-            float gapLength = 4f,
-            int width = 1)
+        public static void DrawDashedLine(SpriteBatch sb, Vector2 start, Vector2 end, Color color, float dashLength = 6f, float gapLength = 4f, int width = 1)
         {
             Vector2 delta = end - start;
             float totalLen = delta.Length();
@@ -619,13 +681,7 @@ namespace RepairTasksEvolved.Client.UI
             }
         }
 
-        public static void DrawArrow(
-            SpriteBatch sb,
-            Vector2 start,
-            Vector2 end,
-            Color color,
-            float headSize = 6f,
-            int width = 2)
+        public static void DrawArrow(SpriteBatch sb, Vector2 start, Vector2 end, Color color, float headSize = 6f, int width = 2)
         {
             Vector2 delta = end - start;
             float len = delta.Length();
@@ -641,13 +697,7 @@ namespace RepairTasksEvolved.Client.UI
             GUI.DrawLine(sb, end, basePt - perp * (headSize * 0.55f), color, width: width);
         }
 
-        public static void DrawPipeSegment(
-            SpriteBatch sb,
-            Vector2 start,
-            Vector2 end,
-            float thickness,
-            Color pipeColor,
-            Color? highlightColor = null)
+        public static void DrawPipeSegment(SpriteBatch sb, Vector2 start, Vector2 end, float thickness, Color pipeColor, Color? highlightColor = null)
         {
             int outerW = Math.Max(3, (int)MathF.Round(thickness + 2f));
             int innerW = Math.Max(1, (int)MathF.Round(thickness));
@@ -660,14 +710,16 @@ namespace RepairTasksEvolved.Client.UI
             }
         }
 
-        public static void DrawBoltHead(
-            SpriteBatch sb,
-            Vector2 center,
-            float radius,
-            float angleRadians,
-            Color metalColor,
-            Color slotColor)
+        public static void DrawBoltHead(SpriteBatch sb, Vector2 center, float radius, float angleRadians, Color metalColor, Color slotColor)
         {
+            Sprite? screwSprite = GetStyleSprite("ConnectionPanelScrew");
+            if (screwSprite != null)
+            {
+                float scale = (radius * 2f) / Math.Max(1f, screwSprite.size.X);
+                screwSprite.Draw(sb, center, metalColor, screwSprite.Origin, rotate: angleRadians, scale: scale);
+                return;
+            }
+
             DrawFilledCircle(sb, center, radius, metalColor);
             DrawCircleOutline(sb, center, radius, BorderSteel, segments: 14, width: 1);
 
@@ -675,23 +727,24 @@ namespace RepairTasksEvolved.Client.UI
             GUI.DrawLine(sb, center - dir, center + dir, slotColor, width: Math.Max(1, (int)MathF.Round(radius * 0.28f)));
         }
 
-        public static void DrawToggleSwitch(
-            SpriteBatch sb,
-            Rectangle rect,
-            bool isOn,
-            Color onColor,
-            Color offColor,
-            string? label = null)
+        public static void DrawToggleSwitch(SpriteBatch sb, Rectangle rect, bool isOn, Color onColor, Color offColor, string? label = null)
         {
-            DrawPanelBox(sb, rect, RecessBg, isOn ? onColor : BorderSteel, 1);
+            GUIComponent.ComponentState state = isOn
+                ? GUIComponent.ComponentState.Selected
+                : GUIComponent.ComponentState.None;
 
-            int pad = 2;
-            int knobW = Math.Max(6, rect.Width / 2 - pad);
-            int knobH = Math.Max(6, rect.Height - pad * 2);
-            int knobX = isOn ? (rect.Right - pad - knobW) : (rect.X + pad);
-            var knobRect = new Rectangle(knobX, rect.Y + pad, knobW, knobH);
+            if (!DrawStyleSpriteFit(sb, "SwitchHorizontal", rect, state, Color.White))
+            {
+                DrawPanelBox(sb, rect, RecessBg, isOn ? onColor : BorderSteel, 1);
 
-            GUI.DrawRectangle(sb, knobRect, isOn ? onColor : offColor, isFilled: true);
+                int pad = 2;
+                int knobW = Math.Max(6, rect.Width / 2 - pad);
+                int knobH = Math.Max(6, rect.Height - pad * 2);
+                int knobX = isOn ? (rect.Right - pad - knobW) : (rect.X + pad);
+                var knobRect = new Rectangle(knobX, rect.Y + pad, knobW, knobH);
+
+                GUI.DrawRectangle(sb, knobRect, isOn ? onColor : offColor, isFilled: true);
+            }
 
             if (!string.IsNullOrEmpty(label))
             {
@@ -699,9 +752,72 @@ namespace RepairTasksEvolved.Client.UI
             }
         }
 
+        // --- Tipografia unificada vinculada ao style.xml ---
+
+        public static GUIFont? SelectCrispFont(float desiredPixelHeight, out float drawScale)
+        {
+            GUIFont?[] candidates =
+            {
+                GUIStyle.SmallFont,
+                GUIStyle.Font,
+                GUIStyle.SubHeadingFont,
+                GUIStyle.LargeFont
+            };
+
+            GUIFont? chosen = null;
+            float chosenHeight = 0f;
+
+            for (int i = 0; i < candidates.Length; i++)
+            {
+                GUIFont? candidate = candidates[i];
+                if (candidate == null) continue;
+
+                float nativeHeight = candidate.MeasureString("Ag").Y;
+                if (nativeHeight <= 1f) continue;
+
+                if (chosen == null)
+                {
+                    chosen = candidate;
+                    chosenHeight = nativeHeight;
+                }
+
+                if (nativeHeight >= desiredPixelHeight * 0.96f)
+                {
+                    chosen = candidate;
+                    chosenHeight = nativeHeight;
+                    break;
+                }
+
+                if (nativeHeight > chosenHeight)
+                {
+                    chosen = candidate;
+                    chosenHeight = nativeHeight;
+                }
+            }
+
+            if (chosen == null || chosenHeight <= 1f)
+            {
+                drawScale = 1f;
+                return GUIStyle.Font ?? GUIStyle.SmallFont;
+            }
+
+            drawScale = Math.Clamp(desiredPixelHeight / chosenHeight, 0.45f, 1.05f);
+            return chosen;
+        }
+
+        public static Vector2 MeasureSmallText(string text, float scale = 0.70f)
+        {
+            GUIFont? font = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (font == null || string.IsNullOrEmpty(text))
+            {
+                return Vector2.Zero;
+            }
+            return font.MeasureString(text) * scale;
+        }
+
         public static void DrawCenteredText(SpriteBatch sb, string text, Vector2 center, Color color, float scale = 0.72f)
         {
-            GUIFont font = GUIStyle.SmallFont ?? GUIStyle.Font;
+            GUIFont? font = GUIStyle.SmallFont ?? GUIStyle.Font;
             if (font == null || string.IsNullOrEmpty(text)) return;
 
             Vector2 size = font.MeasureString(text) * scale;
@@ -711,7 +827,7 @@ namespace RepairTasksEvolved.Client.UI
 
         private static void DrawButtonFontCentered(SpriteBatch sb, string text, Vector2 center, Color color, float scale = 0.78f)
         {
-            GUIFont font = GUIStyle.Font ?? GUIStyle.SmallFont;
+            GUIFont? font = GUIStyle.SubHeadingFont ?? GUIStyle.Font ?? GUIStyle.SmallFont;
             if (font == null || string.IsNullOrEmpty(text)) return;
 
             Vector2 size = font.MeasureString(text) * scale;
@@ -721,7 +837,7 @@ namespace RepairTasksEvolved.Client.UI
 
         public static void DrawLeftText(SpriteBatch sb, string text, Vector2 topLeft, Color color, float scale = 0.70f)
         {
-            GUIFont font = GUIStyle.SmallFont ?? GUIStyle.Font;
+            GUIFont? font = GUIStyle.SmallFont ?? GUIStyle.Font;
             if (font == null || string.IsNullOrEmpty(text)) return;
 
             font.DrawString(sb, text, new Vector2(MathF.Round(topLeft.X), MathF.Round(topLeft.Y)), color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
@@ -729,7 +845,7 @@ namespace RepairTasksEvolved.Client.UI
 
         public static void DrawRightText(SpriteBatch sb, string text, Vector2 topRight, Color color, float scale = 0.70f)
         {
-            GUIFont font = GUIStyle.SmallFont ?? GUIStyle.Font;
+            GUIFont? font = GUIStyle.SmallFont ?? GUIStyle.Font;
             if (font == null || string.IsNullOrEmpty(text)) return;
 
             Vector2 size = font.MeasureString(text) * scale;
@@ -738,12 +854,12 @@ namespace RepairTasksEvolved.Client.UI
 
         public static void DrawShadowedText(SpriteBatch sb, string text, Vector2 center, Color color, float scale = 0.72f)
         {
-            GUIFont font = GUIStyle.SmallFont ?? GUIStyle.Font;
+            GUIFont? font = GUIStyle.SmallFont ?? GUIStyle.Font;
             if (font == null || string.IsNullOrEmpty(text)) return;
 
             Vector2 size = font.MeasureString(text) * scale;
             Vector2 pos = new Vector2(MathF.Round(center.X - size.X * 0.5f), MathF.Round(center.Y - size.Y * 0.5f));
-            font.DrawString(sb, text, pos + new Vector2(1f, 1f), Color.Black * 0.80f, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+            font.DrawString(sb, text, pos + new Vector2(1f, 1f), GUIStyle.TextColorDark, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
             font.DrawString(sb, text, pos, color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
         }
 

@@ -7,7 +7,7 @@ namespace RepairTasksEvolved.Client.Audio
 {
     public sealed class MinigameAudioController
     {
-        private readonly Dictionary<string, DateTime> _lastPlayedUtc = new Dictionary<string, DateTime>();
+        private readonly Dictionary<string, DateTime> _lastPlayedUtc = new Dictionary<string, DateTime>(StringComparer.Ordinal);
 
         public void PlayDialTick() => PlayNativeUi("dial_tick", 0.045, GUISoundType.Increase);
         public void PlaySwitchToggle() => PlayNativeUi("switch_toggle", 0.050, GUISoundType.TickBox);
@@ -18,6 +18,7 @@ namespace RepairTasksEvolved.Client.Audio
         public void PlayBeepSuccess() => PlayNativeUi("beep_ok", 0.120, GUISoundType.ConfirmTransaction);
         public void PlayBuzzError() => PlayNativeUi("buzz_err", 0.140, GUISoundType.PickItemFail);
         public void PlayScrapeTick() => PlayNativeUi("scrape_tick", 0.065, GUISoundType.Decrease);
+        public void PlayNotification() => PlayNativeUi("ui_msg", 0.150, GUISoundType.UIMessage);
 
         private void PlayNativeUi(string key, double minIntervalSeconds, GUISoundType soundType)
         {

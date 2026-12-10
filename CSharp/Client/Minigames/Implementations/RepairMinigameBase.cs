@@ -16,17 +16,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
     /// </summary>
     public abstract class RepairMinigameBase : IRepairMinigame
     {
+        private static readonly Vector2 ShadowOffset = new Vector2(1f, 1f);
+
         protected MinigameContext Context { get; private set; } = null!;
         protected Random Rng => Context.Rng;
 
         public RepairSessionOutcome? PendingOutcome { get; private set; }
         public string StatusReadout { get; protected set; } = string.Empty;
 
-        protected float Scale => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * (Context?.DisplayBoost ?? CompactOverlayFrame.EffectiveDisplayBoost);
+        protected float Scale => CompactOverlayFrame.ComputeUiScale(Context?.DisplayBoost ?? CompactOverlayFrame.EffectiveDisplayBoost);
         protected float S(float referencePixels) => referencePixels * Scale;
         protected int Si(float referencePixels) => (int)MathF.Round(referencePixels * Scale);
 
         protected int ActiveDialIndex { get; set; } = -1;
+        protected bool IsPrimaryMouseHeld => _isPrimaryMouseHeld;
+        protected bool IsSecondaryMouseHeld => _isSecondaryMouseHeld;
+
         private float _lastDialDragY;
         private bool _isPrimaryMouseHeld;
         private bool _isSecondaryMouseHeld;
@@ -69,7 +74,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             if (refFont == null) return;
 
             float desiredHeight = refFont.MeasureString("Ag").Y * smallFontEquivalentScale;
-            GUIFont? font = SelectNativeFontForHeight(desiredHeight, out float drawScale);
+            GUIFont? font = CompactOverlayFrame.SelectNativeFontForHeight(desiredHeight, out float drawScale);
             if (font == null) return;
 
             Vector2 size = font.MeasureString(text) * drawScale;
@@ -79,7 +84,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
             if (shadow)
             {
-                font.DrawString(sb, text, pos + new Vector2(1f, 1f), Color.Black * 0.80f, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
+                font.DrawString(sb, text, pos + ShadowOffset, Color.Black * 0.80f, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
             }
             font.DrawString(sb, text, pos, color, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
         }
@@ -92,67 +97,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             if (refFont == null) return;
 
             float desiredHeight = refFont.MeasureString("Ag").Y * smallFontEquivalentScale;
-            GUIFont? font = SelectNativeFontForHeight(desiredHeight, out float drawScale);
+            GUIFont? font = CompactOverlayFrame.SelectNativeFontForHeight(desiredHeight, out float drawScale);
             if (font == null) return;
 
             Vector2 pos = new Vector2(MathF.Round(topLeft.X), MathF.Round(topLeft.Y));
 
             if (shadow)
             {
-                font.DrawString(sb, text, pos + new Vector2(1f, 1f), Color.Black * 0.80f, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
+                font.DrawString(sb, text, pos + ShadowOffset, Color.Black * 0.80f, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
             }
             font.DrawString(sb, text, pos, color, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
-        }
-
-        private static GUIFont? SelectNativeFontForHeight(float desiredHeight, out float drawScale)
-        {
-            GUIFont?[] candidates =
-            {
-                GUIStyle.SmallFont,
-                GUIStyle.Font,
-                GUIStyle.SubHeadingFont,
-                GUIStyle.LargeFont
-            };
-
-            GUIFont? chosen = null;
-            float chosenHeight = 0f;
-
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                GUIFont? candidate = candidates[i];
-                if (candidate == null) continue;
-
-                float h = candidate.MeasureString("Ag").Y;
-                if (h <= 1f) continue;
-
-                if (chosen == null)
-                {
-                    chosen = candidate;
-                    chosenHeight = h;
-                }
-
-                if (h >= desiredHeight * 0.96f)
-                {
-                    chosen = candidate;
-                    chosenHeight = h;
-                    break;
-                }
-
-                if (h > chosenHeight)
-                {
-                    chosen = candidate;
-                    chosenHeight = h;
-                }
-            }
-
-            if (chosen == null || chosenHeight <= 1f)
-            {
-                drawScale = 1f;
-                return GUIStyle.Font ?? GUIStyle.SmallFont;
-            }
-
-            drawScale = Math.Clamp(desiredHeight / chosenHeight, 0.45f, 1.02f);
-            return chosen;
         }
 
         protected Vector2 GetJitter(float strength)
@@ -234,6 +188,21 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected virtual void OnConfirmShortcut() { }
 
+        protected bool IsMouseHeldInCanvas(Rectangle canvasRect, Vector2 mousePos, bool allowOutsideWhileDragging = true)
+        {
+            if (!IsPrimaryMouseDown())
+            {
+                return false;
+            }
+
+            if (allowOutsideWhileDragging && _isPrimaryMouseHeld)
+            {
+                return true;
+            }
+
+            return canvasRect.Contains((int)mousePos.X, (int)mousePos.Y);
+        }
+
         protected bool IsPrimaryMouseDown()
         {
             if (GameMain.Instance != null && !GameMain.Instance.IsActive)
@@ -293,6 +262,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                 {
                     ActiveDialIndex = i;
                     _lastDialDragY = mousePos.Y;
+                    _isPrimaryMouseHeld = true;
                     return true;
                 }
             }

@@ -6,6 +6,7 @@ using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 {
@@ -17,7 +18,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private static readonly string[] PinLabels = { "D+", "D-", "GND", "SHLD" };
         private static readonly string[] PinSymbols = { "▲", "■", "●", "◆" };
 
-        // Paleta dessaturada e desgastada padrão Barotrauma
         private static readonly Color[] PinColors =
         {
             new Color(170, 134, 58, 255),  // D+   - Tarnished Ochre
@@ -32,13 +32,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private static Vector2 _screwdriverOrigin2;
         private static bool _cursorTexturesAttempted;
 
-        private static bool _atlasAssetsResolved;
-        private static Texture2D? _uiAtlasDevicesTex;
-        private static Rectangle _atlasSwitchOffRect;
-        private static Rectangle _atlasSwitchOnRect;
-        private static Rectangle _atlasRedButtonRect;
-
-        // Reflexão em cache para ocultar o cursor de software do Barotrauma (GUI.MouseCursor / GUI.HideCursor)
         private static bool _guiCursorReflectionInitialized;
         private static PropertyInfo? _guiMouseCursorProp;
         private static object? _emptyCursorEnumValue;
@@ -56,7 +49,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         private bool _requiresTermination120Ohm;
         private bool _isTermination120OhmOn;
-        private float _switchSlideProgress;
         private int _draggingWire = -1;
         private float _waveAnim;
         private float _animTime;
@@ -68,7 +60,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             CableRenderHelpers.EnsureTextures();
             EnsureCursorTexturesLoaded();
             EnsureGuiCursorReflection();
-            EnsureAtlasAssetsResolved();
 
             for (int i = 0; i < PinCount; i++)
             {
@@ -78,7 +69,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 _swayPhases[i] = (float)(Rng.NextDouble() * Math.PI * 2.0);
             }
 
-            // Embaralha a ordem dos pinos no conector de destino à direita
             for (int i = PinCount - 1; i > 0; i--)
             {
                 int j = Rng.Next(i + 1);
@@ -92,7 +82,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             _requiresTermination120Ohm = Rng.Next(0, 2) == 0;
             _isTermination120OhmOn = !_requiresTermination120Ohm;
-            _switchSlideProgress = _isTermination120OhmOn ? 1f : 0f;
             _draggingWire = -1;
             _waveAnim = 0f;
             _animTime = 0f;
@@ -110,9 +99,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             {
                 _screwAnimTimer = Math.Max(0f, _screwAnimTimer - deltaTime);
             }
-
-            float targetSlide = _isTermination120OhmOn ? 1f : 0f;
-            _switchSlideProgress = MathHelper.Lerp(_switchSlideProgress, targetSlide, Math.Clamp(deltaTime * 16f, 0f, 1f));
 
             for (int slot = 0; slot < PinCount; slot++)
             {
@@ -285,7 +271,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
             CableRenderHelpers.EnsureTextures();
-            EnsureAtlasAssetsResolved();
             UpdateCursorVisibility(canvasRect, mousePos);
             GetLayout(canvasRect, out Rectangle scopeRect, out Rectangle busPanelRect, out Rectangle termSwitchRect, out Rectangle testBtn);
 
@@ -374,292 +359,74 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             CableRenderHelpers.DrawSparks(sb, _sparks, Scale);
 
-            // Alavanca vertical oficial do reator nuclear (UIAtlasDevices.png) + "120Ω"
+            // Alavanca vertical oficial ("SwitchVertical" do style.xml) + "120Ω"
             DrawTerminationSwitch(sb, termSwitchRect, mousePos);
 
-            // Botão vermelho + texto alinhados na extrema direita
-            DrawTestBusButton(
-                sb,
-                testBtn,
-                T("rte.ui.mon_cab.test", "TESTAR BARRAMENTO"),
-                mousePos);
+            // Botão vermelho oficial ("PowerButton" do style.xml) + texto
+            DrawTestBusButton(sb, testBtn, T("rte.ui.mon_cab.test", "TESTAR BARRAMENTO"), mousePos);
 
             DrawScrewdriverCursor(sb, canvasRect, mousePos);
-        }
-
-        private float MeasureLabelWidth(string text, float scale)
-        {
-            GUIFont? font = GUIStyle.SmallFont ?? GUIStyle.Font;
-            if (font == null || string.IsNullOrEmpty(text))
-            {
-                return S(115f);
-            }
-
-            return font.MeasureString(text).X * scale;
-        }
-
-        private float GetCenteredTextTopY(string text, float centerY, float scale)
-        {
-            GUIFont? font = GUIStyle.SmallFont ?? GUIStyle.Font;
-            if (font == null || string.IsNullOrEmpty(text))
-            {
-                return centerY - S(4.5f);
-            }
-
-            Vector2 size = font.MeasureString(text) * scale;
-            return centerY - size.Y * 0.5f;
         }
 
         private void DrawTestBusButton(SpriteBatch sb, Rectangle rect, string label, Vector2 mousePos)
         {
             bool hovered = rect.Contains(mousePos);
+            bool pressed = hovered && IsPrimaryMouseDown();
             int btnSize = Math.Max(Si(42), rect.Height);
             float textScale = 0.70f * Scale;
-            float labelW = MeasureLabelWidth(label, textScale);
+            Vector2 labelSize = MinigameRenderHelpers.MeasureSmallText(label, textScale);
+            float labelW = labelSize.X > 1f ? labelSize.X : S(115f);
             float totalGroupW = btnSize + S(4f) + labelW;
 
             int iconX = Math.Max(rect.X, (int)MathF.Round(rect.Right - totalGroupW));
-            var iconRect = new Rectangle(
-                iconX,
-                rect.Center.Y - btnSize / 2,
-                btnSize,
-                btnSize);
+            var iconRect = new Rectangle(iconX, rect.Center.Y - btnSize / 2, btnSize, btnSize);
 
-            Color tint = hovered ? new Color(255, 225, 225, 255) : Color.White;
+            GUIComponent.ComponentState state = pressed
+                ? GUIComponent.ComponentState.Pressed
+                : (hovered ? GUIComponent.ComponentState.Hover : GUIComponent.ComponentState.None);
 
-            if (_uiAtlasDevicesTex != null && !_uiAtlasDevicesTex.IsDisposed &&
-                _atlasRedButtonRect.Width > 0 && _atlasRedButtonRect.Height > 0)
-            {
-                sb.Draw(_uiAtlasDevicesTex, iconRect, _atlasRedButtonRect, tint);
-            }
-            else
+            if (!MinigameRenderHelpers.DrawStyleSpriteFit(sb, "PowerButton", iconRect, state))
             {
                 CableRenderHelpers.DrawFilledCircle(sb, iconRect.Center.ToVector2(), btnSize * 0.46f, MinigameRenderHelpers.CriticalRed);
             }
 
-            float textY = GetCenteredTextTopY(label, iconRect.Center.Y, textScale);
-            Color textCol = hovered ? Color.White : new Color(255, 208, 208, 255);
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                label,
-                new Vector2(iconRect.Right + S(4f), textY),
-                textCol,
-                textScale);
+            float textY = iconRect.Center.Y - (labelSize.Y > 1f ? labelSize.Y * 0.5f : S(4.5f));
+            Color textCol = hovered ? MinigameRenderHelpers.TextPrimary : MinigameRenderHelpers.HeadingVanilla;
+            MinigameRenderHelpers.DrawLeftText(sb, label, new Vector2(iconRect.Right + S(4f), textY), textCol, textScale);
         }
 
         private void DrawTerminationSwitch(SpriteBatch sb, Rectangle rect, Vector2 mousePos)
         {
             bool hovered = rect.Contains(mousePos);
-            Rectangle srcRect = _isTermination120OhmOn ? _atlasSwitchOnRect : _atlasSwitchOffRect;
 
-            // Alinha os dois sprites pela cápsula estacionária no atlas para que o trilho nunca se mova
-            int trackAtlasTop = (_atlasSwitchOnRect.Width > 0 && _atlasSwitchOffRect.Width > 0)
-                ? Math.Max(_atlasSwitchOnRect.Y, _atlasSwitchOffRect.Y)
-                : srcRect.Y;
-            int trackAtlasBottom = (_atlasSwitchOnRect.Width > 0 && _atlasSwitchOffRect.Width > 0)
-                ? Math.Max(trackAtlasTop + 10, Math.Min(_atlasSwitchOnRect.Bottom, _atlasSwitchOffRect.Bottom))
-                : srcRect.Bottom;
-            int trackAtlasH = Math.Max(1, trackAtlasBottom - trackAtlasTop);
+            GUIComponent.ComponentState state = _isTermination120OhmOn
+                ? (hovered ? GUIComponent.ComponentState.HoverSelected : GUIComponent.ComponentState.Selected)
+                : (hovered ? GUIComponent.ComponentState.Hover : GUIComponent.ComponentState.None);
 
-            float trackRenderH = Math.Max(Si(28), rect.Height * 0.80f);
-            float pixelScale = trackRenderH / trackAtlasH;
+            int leverH = Math.Max(Si(32), rect.Height);
+            int leverW = Math.Max(Si(14), (int)MathF.Round(leverH * (44f / 124f)));
+            var leverRect = new Rectangle(rect.X + Si(2), rect.Center.Y - leverH / 2, leverW, leverH);
 
-            int maxSpriteW = Math.Max(_atlasSwitchOnRect.Width, _atlasSwitchOffRect.Width);
-            if (maxSpriteW <= 0)
-            {
-                maxSpriteW = 40;
-            }
-
-            float trackSlotW = maxSpriteW * pixelScale;
-            float trackCenterX = rect.X + S(2f) + trackSlotW * 0.5f;
-            float trackRenderTop = rect.Center.Y - trackRenderH * 0.5f;
-
-            int drawW = Math.Max(Si(11), (int)MathF.Round(srcRect.Width * pixelScale));
-            int drawH = Math.Max(Si(32), (int)MathF.Round(srcRect.Height * pixelScale));
-            int topOverhangAtlas = Math.Max(0, trackAtlasTop - srcRect.Y);
-            int drawX = (int)MathF.Round(trackCenterX - drawW * 0.5f);
-            int drawY = (int)MathF.Round(trackRenderTop - topOverhangAtlas * pixelScale);
-
-            var leverRect = new Rectangle(drawX, drawY, drawW, drawH);
-            Color tint = hovered ? new Color(255, 252, 244, 255) : Color.White;
-
-            if (_uiAtlasDevicesTex != null && !_uiAtlasDevicesTex.IsDisposed &&
-                srcRect.Width > 0 && srcRect.Height > 0)
-            {
-                sb.Draw(_uiAtlasDevicesTex, leverRect, srcRect, tint);
-            }
+            MinigameRenderHelpers.DrawStyleSpriteFit(sb, "SwitchVertical", leverRect, state, Color.White);
 
             const string ohmText = "120Ω";
             float textScale = 0.70f * Scale;
-            float textY = GetCenteredTextTopY(ohmText, rect.Center.Y, textScale);
-            float textX = trackCenterX + trackSlotW * 0.5f + S(6f);
+            Vector2 textSize = MinigameRenderHelpers.MeasureSmallText(ohmText, textScale);
+            float textY = rect.Center.Y - (textSize.Y > 1f ? textSize.Y * 0.5f : S(4.5f));
+            float textX = leverRect.Right + S(6f);
 
             Color labelCol = hovered
-                ? Color.White
-                : (_isTermination120OhmOn ? MinigameRenderHelpers.TextPrimary : MinigameRenderHelpers.TextMuted);
+                ? MinigameRenderHelpers.TextPrimary
+                : (_isTermination120OhmOn ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.TextMuted);
 
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                ohmText,
-                new Vector2(textX, textY),
-                labelCol,
-                textScale);
-        }
-
-        private static void EnsureAtlasAssetsResolved()
-        {
-            if (_atlasAssetsResolved)
-            {
-                return;
-            }
-            _atlasAssetsResolved = true;
-
-            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd == null)
-            {
-                return;
-            }
-
-            string[] candidatePaths =
-            {
-                Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Content", "UI", "UIAtlasDevices.png"),
-                Path.Combine("Content", "UI", "UIAtlasDevices.png")
-            };
-
-            foreach (string path in candidatePaths)
-            {
-                if (!File.Exists(path))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    using FileStream fs = File.OpenRead(path);
-                    Texture2D tex = Texture2D.FromStream(gd, fs);
-                    ComputeAtlasLeverRects(tex, out Rectangle offRect, out Rectangle onRect);
-                    Rectangle redBtnRect = ComputeAtlasRedButtonRect(tex);
-
-                    _uiAtlasDevicesTex = tex;
-                    _atlasSwitchOffRect = offRect;
-                    _atlasSwitchOnRect = onRect;
-                    _atlasRedButtonRect = redBtnRect;
-                    break;
-                }
-                catch
-                {
-                }
-            }
-        }
-
-        private static void ComputeAtlasLeverRects(
-            Texture2D atlas,
-            out Rectangle offRect,
-            out Rectangle onRect)
-        {
-            int w = atlas.Width;
-            int h = atlas.Height;
-
-            int onLeft = (int)MathF.Floor(w * 0.593f);
-            int onRight = (int)MathF.Floor(w * 0.639f);
-            Rectangle onSearchWindow = ClampToTexture(
-                new Rectangle(
-                    onLeft,
-                    (int)MathF.Floor(h * 0.280f),
-                    Math.Max(16, onRight - onLeft),
-                    Math.Max(32, (int)MathF.Ceiling(h * 0.122f))),
-                w, h);
-
-            int offLeft = (int)MathF.Floor(w * 0.641f);
-            int offRight = (int)MathF.Floor(w * 0.690f);
-            Rectangle offSearchWindow = ClampToTexture(
-                new Rectangle(
-                    offLeft,
-                    (int)MathF.Floor(h * 0.286f),
-                    Math.Max(16, offRight - offLeft),
-                    Math.Max(32, (int)MathF.Ceiling(h * 0.123f))),
-                w, h);
-
-            onRect = FindTightAlphaBounds(atlas, onSearchWindow, onSearchWindow);
-            offRect = FindTightAlphaBounds(atlas, offSearchWindow, offSearchWindow);
-        }
-
-        private static Rectangle ComputeAtlasRedButtonRect(Texture2D atlas)
-        {
-            int w = atlas.Width;
-            int h = atlas.Height;
-
-            Rectangle searchWindow = ClampToTexture(
-                new Rectangle(
-                    (int)MathF.Floor(w * 0.830f),
-                    (int)MathF.Floor(h * 0.155f),
-                    Math.Max(28, (int)MathF.Ceiling(w * 0.150f)),
-                    Math.Max(28, (int)MathF.Ceiling(h * 0.155f))),
-                w, h);
-
-            return FindTightAlphaBounds(atlas, searchWindow, searchWindow);
-        }
-
-        private static Rectangle FindTightAlphaBounds(Texture2D tex, Rectangle searchWindow, Rectangle fallback)
-        {
-            try
-            {
-                int texW = tex.Width;
-                int texH = tex.Height;
-                Rectangle win = ClampToTexture(searchWindow, texW, texH);
-                var data = new Color[win.Width * win.Height];
-                tex.GetData(0, win, data, 0, data.Length);
-
-                int minX = win.Width;
-                int minY = win.Height;
-                int maxX = -1;
-                int maxY = -1;
-
-                for (int y = 0; y < win.Height; y++)
-                {
-                    int rowOffset = y * win.Width;
-                    for (int x = 0; x < win.Width; x++)
-                    {
-                        if (data[rowOffset + x].A > 15)
-                        {
-                            if (x < minX) minX = x;
-                            if (x > maxX) maxX = x;
-                            if (y < minY) minY = y;
-                            if (y > maxY) maxY = y;
-                        }
-                    }
-                }
-
-                if (maxX >= minX && maxY >= minY)
-                {
-                    return new Rectangle(
-                        win.X + minX,
-                        win.Y + minY,
-                        (maxX - minX) + 1,
-                        (maxY - minY) + 1);
-                }
-            }
-            catch
-            {
-            }
-
-            return fallback;
-        }
-
-        private static Rectangle ClampToTexture(Rectangle rect, int texW, int texH)
-        {
-            int x = Math.Clamp(rect.X, 0, Math.Max(0, texW - 1));
-            int y = Math.Clamp(rect.Y, 0, Math.Max(0, texH - 1));
-            int width = Math.Clamp(rect.Width, 1, Math.Max(1, texW - x));
-            int height = Math.Clamp(rect.Height, 1, Math.Max(1, texH - y));
-            return new Rectangle(x, y, width, height);
+            MinigameRenderHelpers.DrawLeftText(sb, ohmText, new Vector2(textX, textY), labelCol, textScale);
         }
 
         private void DrawSourceBoot(SpriteBatch sb, int wireIndex, Vector2 mousePos)
         {
             Rectangle wRect = _wireOrigins[wireIndex];
             Color col = PinColors[wireIndex];
-            Color labelCol = Color.Lerp(col, new Color(214, 218, 220, 255), 0.26f);
+            Color labelCol = Color.Lerp(col, MinigameRenderHelpers.TextPrimary, 0.26f);
             bool active = _draggingWire == wireIndex || (_connectedToTerminal[wireIndex] < 0 && wRect.Contains(mousePos));
 
             MinigameRenderHelpers.DrawPanelBox(
@@ -685,7 +452,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             int pinIdx = _terminalOrder[slot];
             Rectangle tRect = _termRects[slot];
             Color col = PinColors[pinIdx];
-            Color labelCol = Color.Lerp(col, new Color(214, 218, 220, 255), 0.26f);
+            Color labelCol = Color.Lerp(col, MinigameRenderHelpers.TextPrimary, 0.26f);
             bool occupied = IsSlotOccupied(slot);
             bool hovered = _draggingWire >= 0 && tRect.Contains(mousePos);
 
@@ -703,20 +470,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             float tighten = _screwTightenProgress[slot];
             float slotAngle = MathHelper.Lerp(MathHelper.PiOver4, 0f, tighten);
 
-            CableRenderHelpers.DrawFilledCircle(sb, screwCenter, screwRadius + S(0.8f), new Color(12, 15, 18, 255));
-            CableRenderHelpers.DrawFilledCircle(sb, screwCenter, screwRadius, occupied ? new Color(142, 154, 162, 255) : new Color(102, 114, 122, 255));
-
-            Texture2D? pixel = CableRenderHelpers.PixelTexture;
-            if (pixel != null)
-            {
-                Color slotColor = new Color(22, 26, 30, 255);
-                float slotLen = screwRadius * 1.45f;
-                float slotThick = Math.Max(1.1f, S(1.25f));
-                Vector2 slotOrigin = new Vector2(0.5f, 0.5f);
-
-                sb.Draw(pixel, screwCenter, null, slotColor, slotAngle, slotOrigin, new Vector2(slotLen, slotThick), SpriteEffects.None, 0f);
-                sb.Draw(pixel, screwCenter, null, slotColor, slotAngle + MathHelper.PiOver2, slotOrigin, new Vector2(slotLen, slotThick), SpriteEffects.None, 0f);
-            }
+            MinigameRenderHelpers.DrawBoltHead(
+                sb,
+                screwCenter,
+                screwRadius,
+                slotAngle,
+                occupied ? new Color(165, 175, 182, 255) : new Color(115, 125, 132, 255),
+                new Color(22, 26, 30, 255));
 
             var strip = new Rectangle(tRect.Right - Si(4), tRect.Y + Si(2), Si(3), tRect.Height - Si(4));
             GUI.DrawRectangle(sb, strip, col, isFilled: true);
@@ -744,10 +504,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             var screen = new Rectangle(outerRect.X + 2, outerRect.Y + 2, Math.Max(8, outerRect.Width - 4), Math.Max(8, outerRect.Height - 4));
             GUI.DrawRectangle(sb, screen, new Color(5, 13, 16, 255), isFilled: true);
 
-            Color scanlineCol = new Color(10, 24, 28, 120);
-            for (int y = screen.Y + 2; y < screen.Bottom - 1; y += 3)
+            // Reaproveita ScanLines do style.xml se disponível, com fallback leve
+            if (!MinigameRenderHelpers.DrawComponentStyle(sb, "ScanLines", screen, GUIComponent.ComponentState.None, new Color(255, 255, 255, 28)))
             {
-                GUI.DrawLine(sb, new Vector2(screen.X + 1, y), new Vector2(screen.Right - 1, y), scanlineCol, 1);
+                Color scanlineCol = new Color(10, 24, 28, 120);
+                for (int y = screen.Y + 2; y < screen.Bottom - 1; y += 3)
+                {
+                    GUI.DrawLine(sb, new Vector2(screen.X + 1, y), new Vector2(screen.Right - 1, y), scanlineCol, 1);
+                }
             }
 
             Color gridCol = new Color(18, 46, 52, 130);
@@ -758,15 +522,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             for (int i = 1; i < hDivs; i++)
             {
                 int gx = screen.X + (screen.Width * i) / hDivs;
-                bool isCenter = i == hDivs / 2;
-                GUI.DrawLine(sb, new Vector2(gx, screen.Y + 1), new Vector2(gx, screen.Bottom - 1), isCenter ? axisCol : gridCol, 1);
+                GUI.DrawLine(sb, new Vector2(gx, screen.Y + 1), new Vector2(gx, screen.Bottom - 1), i == hDivs / 2 ? axisCol : gridCol, 1);
             }
 
             for (int j = 1; j < vDivs; j++)
             {
                 int gy = screen.Y + (screen.Height * j) / vDivs;
-                bool isCenter = j == vDivs / 2;
-                GUI.DrawLine(sb, new Vector2(screen.X + 1, gy), new Vector2(screen.Right - 1, gy), isCenter ? axisCol : gridCol, 1);
+                GUI.DrawLine(sb, new Vector2(screen.X + 1, gy), new Vector2(screen.Right - 1, gy), j == vDivs / 2 ? axisCol : gridCol, 1);
             }
 
             int midX = screen.Center.X;
@@ -829,23 +591,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     float frac = cycles - MathF.Floor(cycles);
 
                     const float edgeWidth = 0.035f;
-                    float baseLevel;
-                    if (frac < edgeWidth)
-                    {
-                        baseLevel = MathHelper.Lerp(1f, -1f, frac / edgeWidth);
-                    }
-                    else if (frac < 0.5f)
-                    {
-                        baseLevel = -1f;
-                    }
-                    else if (frac < 0.5f + edgeWidth)
-                    {
-                        baseLevel = MathHelper.Lerp(-1f, 1f, (frac - 0.5f) / edgeWidth);
-                    }
-                    else
-                    {
-                        baseLevel = 1f;
-                    }
+                    float baseLevel = frac < edgeWidth
+                        ? MathHelper.Lerp(1f, -1f, frac / edgeWidth)
+                        : (frac < 0.5f
+                            ? -1f
+                            : (frac < 0.5f + edgeWidth
+                                ? MathHelper.Lerp(-1f, 1f, (frac - 0.5f) / edgeWidth)
+                                : 1f));
 
                     yVal = baseLevel * amp;
 
@@ -854,20 +606,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                         if (frac >= edgeWidth && frac < 0.5f)
                         {
                             float dt = frac - edgeWidth;
-                            float ring = MathF.Exp(-dt * 14f) * MathF.Sin(dt * 95f);
-                            yVal -= ring * (amp * 0.52f);
+                            yVal -= MathF.Exp(-dt * 14f) * MathF.Sin(dt * 95f) * (amp * 0.52f);
                         }
                         else if (frac >= 0.5f + edgeWidth)
                         {
                             float dt = frac - (0.5f + edgeWidth);
-                            float ring = MathF.Exp(-dt * 14f) * MathF.Sin(dt * 95f);
-                            yVal += ring * (amp * 0.52f);
+                            yVal += MathF.Exp(-dt * 14f) * MathF.Sin(dt * 95f) * (amp * 0.52f);
                         }
                     }
                 }
 
-                float clampedY = Math.Clamp(midY + yVal, screen.Y + 2f, screen.Bottom - 2f);
-                tracePoints[i] = new Vector2(x, clampedY);
+                tracePoints[i] = new Vector2(x, Math.Clamp(midY + yVal, screen.Y + 2f, screen.Bottom - 2f));
             }
 
             DrawOscilloscopeTracePass(sb, tracePoints, Math.Max(3.4f, S(3.8f)), outerGlow);
@@ -879,16 +628,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             CableRenderHelpers.DrawFilledCircle(sb, lastPt, S(1.3f), Color.White);
         }
 
-        private static void DrawOscilloscopeTracePass(
-            SpriteBatch sb,
-            ReadOnlySpan<Vector2> points,
-            float thickness,
-            Color color)
+        private static void DrawOscilloscopeTracePass(SpriteBatch sb, ReadOnlySpan<Vector2> points, float thickness, Color color)
         {
-            if (points.Length < 2)
-            {
-                return;
-            }
+            if (points.Length < 2) return;
 
             Texture2D? pixel = CableRenderHelpers.PixelTexture;
             if (pixel == null)
@@ -924,25 +666,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         private void DrawScrewdriverCursor(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            if (!canvasRect.Contains(mousePos))
-            {
-                return;
-            }
+            if (!canvasRect.Contains(mousePos)) return;
 
             bool useSecondFrame = _screwAnimTimer > 0f && (((int)(_screwAnimTimer / 0.065f)) % 2 == 1);
-            Texture2D? tex = useSecondFrame
-                ? (_screwdriverTex2 ?? _screwdriverTex1)
-                : (_screwdriverTex1 ?? _screwdriverTex2);
+            Texture2D? tex = useSecondFrame ? (_screwdriverTex2 ?? _screwdriverTex1) : (_screwdriverTex1 ?? _screwdriverTex2);
+            if (tex == null) return;
 
-            if (tex == null)
-            {
-                return;
-            }
-
-            Vector2 origin = useSecondFrame && _screwdriverTex2 != null
-                ? _screwdriverOrigin2
-                : _screwdriverOrigin1;
-
+            Vector2 origin = useSecondFrame && _screwdriverTex2 != null ? _screwdriverOrigin2 : _screwdriverOrigin1;
             Vector2 shaftDir = new Vector2(-0.82f, -0.57f);
             Vector2 animOffset = Vector2.Zero;
             float animRot = 0f;
@@ -954,30 +684,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 animRot = useSecondFrame ? -0.04f : 0.03f;
             }
 
-            float targetWidthPx = S(54f);
-            float spriteScale = targetWidthPx / Math.Max(1, tex.Width);
-
-            sb.Draw(
-                tex,
-                mousePos + animOffset + new Vector2(S(2f), S(3.5f)),
-                null,
-                new Color(0, 0, 0, 115),
-                animRot,
-                origin,
-                spriteScale,
-                SpriteEffects.None,
-                0f);
-
-            sb.Draw(
-                tex,
-                mousePos + animOffset,
-                null,
-                Color.White,
-                animRot,
-                origin,
-                spriteScale,
-                SpriteEffects.None,
-                0f);
+            float spriteScale = S(54f) / Math.Max(1, tex.Width);
+            sb.Draw(tex, mousePos + animOffset + new Vector2(S(2f), S(3.5f)), null, new Color(0, 0, 0, 115), animRot, origin, spriteScale, SpriteEffects.None, 0f);
+            sb.Draw(tex, mousePos + animOffset, null, Color.White, animRot, origin, spriteScale, SpriteEffects.None, 0f);
         }
 
         private void UpdateCursorVisibility(Rectangle canvasRect, Vector2 mousePos)
@@ -1014,9 +723,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     GameMain.Instance.IsMouseVisible = !hidden;
                 }
             }
-            catch
-            {
-            }
+            catch { }
 
             try
             {
@@ -1041,19 +748,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     }
                 }
             }
-            catch
-            {
-            }
+            catch { }
         }
 
         private static void EnsureGuiCursorReflection()
         {
-            if (_guiCursorReflectionInitialized)
-            {
-                return;
-            }
-
+            if (_guiCursorReflectionInitialized) return;
             _guiCursorReflectionInitialized = true;
+
             try
             {
                 Type guiType = typeof(GUI);
@@ -1081,9 +783,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     }
                 }
             }
-            catch
-            {
-            }
+            catch { }
         }
 
         private static void EnsureCursorTexturesLoaded()
@@ -1097,12 +797,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             _cursorTexturesAttempted = true;
             GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd == null)
-            {
-                return;
-            }
+            if (gd == null) return;
 
-            string modRoot = ResolveModRootDirectory();
+            string modRoot = PluginEntry.GetModRootDirectory();
             string? path1 = FindModFile(modRoot, "Screwdriver.png", "Screwdriver_2.png");
             string? path2 = FindModFile(modRoot, "Screwdriver2.png", "Screwdriver2_2.png");
 
@@ -1118,50 +815,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             }
         }
 
-        private static string ResolveModRootDirectory()
-        {
-            try
-            {
-                string? fallbackByName = null;
-                foreach (ContentPackage pkg in ContentPackageManager.EnabledPackages.All)
-                {
-                    if (pkg == null || string.IsNullOrEmpty(pkg.Path)) continue;
-                    string? dir = Path.GetDirectoryName(Path.GetFullPath(pkg.Path));
-                    if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
-
-                    if (File.Exists(Path.Combine(dir, "Sprites", "PowerDistributor", "Screwdriver.png")) ||
-                        File.Exists(Path.Combine(dir, "Sprites", "PowerDistributor", "Screwdriver_2.png")) ||
-                        File.Exists(Path.Combine(dir, "CSharp", "Client", "Minigames", "Implementations", "StatusMonitor", "MonitorReconnectCablesMinigame.cs")))
-                    {
-                        return dir;
-                    }
-
-                    if (fallbackByName == null &&
-                        (pkg.Name.IndexOf("Repair Tasks Evolved", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                         pkg.Path.IndexOf("RTE", StringComparison.OrdinalIgnoreCase) >= 0))
-                    {
-                        fallbackByName = dir;
-                    }
-                }
-
-                if (fallbackByName != null)
-                {
-                    return fallbackByName;
-                }
-            }
-            catch
-            {
-            }
-
-            return Directory.GetCurrentDirectory();
-        }
-
         private static string? FindModFile(string modRoot, params string[] fileNames)
         {
-            if (string.IsNullOrEmpty(modRoot) || !Directory.Exists(modRoot))
-            {
-                return null;
-            }
+            if (string.IsNullOrEmpty(modRoot) || !Directory.Exists(modRoot)) return null;
 
             foreach (string fileName in fileNames)
             {
@@ -1181,9 +837,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                         return found;
                     }
                 }
-                catch
-                {
-                }
+                catch { }
             }
 
             return null;
@@ -1208,11 +862,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 bool alreadyHasAlpha = false;
                 for (int i = 0; i < pixelCount; i++)
                 {
-                    if (pixels[i].A < 250)
-                    {
-                        alreadyHasAlpha = true;
-                        break;
-                    }
+                    if (pixels[i].A < 250) { alreadyHasAlpha = true; break; }
                 }
 
                 if (!alreadyHasAlpha)
@@ -1221,18 +871,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     {
                         Color c = pixels[i];
                         int minChannel = Math.Min(c.R, Math.Min(c.G, c.B));
-                        if (minChannel >= 244)
-                        {
-                            pixels[i] = Color.Transparent;
-                        }
+                        if (minChannel >= 244) pixels[i] = Color.Transparent;
                         else if (minChannel >= 224)
                         {
                             float alpha = 1f - ((minChannel - 224f) / 20f);
-                            pixels[i] = new Color(
-                                (byte)(c.R * alpha),
-                                (byte)(c.G * alpha),
-                                (byte)(c.B * alpha),
-                                (byte)(alpha * 255f));
+                            pixels[i] = new Color((byte)(c.R * alpha), (byte)(c.G * alpha), (byte)(c.B * alpha), (byte)(alpha * 255f));
                         }
                     }
                     tex.SetData(pixels);
@@ -1244,23 +887,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     int rowOffset = y * width;
                     for (int x = 0; x < width; x++)
                     {
-                        if (pixels[rowOffset + x].A > 90)
-                        {
-                            int diag = x + y;
-                            if (diag < minDiag)
-                            {
-                                minDiag = diag;
-                            }
-                        }
+                        if (pixels[rowOffset + x].A > 90 && (x + y) < minDiag) minDiag = x + y;
                     }
                 }
 
                 if (minDiag < int.MaxValue)
                 {
-                    double sumX = 0.0;
-                    double sumY = 0.0;
+                    double sumX = 0.0, sumY = 0.0;
                     int count = 0;
-
                     for (int y = 0; y < height; y++)
                     {
                         int rowOffset = y * width;
@@ -1268,16 +902,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                         {
                             if (pixels[rowOffset + x].A > 90 && (x + y) <= minDiag + 3)
                             {
-                                sumX += x;
-                                sumY += y;
-                                count++;
+                                sumX += x; sumY += y; count++;
                             }
                         }
                     }
-
-                    topLeftTipOrigin = count > 0
-                        ? new Vector2((float)(sumX / count), (float)(sumY / count))
-                        : new Vector2(width * 0.112f, height * 0.175f);
+                    topLeftTipOrigin = count > 0 ? new Vector2((float)(sumX / count), (float)(sumY / count)) : new Vector2(width * 0.112f, height * 0.175f);
                 }
                 else
                 {
@@ -1305,15 +934,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 {
                     float t = ((x + y) / (float)(2 * (size - 1)));
                     float perp = MathF.Abs((x - y) * 0.5f);
-
                     Color col = Color.Transparent;
+
                     if (t >= 0.04f && t <= 0.48f)
                     {
                         float maxW = t < 0.14f ? t * 26f + 0.8f : 2.1f;
-                        if (perp <= maxW)
-                        {
-                            col = perp > maxW - 0.8f ? new Color(95, 106, 114, 255) : new Color(198, 210, 218, 255);
-                        }
+                        if (perp <= maxW) col = perp > maxW - 0.8f ? new Color(95, 106, 114, 255) : new Color(198, 210, 218, 255);
                     }
                     else if (t > 0.48f && t <= 0.56f && perp <= 6.2f)
                     {
@@ -1323,7 +949,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     {
                         col = perp > 3.8f ? new Color(110, 62, 18, 255) : new Color(224, 152, 42, 255);
                     }
-
                     pixels[y * size + x] = col;
                 }
             }
@@ -1346,9 +971,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             {
                 Vector2 rawJitter = Context.MotionTracker.MechanicalJitterPixels * 0.15f;
                 float maxJit = S(1.6f);
-                jitter = new Vector2(
-                    Math.Clamp(rawJitter.X, -maxJit, maxJit),
-                    Math.Clamp(rawJitter.Y, -maxJit, maxJit));
+                jitter = new Vector2(Math.Clamp(rawJitter.X, -maxJit, maxJit), Math.Clamp(rawJitter.Y, -maxJit, maxJit));
             }
 
             float tipX = anchorPos.X + S(16f) + (wireIndex % 2) * S(4f) + sway + jitter.X;
@@ -1356,12 +979,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             return new Vector2(tipX, tipY);
         }
 
-        private void GetLayout(
-            Rectangle canvas,
-            out Rectangle scopeRect,
-            out Rectangle busPanelRect,
-            out Rectangle termSwitchRect,
-            out Rectangle testBtn)
+        private void GetLayout(Rectangle canvas, out Rectangle scopeRect, out Rectangle busPanelRect, out Rectangle termSwitchRect, out Rectangle testBtn)
         {
             int padX = Si(6);
             int topPad = Si(5);
@@ -1370,11 +988,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             int btnH = Si(38);
             int bottomY = canvas.Bottom - btnH - Si(5);
             int panelTop = scopeRect.Bottom + Si(4);
-            busPanelRect = new Rectangle(
-                canvas.X + padX,
-                panelTop,
-                canvas.Width - padX * 2,
-                Math.Max(Si(58), bottomY - panelTop - Si(6)));
+            busPanelRect = new Rectangle(canvas.X + padX, panelTop, canvas.Width - padX * 2, Math.Max(Si(58), bottomY - panelTop - Si(6)));
 
             int innerTop = busPanelRect.Y + Si(5);
             int innerBottom = busPanelRect.Bottom - Si(5);
@@ -1398,16 +1012,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             string testLabel = T("rte.ui.mon_cab.test", "TESTAR BARRAMENTO");
             int testBtnSize = Math.Max(Si(42), btnH + Si(6));
             float textScale = 0.70f * Scale;
-            float labelW = MeasureLabelWidth(testLabel, textScale);
+            float labelW = MinigameRenderHelpers.MeasureSmallText(testLabel, textScale).X;
+            if (labelW <= 1f) labelW = S(115f);
+
             int testGroupW = testBtnSize + (int)MathF.Ceiling(S(4f) + labelW);
             int testX = Math.Max(termSwitchRect.Right + Si(8), canvas.Right - padX - testGroupW);
             int testCenterY = bottomY + btnH / 2;
 
-            testBtn = new Rectangle(
-                testX,
-                testCenterY - testBtnSize / 2,
-                Math.Max(Si(60), canvas.Right - padX - testX),
-                testBtnSize);
+            testBtn = new Rectangle(testX, testCenterY - testBtnSize / 2, Math.Max(Si(60), canvas.Right - padX - testX), testBtnSize);
         }
     }
 }

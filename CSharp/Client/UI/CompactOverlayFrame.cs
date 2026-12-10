@@ -28,6 +28,7 @@ namespace RepairTasksEvolved.Client.UI
         private static readonly Color VanillaHeaderIconPressedColor = new Color(130, 145, 138, 255);
         private static readonly Color VanillaDragHandleColor = new Color(169, 186, 178, 235);
         private static readonly Color VanillaDragHandleLockedColor = new Color(95, 108, 102, 130);
+        private static readonly Vector2 TextShadowOffset = new Vector2(1f, 1f);
 
         private static bool _isPositionLocked;
         private static Vector2? _lockedRelativeCenter;
@@ -61,7 +62,12 @@ namespace RepairTasksEvolved.Client.UI
         private readonly GUIFrame _canvasHolder;
 
         private string _statusText = string.Empty;
+        private string _cachedDefaultStatusText = string.Empty;
+        private int _lastSkillPct = -1;
+        private int _lastVibPct = -1;
+
         private bool _wasLeftDown;
+        private bool _isLeftMouseForwarded;
         private bool _wasRightDown;
         private bool _isRightMouseForwarded;
         private bool _wasEscapeDown;
@@ -70,7 +76,11 @@ namespace RepairTasksEvolved.Client.UI
         private int _lastTopBarHeight = -1;
 
         public static float EffectiveDisplayBoost => MinigameContext.DefaultDisplayBoost * GlobalSizeMultiplier;
-        private static float EffectiveScale => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * EffectiveDisplayBoost;
+
+        public static float ComputeUiScale(float displayBoost) =>
+            Math.Clamp(GUI.Scale, 0.85f, 1.5f) * displayBoost;
+
+        private static float EffectiveScale => ComputeUiScale(EffectiveDisplayBoost);
         private static float VanillaHudScale => Math.Clamp(GUI.Scale, 0.75f, 1.5f);
 
         public RepairSession Session => _session;
@@ -624,6 +634,22 @@ namespace RepairTasksEvolved.Client.UI
             backingField?.SetValue(null, null);
         }
 
+        private static GUIComponent? FindHoveredContextMenuChild(GUIComponent root, Point mousePt)
+        {
+            GUIComponent? deepest = null;
+            foreach (GUIComponent child in root.Children)
+            {
+                if (child == null || !child.Visible || child is GUIScissorComponent || !child.Rect.Contains(mousePt))
+                {
+                    continue;
+                }
+
+                GUIComponent? nested = FindHoveredContextMenuChild(child, mousePt);
+                deepest = nested ?? child;
+            }
+            return deepest;
+        }
+
         public void Update(float deltaTime)
         {
             if (ResolvedOutcome.HasValue)
@@ -687,9 +713,7 @@ namespace RepairTasksEvolved.Client.UI
 
             if (activeMenu != null && activeMenu.Rect.Contains(mousePt))
             {
-                GUIComponent? hoveredMenuChild = activeMenu.GetAllChildren()
-                    .LastOrDefault(c => c != null && c.Visible && c is not GUIScissorComponent && c.Rect.Contains(mousePt));
-                GUI.MouseOn = hoveredMenuChild ?? activeMenu;
+                GUI.MouseOn = FindHoveredContextMenuChild(activeMenu, mousePt) ?? activeMenu;
             }
             else if (activeMenu == null && (_rootFrame.Rect.Contains(mousePt) || GUI.IsMouseOn(_dragHandle)))
             {
@@ -767,15 +791,20 @@ namespace RepairTasksEvolved.Client.UI
                     !_settingsButton.Rect.Contains(mousePt) &&
                     canvasRect.Contains(mousePt))
                 {
+                    _isLeftMouseForwarded = true;
                     _minigame.OnMouseDown(MinigameMouseButton.Left, mousePos, canvasRect);
                 }
             }
             else if (!leftDown && _wasLeftDown)
             {
-                Vector2 clampedPos = new Vector2(
-                    Math.Clamp(mousePos.X, canvasRect.Left, canvasRect.Right),
-                    Math.Clamp(mousePos.Y, canvasRect.Top, canvasRect.Bottom));
-                _minigame.OnMouseUp(MinigameMouseButton.Left, clampedPos, canvasRect);
+                if (_isLeftMouseForwarded)
+                {
+                    _isLeftMouseForwarded = false;
+                    Vector2 clampedPos = new Vector2(
+                        Math.Clamp(mousePos.X, canvasRect.Left, canvasRect.Right),
+                        Math.Clamp(mousePos.Y, canvasRect.Top, canvasRect.Bottom));
+                    _minigame.OnMouseUp(MinigameMouseButton.Left, clampedPos, canvasRect);
+                }
             }
             _wasLeftDown = leftDown;
 
@@ -792,9 +821,22 @@ namespace RepairTasksEvolved.Client.UI
 
             _minigame.Update(deltaTime, canvasRect, mousePos);
 
-            _statusText = !string.IsNullOrEmpty(_minigame.StatusReadout)
-                ? _minigame.StatusReadout
-                : string.Format("SKL {0}% | VIB {1}%", (int)(_context.EffectiveSkillFactor * 100), (int)(_context.SubmarineInstability * 100));
+            if (!string.IsNullOrEmpty(_minigame.StatusReadout))
+            {
+                _statusText = _minigame.StatusReadout;
+            }
+            else
+            {
+                int skillPct = (int)(_context.EffectiveSkillFactor * 100f);
+                int vibPct = (int)(_context.SubmarineInstability * 100f);
+                if (skillPct != _lastSkillPct || vibPct != _lastVibPct)
+                {
+                    _lastSkillPct = skillPct;
+                    _lastVibPct = vibPct;
+                    _cachedDefaultStatusText = $"SKL {skillPct}% | VIB {vibPct}%";
+                }
+                _statusText = _cachedDefaultStatusText;
+            }
 
             if (_minigame.PendingOutcome.HasValue)
             {
@@ -838,46 +880,27 @@ namespace RepairTasksEvolved.Client.UI
             }
         }
 
-        private static GUIFont? SelectCrispFont(float desiredPixelHeight, out float drawScale)
+        internal static GUIFont? SelectNativeFontForHeight(float desiredPixelHeight, out float drawScale)
         {
-            GUIFont?[] candidates =
-            {
-                GUIStyle.SmallFont,
-                GUIStyle.Font,
-                GUIStyle.SubHeadingFont,
-                GUIStyle.LargeFont
-            };
-
             GUIFont? chosen = null;
             float chosenHeight = 0f;
 
-            for (int i = 0; i < candidates.Length; i++)
+            if (EvaluateFontCandidate(GUIStyle.SmallFont, desiredPixelHeight, ref chosen, ref chosenHeight))
             {
-                GUIFont? candidate = candidates[i];
-                if (candidate == null) continue;
-
-                float nativeHeight = candidate.MeasureString("Ag").Y;
-                if (nativeHeight <= 1f) continue;
-
-                if (chosen == null)
-                {
-                    chosen = candidate;
-                    chosenHeight = nativeHeight;
-                }
-
-                if (nativeHeight >= desiredPixelHeight * 0.96f)
-                {
-                    chosen = candidate;
-                    chosenHeight = nativeHeight;
-                    break;
-                }
-
-                if (nativeHeight > chosenHeight)
-                {
-                    chosen = candidate;
-                    chosenHeight = nativeHeight;
-                }
+                drawScale = Math.Clamp(desiredPixelHeight / chosenHeight, 0.45f, 1.02f);
+                return chosen;
             }
+            if (EvaluateFontCandidate(GUIStyle.Font, desiredPixelHeight, ref chosen, ref chosenHeight))
+            {
+                drawScale = Math.Clamp(desiredPixelHeight / chosenHeight, 0.45f, 1.02f);
+                return chosen;
+            }
+            if (EvaluateFontCandidate(GUIStyle.SubHeadingFont, desiredPixelHeight, ref chosen, ref chosenHeight))
+            {
+                drawScale = Math.Clamp(desiredPixelHeight / chosenHeight, 0.45f, 1.02f);
+                return chosen;
+            }
+            EvaluateFontCandidate(GUIStyle.LargeFont, desiredPixelHeight, ref chosen, ref chosenHeight);
 
             if (chosen == null || chosenHeight <= 1f)
             {
@@ -887,6 +910,26 @@ namespace RepairTasksEvolved.Client.UI
 
             drawScale = Math.Clamp(desiredPixelHeight / chosenHeight, 0.45f, 1.02f);
             return chosen;
+        }
+
+        private static bool EvaluateFontCandidate(
+            GUIFont? candidate,
+            float desiredPixelHeight,
+            ref GUIFont? chosen,
+            ref float chosenHeight)
+        {
+            if (candidate == null) return false;
+
+            float nativeHeight = candidate.MeasureString("Ag").Y;
+            if (nativeHeight <= 1f) return false;
+
+            if (chosen == null || nativeHeight > chosenHeight)
+            {
+                chosen = candidate;
+                chosenHeight = nativeHeight;
+            }
+
+            return nativeHeight >= desiredPixelHeight * 0.96f;
         }
 
         private void DrawHeaderIcons(SpriteBatch sb)
@@ -974,7 +1017,7 @@ namespace RepairTasksEvolved.Client.UI
             {
                 float legacyScale = Math.Clamp(GUI.Scale, 0.85f, 1.35f) * GlobalSizeMultiplier;
                 float desiredHeight = baseSubHeading.MeasureString("Ag").Y * legacyScale;
-                GUIFont? titleFont = SelectCrispFont(desiredHeight, out float scale);
+                GUIFont? titleFont = SelectNativeFontForHeight(desiredHeight, out float scale);
 
                 if (titleFont != null)
                 {
@@ -992,7 +1035,7 @@ namespace RepairTasksEvolved.Client.UI
                         MathF.Round(rootRect.Center.X - measured.X * 0.5f),
                         MathF.Round(titleCenterY - measured.Y * 0.5f));
 
-                    titleFont.DrawString(sb, _titleText, titlePos + new Vector2(1f, 1f), Color.Black * 0.75f, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+                    titleFont.DrawString(sb, _titleText, titlePos + TextShadowOffset, Color.Black * 0.75f, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
                     titleFont.DrawString(sb, _titleText, titlePos, MinigameRenderHelpers.HeadingVanilla, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
                 }
             }
@@ -1001,7 +1044,7 @@ namespace RepairTasksEvolved.Client.UI
             if (baseSmall != null)
             {
                 float desiredFooterHeight = baseSmall.MeasureString("Ag").Y * (0.74f * EffectiveScale);
-                GUIFont? footerFont = SelectCrispFont(desiredFooterHeight, out float footerScale);
+                GUIFont? footerFont = SelectNativeFontForHeight(desiredFooterHeight, out float footerScale);
 
                 if (footerFont != null)
                 {

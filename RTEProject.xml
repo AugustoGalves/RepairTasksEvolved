@@ -1453,42 +1453,18 @@ namespace RepairTasksEvolved.Server
                 return false;
             }
 
-            Reactor? reactor = item.GetComponent<Reactor>();
-            if (reactor != null)
+            if (item.GetComponent<Reactor>() is Reactor reactor)
             {
-                if (reactor.FissionRate > 1.0f || reactor.Voltage > LiveVoltageThreshold)
-                {
-                    return true;
-                }
+                return !MathUtils.NearlyEqual(reactor.CurrPowerConsumption, 0.0f, LiveVoltageThreshold);
             }
 
-            PowerContainer? battery = item.GetComponent<PowerContainer>();
-            if (battery != null)
+            if (item.GetComponent<Powered>() is Powered powered)
             {
-                if (battery.Charge > 0.05f || battery.Voltage > LiveVoltageThreshold)
-                {
-                    return true;
-                }
+                return powered.Voltage >= LiveVoltageThreshold;
             }
 
-            PowerTransfer? transfer = item.GetComponent<PowerTransfer>();
-            if (transfer != null)
-            {
-                if (transfer.Voltage > LiveVoltageThreshold || (transfer.HasPower && transfer.PowerLoad > 0.1f))
-                {
-                    return true;
-                }
-            }
-
-            foreach (Powered powered in item.GetComponents<Powered>())
-            {
-                if (powered.Voltage > LiveVoltageThreshold)
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            // Espelha Repairable.CheckCharacterSuccess: sem componente Powered, não há isenção de item desenergizado.
+            return true;
         }
     }
 }
@@ -2611,18 +2587,6 @@ FodyWeavers.xsd
 # tmp/
 </file>
 
-<file path="ModSettings.xml">
-<?xml version="1.0" encoding="utf-8"?>
-<RepairTasksEvolvedSettings
-  UnmoddedPolicy="AllowVanilla"
-  EnableHighSkillBypass="true"
-  BypassMinConditionFraction="0.40"
-  BypassMinSkillSurplus="30"
-  SubmarineMotionMultiplier="1.0"
-  EnableElectricalShockOnFailure="true"
-  HandshakeTimeoutSeconds="12" />
-</file>
-
 <file path="README.md">
 # Repair Tasks Evolved
 
@@ -2734,6 +2698,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         private bool _isConnected;
         private float _completeDelayTimer;
         private bool _completedTriggered;
+        private bool _testSucceeded;
 
         protected virtual int GridSize => 5;
         protected virtual int InletRow => 2;
@@ -2765,6 +2730,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             _isConnected = false;
             _completeDelayTimer = 0f;
             _completedTriggered = false;
+            _testSucceeded = false;
 
             GenerateSolvableGrid();
             _isConnected = RecomputeHydraulicState();
@@ -2992,28 +2958,62 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             return reachedOutlet;
         }
 
-        public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
+        private void TriggerPressureTest()
         {
             if (_completedTriggered)
             {
                 return;
             }
 
-            if (_isConnected)
+            _isConnected = RecomputeHydraulicState();
+            _completedTriggered = true;
+            _completeDelayTimer = 0f;
+            _testSucceeded = _isConnected;
+
+            if (_testSucceeded)
             {
-                _completeDelayTimer += deltaTime;
-                if (_completeDelayTimer >= 0.40f)
+                Context.Audio.PlayBeepSuccess();
+            }
+            else
+            {
+                Context.Audio.PlayBuzzError();
+            }
+
+            UpdateStatusReadout();
+        }
+
+        public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
+        {
+            if (!_completedTriggered)
+            {
+                return;
+            }
+
+            _completeDelayTimer += deltaTime;
+            if (_completeDelayTimer >= 0.35f)
+            {
+                if (_testSucceeded)
                 {
-                    _completedTriggered = true;
                     CompleteSuccess();
+                }
+                else
+                {
+                    CompleteFailure();
                 }
             }
         }
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_completedTriggered || _isConnected || button != MinigameMouseButton.Left)
+            if (_completedTriggered || button != MinigameMouseButton.Left)
             {
+                return;
+            }
+
+            GetLayout(canvasRect, out _, out _, out Rectangle testBtn);
+            if (testBtn.Contains(mousePos))
+            {
+                TriggerPressureTest();
                 return;
             }
 
@@ -3022,7 +3022,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public override void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_completedTriggered || _isConnected || scrollDelta == 0)
+            if (_completedTriggered || scrollDelta == 0)
             {
                 return;
             }
@@ -3034,7 +3034,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         private void TryRotateCellAt(Vector2 mousePos, Rectangle canvasRect, int step)
         {
             Vector2 jitter = GetJitterOffset();
-            GetLayout(canvasRect, out Rectangle[,] cells, out _);
+            GetLayout(canvasRect, out Rectangle[,] cells, out _, out _);
 
             int size = GridSize;
             for (int r = 0; r < size; r++)
@@ -3059,15 +3059,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            GetLayout(canvasRect, out Rectangle[,] cells, out Rectangle gridBounds);
+            GetLayout(canvasRect, out Rectangle[,] cells, out Rectangle gridBounds, out Rectangle testBtn);
             Vector2 jitter = GetJitterOffset();
+
+            Color frameBorder = (_completedTriggered && !_testSucceeded)
+                ? MinigameRenderHelpers.CriticalRed
+                : MinigameRenderHelpers.BorderSteel;
 
             var frameRect = new Rectangle(
                 gridBounds.X - Si(3) + (int)jitter.X,
                 gridBounds.Y - Si(3) + (int)jitter.Y,
                 gridBounds.Width + Si(6),
                 gridBounds.Height + Si(6));
-            MinigameRenderHelpers.DrawPanelBox(sb, frameRect, MinigameRenderHelpers.RecessBg, MinigameRenderHelpers.BorderSteel, 1);
+            MinigameRenderHelpers.DrawPanelBox(sb, frameRect, MinigameRenderHelpers.RecessBg, frameBorder, 1);
 
             int pipeThick = Math.Max(6, Si(BasePipeThickness));
             int casingThick = pipeThick + Math.Max(2, Si(2));
@@ -3109,7 +3113,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                     Rectangle rect = OffsetRect(cells[r, c], jitter);
                     bool locked = _locked[r, c];
                     bool filled = _waterFilled[r, c];
-                    bool hovered = !locked && !_isConnected && rect.Contains(mousePos);
+                    bool hovered = !locked && !_completedTriggered && rect.Contains(mousePos);
 
                     Color border = _isConnected && filled
                         ? MinigameRenderHelpers.NominalGreen
@@ -3144,6 +3148,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                     }
                 }
             }
+
+            string testLabel = T("rte.ui.pipe.test_btn", "TEST / PRESSURIZE");
+            Color btnAccent = _completedTriggered && !_testSucceeded
+                ? MinigameRenderHelpers.CriticalRed
+                : (_isConnected ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert);
+
+            MinigameRenderHelpers.DrawActionButton(
+                sb,
+                testBtn,
+                testLabel,
+                mousePos,
+                btnAccent,
+                enabled: !_completedTriggered,
+                styleName: "GUIButton");
         }
 
         private static void DrawHorizontalStub(SpriteBatch sb, int xStart, int xEnd, int centerY, int thickness, Color color)
@@ -3203,6 +3221,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         private void UpdateStatusReadout()
         {
+            if (_completedTriggered && !_testSucceeded)
+            {
+                StatusReadout = T("rte.ui.pipe.test_failed", "PRESSURE LOSS - OPEN CIRCUIT");
+                return;
+            }
+
             string fallback = _isConnected ? "FLOW: CONNECTED" : "CONNECT: IN -> OUT";
             string key = _isConnected ? ConnectedLocalizationKey : ConnectLocalizationKey;
             LocalizedString loc = TextManager.Get(key);
@@ -3213,24 +3237,28 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             StatusReadout = loc.Loaded ? loc.Value : fallback;
         }
 
-        private void GetLayout(Rectangle canvas, out Rectangle[,] cells, out Rectangle gridBounds)
+        private void GetLayout(Rectangle canvas, out Rectangle[,] cells, out Rectangle gridBounds, out Rectangle testBtn)
         {
             int size = GridSize;
             cells = new Rectangle[size, size];
 
             int sideMargin = Si(58);
-            int vertMargin = Si(12);
+            int topPad = Si(6);
+            int bottomPad = Si(4);
+            int btnH = Math.Max(Si(20), Si(22));
+            int btnGap = Si(6);
+
             int minAvail = Si(84);
             int availW = Math.Max(minAvail, canvas.Width - sideMargin);
-            int availH = Math.Max(minAvail, canvas.Height - vertMargin);
+            int gridAreaH = Math.Max(minAvail, canvas.Height - topPad - bottomPad - btnH - btnGap);
 
-            int maxGridSide = Math.Min(availW, availH);
+            int maxGridSide = Math.Min(availW, gridAreaH);
             int gap = Math.Max(1, Si(2));
             int cellSize = Math.Max(Si(BaseMinCellSize), (maxGridSide - gap * (size - 1)) / size);
 
             int totalSide = cellSize * size + gap * (size - 1);
             int startX = canvas.Center.X - totalSide / 2;
-            int startY = canvas.Center.Y - totalSide / 2;
+            int startY = canvas.Y + topPad + (gridAreaH - totalSide) / 2;
 
             gridBounds = new Rectangle(startX, startY, totalSide, totalSide);
 
@@ -3245,6 +3273,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                         cellSize);
                 }
             }
+
+            int btnW = Math.Max(totalSide, Math.Min(canvas.Width - Si(16), Si(180)));
+            testBtn = new Rectangle(
+                canvas.Center.X - btnW / 2,
+                canvas.Bottom - bottomPad - btnH,
+                btnW,
+                btnH);
         }
     }
 }
@@ -4916,6 +4951,18 @@ copyright holder.
 This is a custom proprietary license. It is not an open-source
 license and does not grant general rights to redistribute or publish
 RTE or derivative versions.
+</file>
+
+<file path="ModSettings.xml">
+<?xml version="1.0" encoding="utf-8"?>
+<RepairTasksEvolvedSettings
+  UnmoddedPolicy="KickClient"
+  EnableHighSkillBypass="true"
+  BypassMinConditionFraction="0.40"
+  BypassMinSkillSurplus="30"
+  SubmarineMotionMultiplier="1.0"
+  EnableElectricalShockOnFailure="true"
+  HandshakeTimeoutSeconds="45" />
 </file>
 
 <file path="RunConfig.xml">
@@ -9378,13 +9425,15 @@ namespace RepairTasksEvolved.Server
     {
         private const int VanillaFailureMultiplier = 2;
 
-        private static readonly Identifier ElectricShockId = "electricshock".ToIdentifier();
-        private static readonly Identifier BurnId = "burn".ToIdentifier();
-        private static readonly Identifier StunId = "stun".ToIdentifier();
-
         public static void ApplyFailurePenalty(Item item, Repairable repairable, Character? character)
         {
             if (item == null || item.Removed || character == null || character.Removed || character.IsDead)
+            {
+                return;
+            }
+
+            // Espelha Repairable.CheckCharacterSuccess (vanilla).
+            if (!repairable.HasAnyStatusEffects)
             {
                 return;
             }
@@ -9395,8 +9444,6 @@ namespace RepairTasksEvolved.Server
                 return;
             }
 
-            // Assim como no vanilla (Repairable.CheckCharacterSuccess), apenas itens elétricos
-            // deixam de aplicar OnFailure quando desenergizados ou com o choque desativado.
             bool isElectrical = repairable.RequiredSkills.Any(s => s != null && s.Identifier == "electrical");
             if (isElectrical)
             {
@@ -9406,29 +9453,30 @@ namespace RepairTasksEvolved.Server
                 }
             }
 
-            bool hasNativeFailureEffect = repairable.statusEffectLists != null &&
-                                          repairable.statusEffectLists.TryGetValue(ActionType.OnFailure, out var effects) &&
-                                          effects.Count > 0;
+            Holdable? holdable = bestRepairItem?.GetComponent<Holdable>();
+            bool hasNativeFailure = repairable.HasStatusEffectsOfType(ActionType.OnFailure) ||
+                                    (holdable != null && holdable.HasStatusEffectsOfType(ActionType.OnFailure));
 
-            if (hasNativeFailureEffect)
+            // Sem efeito OnFailure nativo no item/ferramenta, o vanilla não aplica choque.
+            if (!hasNativeFailure)
             {
-                for (int i = 0; i < VanillaFailureMultiplier; i++)
+                return;
+            }
+
+            for (int i = 0; i < VanillaFailureMultiplier; i++)
+            {
+                ApplyStatusEffectsAndSync(repairable, ActionType.OnFailure, character);
+                if (holdable != null)
                 {
-                    ApplyStatusEffectsAndSync(repairable, ActionType.OnFailure, character);
-                    if (bestRepairItem != null && bestRepairItem.GetComponent<Holdable>() is Holdable holdable)
-                    {
-                        ApplyStatusEffectsAndSync(holdable, ActionType.OnFailure, character);
-                    }
+                    ApplyStatusEffectsAndSync(holdable, ActionType.OnFailure, character);
                 }
-                return;
             }
 
-            if (!ModSettings.Current.EnableElectricalShockOnFailure || !ElectricalStateInspector.IsEnergized(item))
+            ApplyStatusEffectsAndSync(repairable, ActionType.OnUse, character);
+            if (holdable != null)
             {
-                return;
+                ApplyStatusEffectsAndSync(holdable, ActionType.OnUse, character);
             }
-
-            ApplyNativeFallbackShock(character);
         }
 
         private static Item? GetBestRepairItem(Character character, Repairable repairable)
@@ -9441,44 +9489,20 @@ namespace RepairTasksEvolved.Server
 
         private static void ApplyStatusEffectsAndSync(ItemComponent ic, ActionType actionType, Character character)
         {
+            if (!ic.HasStatusEffectsOfType(actionType))
+            {
+                return;
+            }
+
             ic.ApplyStatusEffects(actionType, 1.0f, character);
 #if SERVER
-            if (GameMain.NetworkMember is { IsServer: true } && ic.HasStatusEffectsOfType(actionType))
+            if (GameMain.NetworkMember is { IsServer: true })
             {
                 GameMain.NetworkMember.CreateEntityEvent(
                     ic.Item,
                     new Item.ApplyStatusEffectEventData(actionType, ic, character));
             }
 #endif
-        }
-
-        private static void ApplyNativeFallbackShock(Character character)
-        {
-            if (character.CharacterHealth == null || character.AnimController?.MainLimb == null)
-            {
-                return;
-            }
-
-            Limb targetLimb = character.AnimController.MainLimb;
-            float repairFailMultiplier = GameMain.GameSession?.Campaign is CampaignMode campaign
-                ? campaign.Settings.RepairFailMultiplier
-                : 1.0f;
-
-            if (AfflictionPrefab.Prefabs.TryGet(ElectricShockId, out AfflictionPrefab? shockPrefab) ||
-                AfflictionPrefab.Prefabs.TryGet(BurnId, out shockPrefab))
-            {
-                if (shockPrefab != null)
-                {
-                    Affliction shock = shockPrefab.Instantiate(18f * repairFailMultiplier * VanillaFailureMultiplier);
-                    character.CharacterHealth.ApplyAffliction(targetLimb, shock, allowStacking: true);
-                }
-            }
-
-            if (AfflictionPrefab.Prefabs.TryGet(StunId, out AfflictionPrefab? stunPrefab) && stunPrefab != null)
-            {
-                Affliction stun = stunPrefab.Instantiate(2.5f * VanillaFailureMultiplier);
-                character.CharacterHealth.ApplyAffliction(targetLimb, stun, allowStacking: true);
-            }
         }
     }
 }
@@ -9676,7 +9700,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
 
         public override void OnKeyDown(Keys key)
         {
-            if (key == Keys.Space || key == Keys.Enter)
+            if (key == Keys.Space)
             {
                 AttemptCouplingLock();
             }
@@ -14258,17 +14282,36 @@ namespace RepairTasksEvolved.Server
 
   <!-- 5.2 Navigation Terminal: Гироскоп ИНС (NavCalibrateGyroscopeMinigame) -->
   <rte.ui.nav_gyro.status>ДРЕЙФ Δψ/Δt: {0:+0.0;-0.0;0.0}°/м</rte.ui.nav_gyro.status>
+  <rte.ui.nav_gyro.dial_torque>МОМЕНТ</rte.ui.nav_gyro.dial_torque>
+  <rte.ui.nav_gyro.dial_pitch>ТАНГАЖ</rte.ui.nav_gyro.dial_pitch>
+  <rte.ui.nav_gyro.dial_roll>КРЕН</rte.ui.nav_gyro.dial_roll>
+  <rte.ui.nav_gyro.clamping>БЛОКИРОВКА...</rte.ui.nav_gyro.clamping>
+  <rte.ui.nav_gyro.slip>СРЫВ КАРДАНА</rte.ui.nav_gyro.slip>
   <rte.ui.nav_gyro.lock_ok>ЗАБЛОК. КАРДАН [OK]</rte.ui.nav_gyro.lock_ok>
   <rte.ui.nav_gyro.lock>ЗАБЛОК. КАРДАН</rte.ui.nav_gyro.lock>
 
   <!-- 5.2 Navigation Terminal: Триангуляция сонара (NavAlignCoordinatesMinigame) -->
   <rte.ui.nav_coord.echoes>T1:{0}мс | T2:{1}мс</rte.ui.nav_coord.echoes>
   <rte.ui.nav_coord.status>c={0:0}м/с d=c·Δt/2</rte.ui.nav_coord.status>
+  <rte.ui.nav_coord.lock>ЗАФИКС. ПОЗ.</rte.ui.nav_coord.lock>
 
   <!-- 5.2 Navigation Terminal: Пайка ИС (NavReconnectComponentsMinigame) -->
-  <rte.ui.nav_comp.status>ЭВТЕКТИКА: 185-225°C</rte.ui.nav_comp.status>
-  <rte.ui.nav_comp.hint>КОЛЕСО/Q-E: ПОВОРОТ КЛЮЧА | УДЕРЖ.: ПАЙКА</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.status>ЭВТЕКТИКА: 183-228°C</rte.ui.nav_comp.status>
+  <rte.ui.nav_comp.hint>КОЛЕСО/Q-E: ПОВОРОТ | УДЕРЖ.: ПАЙКА</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.hint_fine>ТОЧНЫЙ НАГРЕВ (SHIFT) | 183-228°C</rte.ui.nav_comp.hint_fine>
   <rte.ui.nav_comp.socket>СОКЕТ U{0}</rte.ui.nav_comp.socket>
+  <rte.ui.nav_comp.overheat_bar>ПЕРЕГРЕВ!</rte.ui.nav_comp.overheat_bar>
+  <rte.ui.nav_comp.release_bar>ОТПУСКАЙТЕ!</rte.ui.nav_comp.release_bar>
+  <rte.ui.nav_comp.status_release>ЭВТЕКТИКА: ОТПУСКАЙТЕ!</rte.ui.nav_comp.status_release>
+  <rte.ui.nav_comp.status_overheat>ПЕРЕГРЕВ! ПЕРЕПАЯТЬ</rte.ui.nav_comp.status_overheat>
+  <rte.ui.nav_comp.status_trip>ТЕРМОЗАЩИТА!</rte.ui.nav_comp.status_trip>
+  <rte.ui.nav_comp.status_wrong_sock>НЕВЕРНЫЙ СОКЕТ</rte.ui.nav_comp.status_wrong_sock>
+  <rte.ui.nav_comp.status_hold_more>ДЕРЖИТЕ ДОЛЬШЕ</rte.ui.nav_comp.status_hold_more>
+  <rte.ui.nav_comp.status_align>ПОВЕРНИТЕ (Q/E)</rte.ui.nav_comp.status_align>
+  <rte.ui.nav_comp.status_done>ПАЙКА ПРОВЕРЕНА [OK]</rte.ui.nav_comp.status_done>
+  <rte.ui.nav_comp.status_fail>ПЛАТА ПОВРЕЖДЕНА</rte.ui.nav_comp.status_fail>
+  <rte.ui.nav_comp.lbl_ready>ГОТОВО</rte.ui.nav_comp.lbl_ready>
+  <rte.ui.nav_comp.lbl_rotate>ПОВЕРНУТЬ</rte.ui.nav_comp.lbl_rotate>
 
   <!-- 5.3 Power Distributor: Трёхфазная шина (DistReconnectWiresMinigame) -->
   <rte.ui.dist_wire.in_bus>ВХ. ШИНА</rte.ui.dist_wire.in_bus>
@@ -14277,6 +14320,7 @@ namespace RepairTasksEvolved.Server
 
   <!-- 5.3 Power Distributor: Динамометрический ключ (DistTightenTerminalsMinigame) -->
   <rte.ui.dist_term.status>КЛЕММЫ:{0}/4 | T{1}: {2:0}-{3:0}Н·м</rte.ui.dist_term.status>
+  <rte.ui.dist_term.complete>КРЕСТ-НАКРЕСТ: 1 &gt; 3 &gt; 2 &gt; 4 (ГОТОВО)</rte.ui.dist_term.complete>
   <rte.ui.dist_term.target_lug>ЦЕЛЬ T{0}: {1:0.0} - {2:0.0} Н·м</rte.ui.dist_term.target_lug>
   <rte.ui.dist_term.click>ЩЕЛЧОК!</rte.ui.dist_term.click>
 
@@ -14307,18 +14351,37 @@ namespace RepairTasksEvolved.Server
 
   <!-- 5.8 Oxygen Generator: Газовая смесь O2 / N2 (O2CalibrateMixMinigame) -->
   <rte.ui.o2_mix.o2>O2 В ОТСЕКЕ: {0:0.0}% (ЦЕЛЬ 21.0%)</rte.ui.o2_mix.o2>
-  <rte.ui.o2_mix.h2>ВОДОРОД H2: {0:0.1}% (ПРЕД &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.o2_short>O2: {0:0.0}% (21.0%)</rte.ui.o2_mix.o2_short>
+  <rte.ui.o2_mix.o2_ok>O2: {0:0.0}% [OK]</rte.ui.o2_mix.o2_ok>
+  <rte.ui.o2_mix.h2>ВОДОРОД H2: {0:0.0}% (ПРЕД &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.h2_short>H2: {0:0.0}% (&lt; 4.0%)</rte.ui.o2_mix.h2_short>
+  <rte.ui.o2_mix.h2_hazard>H2: {0:0.0}% [ОПАСНО]</rte.ui.o2_mix.h2_hazard>
   <rte.ui.o2_mix.current>ТОК</rte.ui.o2_mix.current>
   <rte.ui.o2_mix.diluent>РАЗБАВИТЕЛЬ</rte.ui.o2_mix.diluent>
   <rte.ui.o2_mix.recomb_on>РЕКОМБИНАТОР H2: ВКЛ</rte.ui.o2_mix.recomb_on>
   <rte.ui.o2_mix.recomb_off>РЕКОМБИНАТОР H2: ВЫКЛ</rte.ui.o2_mix.recomb_off>
+  <rte.ui.o2_mix.recomb_short>РЕКОМБ. H2</rte.ui.o2_mix.recomb_short>
+  <rte.ui.o2_mix.recomb_tiny>РЕКОМБ.</rte.ui.o2_mix.recomb_tiny>
   <rte.ui.o2_mix.release_ok>ПОДАТЬ СМЕСЬ [OK]</rte.ui.o2_mix.release_ok>
   <rte.ui.o2_mix.release>ПОДАТЬ СМЕСЬ</rte.ui.o2_mix.release>
+  <rte.ui.o2_mix.fault_both>O2 И H2 ВНЕ НОРМЫ</rte.ui.o2_mix.fault_both>
+  <rte.ui.o2_mix.fault_h2>ОПАСНОСТЬ H2! (&gt;= 4.0%)</rte.ui.o2_mix.fault_h2>
+  <rte.ui.o2_mix.fault_low>O2 СЛИШКОМ НИЗКИЙ</rte.ui.o2_mix.fault_low>
+  <rte.ui.o2_mix.fault_high>O2 СЛИШКОМ ВЫСОКИЙ</rte.ui.o2_mix.fault_high>
+  <rte.ui.o2_mix.hint>ТЯНИТЕ/КОЛЕСО | SHIFT: ТОЧНО</rte.ui.o2_mix.hint>
+  <rte.ui.o2_mix.hint_fine>ТОЧНЫЙ ШАГ (SHIFT) | 1 ЕД.</rte.ui.o2_mix.hint_fine>
+  <rte.ui.o2_mix.hint_ready>СМЕСЬ В НОРМЕ | ГОТОВО</rte.ui.o2_mix.hint_ready>
+  <rte.ui.o2_mix.status_done>СМЕСЬ ПОДАНА [OK]</rte.ui.o2_mix.status_done>
+  <rte.ui.o2_mix.status_fail>СБОЙ ВЕНТИЛЯЦИИ</rte.ui.o2_mix.status_fail>
 
   <!-- 5.8 Oxygen Generator: Герметизация высокого давления (O2SealLeaksMinigame) -->
   <rte.ui.o2_seal.status_init>ШАГ 1: ПОДГОТОВКА ПРОКЛАДКИ</rte.ui.o2_seal.status_init>
   <rte.ui.o2_seal.status_test>ГЕРМЕТИЧНОСТЬ: {0:0.0}/20б</rte.ui.o2_seal.status_test>
   <rte.ui.o2_seal.status_prog>ПРОКЛ.:{0}/3 | БОЛТЫ:{1}/4</rte.ui.o2_seal.status_prog>
+  <rte.ui.o2_seal.st_scrape>СНЯТИЕ: {0}/{1}</rte.ui.o2_seal.st_scrape>
+  <rte.ui.o2_seal.st_clean>ОЧИСТКА: {0}/{1}</rte.ui.o2_seal.st_clean>
+  <rte.ui.o2_seal.st_ptfe>УЛОЖИТЬ ПТФЭ</rte.ui.o2_seal.st_ptfe>
+  <rte.ui.o2_seal.st_bolts>ЗАТЯЖКА: {0}/4</rte.ui.o2_seal.st_bolts>
   <rte.ui.o2_seal.prep_0>1. УДАЛИТЬ СТАРУЮ ПРОКЛАДКУ</rte.ui.o2_seal.prep_0>
   <rte.ui.o2_seal.prep_1>2. ОБЕЗЖИРИТЬ ФЛАНЕЦ (O2)</rte.ui.o2_seal.prep_1>
   <rte.ui.o2_seal.prep_2>3. УЛОЖИТЬ КОЛЬЦО ПТФЭ</rte.ui.o2_seal.prep_2>
@@ -14326,6 +14389,25 @@ namespace RepairTasksEvolved.Server
   <rte.ui.o2_seal.cross>КРЕСТ-НАКРЕСТ</rte.ui.o2_seal.cross>
   <rte.ui.o2_seal.testing>ТЕСТ 20 БАР ({0:0.0}/1.5с)...</rte.ui.o2_seal.testing>
   <rte.ui.o2_seal.test_btn>ТЕСТ ГЕРМЕТИЧНОСТИ (20 БАР)</rte.ui.o2_seal.test_btn>
+  <rte.ui.o2_seal.hint_scrape>УДЕРЖ. И СНИМИТЕ ПРОКЛАДКУ ({0})</rte.ui.o2_seal.hint_scrape>
+  <rte.ui.o2_seal.hint_clean>УДЕРЖ. И СМЫВАЙТЕ МАСЛО ({0})</rte.ui.o2_seal.hint_clean>
+  <rte.ui.o2_seal.hint_ptfe_move>ПЕРЕНЕСИТЕ КОЛЬЦО ПТФЭ НА ФЛАНЕЦ</rte.ui.o2_seal.hint_ptfe_move>
+  <rte.ui.o2_seal.hint_ptfe_click>КЛИК: УЛОЖИТЬ КОЛЬЦО ПТФЭ</rte.ui.o2_seal.hint_ptfe_click>
+  <rte.ui.o2_seal.hint_cross>УДЕРЖ. ЛЮБОЙ БОЛТ (КРЕСТ-НАКРЕСТ)</rte.ui.o2_seal.hint_cross>
+  <rte.ui.o2_seal.hint_opp>УДЕРЖ. ПРОТИВОП. БОЛТ</rte.ui.o2_seal.hint_opp>
+  <rte.ui.o2_seal.hint_valve>УДЕРЖ. КЛАПАН ДО 20 БАР</rte.ui.o2_seal.hint_valve>
+  <rte.ui.o2_seal.hint_release>В ЗЕЛЁНОЙ ЗОНЕ! ОТПУСТИТЕ</rte.ui.o2_seal.hint_release>
+  <rte.ui.o2_seal.hint_over>ПЕРЕДАВЛЕНИЕ! ОТПУСТИТЕ КЛАПАН</rte.ui.o2_seal.hint_over>
+  <rte.ui.o2_seal.hint_scan>ИЗОЛИРОВАНО | ПРОВЕРКА УТЕЧЕК</rte.ui.o2_seal.hint_scan>
+  <rte.ui.o2_seal.msg_center_ptfe>КЛИКНИТЕ НА ФЛАНЕЦ (ПТФЭ)</rte.ui.o2_seal.msg_center_ptfe>
+  <rte.ui.o2_seal.msg_low_press>УДЕРЖ. КЛАПАН ДО 20 БАР</rte.ui.o2_seal.msg_low_press>
+  <rte.ui.o2_seal.msg_overpress>ПЕРЕДАВЛЕНИЕ! СБРОС</rte.ui.o2_seal.msg_overpress>
+  <rte.ui.o2_seal.status_cross_fault>КРЕСТ-НАКРЕСТ! ПРОТИВОП. БОЛТ</rte.ui.o2_seal.status_cross_fault>
+  <rte.ui.o2_seal.status_done>ГЕРМЕТИЧНОСТЬ [OK]</rte.ui.o2_seal.status_done>
+  <rte.ui.o2_seal.status_fail>РАЗГЕРМЕТИЗАЦИЯ</rte.ui.o2_seal.status_fail>
+  <rte.ui.o2_seal.v_lock>ЗАКРЫТ</rte.ui.o2_seal.v_lock>
+  <rte.ui.o2_seal.v_open>ОТКРЫТ</rte.ui.o2_seal.v_open>
+  <rte.ui.o2_seal.v_shut>КЛАПАН</rte.ui.o2_seal.v_shut>
 
   <!-- 5.9 Nuclear Reactor: Диагностика датчиков (ReactorMinesweeperMinigame) -->
   <rte.ui.rx_minesweeper.header>ДИАГНОСТИКА ЗОНЫ</rte.ui.rx_minesweeper.header>
@@ -14574,7 +14656,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
 
         public override void OnKeyDown(Keys key)
         {
-            if (key == Keys.Space || key == Keys.Enter)
+            if (key == Keys.Space)
             {
                 OnConfirmShortcut();
             }
@@ -15690,11 +15772,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             public float Timer;
         }
 
+        private static GraphicsDevice? _renderDevice;
         private static Texture2D? _pixelTex;
         private static Texture2D? _circleTex;
         private static Texture2D? _glowTex;
         private static Texture2D? _sonarBgTex;
         private static Texture2D? _sweepFanTex;
+        private static Color? _cachedVanillaTextColor;
 
         private static readonly Color AbyssBg = new Color(10, 14, 16, 255);
         private static readonly Color CardBg = new Color(16, 20, 22, 248);
@@ -15746,6 +15830,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private PendingVisualState _visualState;
         private float _visualStateTimer;
         private Vector2 _outcomeCenterMeters;
+        private Rectangle _lastChartInner;
         private ClickRipple _clickRipple;
 
         private bool _hasFixCache;
@@ -15837,6 +15922,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             _visualState = PendingVisualState.None;
             _visualStateTimer = 0f;
             _outcomeCenterMeters = _trueFixMeters;
+            _lastChartInner = Rectangle.Empty;
             _clickRipple = default;
             Array.Clear(_sparks, 0, _sparks.Length);
 
@@ -15931,23 +16017,29 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         private static Color GetVanillaTextColor()
         {
+            if (_cachedVanillaTextColor.HasValue)
+            {
+                return _cachedVanillaTextColor.Value;
+            }
+
             Color fallback = new Color(228, 217, 167, 255);
+            Color resolved = fallback;
             object? raw = GUIStyle.TextColorNormal;
             if (raw is Color c)
             {
-                return c == default ? fallback : c;
+                resolved = c == default ? fallback : c;
             }
-
-            if (raw != null)
+            else if (raw != null)
             {
                 var prop = raw.GetType().GetProperty("Color") ?? raw.GetType().GetProperty("Value");
                 if (prop?.GetValue(raw) is Color extracted)
                 {
-                    return extracted == default ? fallback : extracted;
+                    resolved = extracted == default ? fallback : extracted;
                 }
             }
 
-            return fallback;
+            _cachedVanillaTextColor = resolved;
+            return resolved;
         }
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
@@ -16023,6 +16115,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
 
             Layout layout = ComputeLayout(canvasRect);
+            _lastChartInner = layout.ChartInner;
             UpdateHoveredBeacon(mousePos, layout);
 
             if (_draggingBeacon != 0 || _draggingScope != 0)
@@ -16114,6 +16207,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
 
             Layout layout = ComputeLayout(canvasRect);
+            _lastChartInner = layout.ChartInner;
 
             if (layout.B1Minus.Contains(mousePos)) { SetActiveAndAdjust(1, -RadiusStepMeters); return; }
             if (layout.B1Plus.Contains(mousePos)) { SetActiveAndAdjust(1, RadiusStepMeters); return; }
@@ -16133,6 +16227,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 _activeBeacon = 2;
                 _draggingScope = 2;
                 ApplyScopeDrag(2, mousePos, layout.B2Scope);
+                return;
+            }
+
+            if (layout.B1Card.Contains(mousePos))
+            {
+                if (_activeBeacon != 1)
+                {
+                    _activeBeacon = 1;
+                    Context.Audio.PlaySwitchToggle();
+                }
+                return;
+            }
+
+            if (layout.B2Card.Contains(mousePos))
+            {
+                if (_activeBeacon != 2)
+                {
+                    _activeBeacon = 2;
+                    Context.Audio.PlaySwitchToggle();
+                }
                 return;
             }
 
@@ -16249,7 +16363,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 return;
             }
 
-            TrySubmitFix(Rectangle.Empty);
+            TrySubmitFix(_lastChartInner);
         }
 
         private void TrySubmitFix(Rectangle chartInner)
@@ -16353,6 +16467,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         {
             EnsureRenderTextures();
             Layout layout = ComputeLayout(canvasRect);
+            _lastChartInner = layout.ChartInner;
             Color vanillaText = GetVanillaTextColor();
 
             Vector2 jitter = GetJitter(_visualState == PendingVisualState.FailureFlash ? 1.2f : 0.35f);
@@ -16698,17 +16813,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private void DrawBeaconGlyph(SpriteBatch sb, Vector2 pos, string name, Color accent, Rectangle inner, bool aligned, bool isActive)
         {
             float pulse = 0.5f + 0.5f * MathF.Sin(_animTime * 5f + (name == "B2" ? 1.5f : 0f));
+            Color glyphColor = aligned ? Color.Lerp(accent, NominalGreen, 0.55f) : accent;
 
-            DrawGlow(sb, pos, S(isActive ? 11f : 8f), accent, isActive ? 0.22f : 0.12f);
-            DrawCircleArc(sb, pos, S(6.0f + pulse * 1.0f), 0f, MathHelper.TwoPi, Premul(accent, 0.42f), 1f, 20);
-            DrawDiamond(sb, pos, S(4.0f), Premul(accent, 0.96f), new Color(12, 16, 18, 255), Math.Max(1f, S(1.1f)));
+            DrawGlow(sb, pos, S(isActive ? 11f : 8f), glyphColor, isActive ? 0.22f : 0.12f);
+            DrawCircleArc(sb, pos, S(6.0f + pulse * 1.0f), 0f, MathHelper.TwoPi, Premul(glyphColor, aligned ? 0.62f : 0.42f), 1f, 20);
+            DrawDiamond(sb, pos, S(4.0f), Premul(glyphColor, 0.96f), new Color(12, 16, 18, 255), Math.Max(1f, S(1.1f)));
 
             Vector2 labelOffset = new Vector2(S(6f), -S(7f));
             if (pos.X + S(22f) > inner.Right) labelOffset.X = -S(18f);
             if (pos.Y - S(12f) < inner.Y) labelOffset.Y = S(4f);
             if (pos.Y + S(12f) > inner.Bottom) labelOffset.Y = -S(12f);
 
-            DrawMicroLabel(sb, name, pos + labelOffset, accent);
+            DrawMicroLabel(sb, name, pos + labelOffset, glyphColor);
         }
 
         private void DrawPingWave(SpriteBatch sb, Vector2 origin, float radiusPx, float normalizedLife, Color color)
@@ -16987,9 +17103,25 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private static void EnsureRenderTextures()
         {
             GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd == null)
+            if (gd == null || gd.IsDisposed)
             {
                 return;
+            }
+
+            bool deviceChanged = _renderDevice != gd;
+            if (deviceChanged)
+            {
+                _pixelTex?.Dispose();
+                _circleTex?.Dispose();
+                _glowTex?.Dispose();
+                _sonarBgTex?.Dispose();
+                _sweepFanTex?.Dispose();
+                _pixelTex = null;
+                _circleTex = null;
+                _glowTex = null;
+                _sonarBgTex = null;
+                _sweepFanTex = null;
+                _renderDevice = gd;
             }
 
             if (_pixelTex == null || _pixelTex.IsDisposed)
@@ -17240,6 +17372,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 {
     public sealed class NavCalibrateGyroscopeMinigame : RepairMinigameBase
     {
+        private const int DialPitch = 0;
+        private const int DialTorque = 1;
+        private const int DialRoll = 2;
+
         private const float MaxAngleDeg = 25f;
         private const float MaxTorqueDegPerMin = 10f;
         private const float DriftVisualTimeScale = 0.28f;
@@ -17253,13 +17389,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private const int MinTexSize = 16;
 
         // Cache estático double-buffered: evita leak de VRAM sem exigir Dispose() na classe base
-        // e nunca chama SetData() na textura que já está enfileirada no mesmo frame do SpriteBatch.
+        // e nunca chama SetData() na textura já enfileirada no mesmo frame do SpriteBatch.
         private static GraphicsDevice _adiDevice;
         private static readonly Texture2D[] _adiTextures = new Texture2D[2];
         private static Color[] _adiPixels;
         private static int _adiTexW;
         private static int _adiTexH;
         private static int _adiBufIndex;
+        private static NavCalibrateGyroscopeMinigame _adiLastOwner;
+
+        private static Color? _cachedVanillaTextColor;
 
         private float _pitchOffsetDeg;
         private float _rollOffsetDeg;
@@ -17281,20 +17420,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private bool _isClamping;
 
         // Caches de texto (zero alocação de string por frame em repouso).
-        private int _lastDriftDeci = int.MinValue;
         private int _lastPitchDeci = int.MinValue;
         private int _lastRollDeci = int.MinValue;
-        private int _lastStateCode = -1;
+        private int _lastTorqueDeci = int.MinValue;
         private string _pitchText = "P:0.0°";
         private string _rollText = "R:0.0°";
+        private string _pitchDialText = "0.0°";
+        private string _rollDialText = "0.0°";
+        private string _torqueDialText = "0.0";
 
         // Caches para invalidar a rasterização SDF somente quando algo muda visualmente.
         private bool _adiDirty = true;
         private float _lastRenderPitch;
         private float _lastRenderRoll;
-        private float _lastRenderDisplayPitch;
         private float _lastRenderDrift;
-        private float _lastRenderAccelX;
         private float _lastRenderSettle;
         private float _lastRenderAnimTime;
         private float _lastRenderDamp;
@@ -17317,7 +17456,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private static readonly Vector3 ColAmber = new(218f, 174f, 92f);
         private static readonly Vector3 ColSlipRed = new(212f, 86f, 76f);
         private static readonly Vector3 ColGrid = new(146f, 152f, 138f);
-        private static readonly Vector3 ColTrackBg = new(8f, 10f, 11f);
 
         private static readonly Color SlipRed = new(212, 86, 76);
 
@@ -17349,11 +17487,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             _dampCooldown = 0f;
             _isClamping = false;
 
-            _lastDriftDeci = int.MinValue;
             _lastPitchDeci = int.MinValue;
             _lastRollDeci = int.MinValue;
-            _lastStateCode = -1;
+            _lastTorqueDeci = int.MinValue;
             _adiDirty = true;
+            StatusReadout = string.Empty;
 
             UpdateReadoutCaches();
         }
@@ -17444,12 +17582,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 return;
             }
 
-            if (horizonRect.Contains(mousePos) && _dampCooldown <= 0f)
+            if (_dampCooldown <= 0f)
             {
-                _dampTimer = DampDurationSec;
-                _dampCooldown = DampCooldownSec;
-                _adiDirty = true;
-                Context.Audio.PlayDialTick();
+                Rectangle inner = GetInnerRect(horizonRect);
+                if (inner.Width >= MinTexSize && inner.Height >= MinTexSize)
+                {
+                    ComputeAdiMetrics(inner.Width, inner.Height, out float cx, out float cy, out _, out _, out float rOut);
+                    float dx = mousePos.X - (inner.X + cx);
+                    float dy = mousePos.Y - (inner.Y + cy);
+                    if (dx * dx + dy * dy <= rOut * rOut)
+                    {
+                        _dampTimer = DampDurationSec;
+                        _dampCooldown = DampCooldownSec;
+                        _adiDirty = true;
+                        Context.Audio.PlayDialTick();
+                    }
+                }
             }
         }
 
@@ -17494,13 +17642,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             bool fine = IsFineMode();
             switch (dial)
             {
-                case 0:
+                case DialTorque:
                     _counterTorqueDegPerMin = Math.Clamp(_counterTorqueDegPerMin + steps * (fine ? 0.25f : 0.5f), -MaxTorqueDegPerMin, MaxTorqueDegPerMin);
                     break;
-                case 1:
+                case DialPitch:
                     _pitchOffsetDeg = Math.Clamp(_pitchOffsetDeg + steps * (fine ? 0.25f : 1.0f), -MaxAngleDeg, MaxAngleDeg);
                     break;
-                case 2:
+                case DialRoll:
                     _rollOffsetDeg = Math.Clamp(_rollOffsetDeg + steps * (fine ? 0.25f : 1.0f), -MaxAngleDeg, MaxAngleDeg);
                     break;
             }
@@ -17521,19 +17669,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         private static Color GetVanillaTextColor()
         {
-            Color fallback = new Color(228, 217, 167, 255);
-            object? raw = GUIStyle.TextColorNormal;
-            if (raw is Color c)
+            if (_cachedVanillaTextColor.HasValue)
             {
-                return c == default ? fallback : c;
+                return _cachedVanillaTextColor.Value;
+            }
+
+            Color fallback = new Color(228, 217, 167, 255);
+            object raw = GUIStyle.TextColorNormal;
+            if (raw is Color c && c != default)
+            {
+                _cachedVanillaTextColor = c;
+                return c;
             }
 
             if (raw != null)
             {
                 var prop = raw.GetType().GetProperty("Color") ?? raw.GetType().GetProperty("Value");
-                if (prop?.GetValue(raw) is Color extracted)
+                if (prop?.GetValue(raw) is Color extracted && extracted != default)
                 {
-                    return extracted == default ? fallback : extracted;
+                    _cachedVanillaTextColor = extracted;
+                    return extracted;
                 }
             }
 
@@ -17548,6 +17703,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             {
                 _lastPitchDeci = pitchDeci;
                 _pitchText = $"P:{displayPitch:+0.0;-0.0;0.0}°";
+                _pitchDialText = $"{displayPitch:+0.0;-0.0;0.0}°";
             }
 
             float displayRoll = SnapZero(_rollOffsetDeg);
@@ -17556,17 +17712,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             {
                 _lastRollDeci = rollDeci;
                 _rollText = $"R:{displayRoll:+0.0;-0.0;0.0}°";
+                _rollDialText = $"{displayRoll:+0.0;-0.0;0.0}°";
             }
 
-            float displayDrift = SnapZero(ResidualDrift);
-            int driftDeci = (int)MathF.Round(displayDrift * 10f);
-            int stateCode = _isClamping ? 4 : (_slipFlashTimer > 0f ? 3 : (_dampTimer > 0f ? 2 : (IsGyroAligned() ? 1 : 0)));
-
-            if (driftDeci == _lastDriftDeci && stateCode == _lastStateCode) return;
-
-            _lastDriftDeci = driftDeci;
-            _lastStateCode = stateCode;
-            StatusReadout = string.Empty;
+            float displayTorque = SnapZero(_counterTorqueDegPerMin);
+            int torqueDeci = (int)MathF.Round(displayTorque * 10f);
+            if (torqueDeci != _lastTorqueDeci)
+            {
+                _lastTorqueDeci = torqueDeci;
+                _torqueDialText = $"{displayTorque:+0.0;-0.0;0.0}";
+            }
         }
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
@@ -17598,13 +17753,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 horizonRect.Width,
                 horizonRect.Height);
 
-            Rectangle inner = new Rectangle(
-                drawHorizon.X + 1,
-                drawHorizon.Y + 1,
-                Math.Max(0, drawHorizon.Width - 2),
-                Math.Max(0, drawHorizon.Height - 2));
-
-            GUI.DrawRectangle(sb, horizonRect, Color.Black, isFilled: true);
+            Rectangle inner = GetInnerRect(drawHorizon);
 
             if (inner.Width >= MinTexSize && inner.Height >= MinTexSize)
             {
@@ -17634,8 +17783,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             float textScale = Math.Clamp(0.66f * Scale, 0.58f * Scale, 0.76f * Scale);
             int lineH = Math.Max(10, (int)MathF.Round(11f * Scale));
 
-            int leftTextX = inner.X + Si(6);
-            int leftTextY = inner.Y + Si(6);
+            int leftTextX = inner.X + Si(4);
+            int leftTextY = inner.Y + Si(2);
             MinigameRenderHelpers.DrawLeftText(
                 sb,
                 _pitchText,
@@ -17649,36 +17798,36 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 rollOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
                 textScale);
 
-            // Mostradores rotativos (TORQUE, PITCH, ROLL) sem linhas conectoras extras.
+            // Mostradores rotativos com TORQUE centralizado entre PITCH e ROLL.
             MinigameRenderHelpers.DrawRotaryDial(
                 sb,
-                _dialCenters[0],
-                dialRadius,
-                (_counterTorqueDegPerMin + MaxTorqueDegPerMin) / (MaxTorqueDegPerMin * 2f),
-                T("rte.ui.nav_gyro.dial_torque", "TORQUE"),
-                $"{SnapZero(_counterTorqueDegPerMin):+0.0;-0.0;0.0}",
-                driftOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
-                ActiveDialIndex == 0);
-
-            MinigameRenderHelpers.DrawRotaryDial(
-                sb,
-                _dialCenters[1],
+                _dialCenters[DialPitch],
                 dialRadius,
                 (_pitchOffsetDeg + MaxAngleDeg) / (MaxAngleDeg * 2f),
                 T("rte.ui.nav_gyro.dial_pitch", "PITCH"),
-                $"{SnapZero(_pitchOffsetDeg):+0.0;-0.0;0.0}°",
+                _pitchDialText,
                 pitchOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
-                ActiveDialIndex == 1);
+                ActiveDialIndex == DialPitch);
 
             MinigameRenderHelpers.DrawRotaryDial(
                 sb,
-                _dialCenters[2],
+                _dialCenters[DialTorque],
+                dialRadius,
+                (_counterTorqueDegPerMin + MaxTorqueDegPerMin) / (MaxTorqueDegPerMin * 2f),
+                T("rte.ui.nav_gyro.dial_torque", "TORQUE"),
+                _torqueDialText,
+                driftOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
+                ActiveDialIndex == DialTorque);
+
+            MinigameRenderHelpers.DrawRotaryDial(
+                sb,
+                _dialCenters[DialRoll],
                 dialRadius,
                 (_rollOffsetDeg + MaxAngleDeg) / (MaxAngleDeg * 2f),
                 T("rte.ui.nav_gyro.dial_roll", "ROLL"),
-                $"{SnapZero(_rollOffsetDeg):+0.0;-0.0;0.0}°",
+                _rollDialText,
                 rollOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
-                ActiveDialIndex == 2);
+                ActiveDialIndex == DialRoll);
 
             string btnText;
             Color btnColor;
@@ -17736,14 +17885,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 | (highAccel ? 64 : 0)
                 | (_isClamping ? 128 : 0);
 
-            bool animated = (!driftOk && !_isClamping) || slipActive || dampActive;
-            bool needsRedraw = recreated || _adiDirty
+            bool animated = (!driftOk && !_isClamping) || dampActive || (highAccel && !dampActive);
+            bool needsRedraw = recreated || _adiDirty || _adiLastOwner != this
                 || flags != _lastRenderFlags
                 || MathF.Abs(apparentPitch - _lastRenderPitch) > 0.01f
                 || MathF.Abs(apparentRoll - _lastRenderRoll) > 0.01f
-                || MathF.Abs(_displayPitchDeg - _lastRenderDisplayPitch) > 0.01f
                 || MathF.Abs(ResidualDrift - _lastRenderDrift) > 0.01f
-                || MathF.Abs(_smoothedAccel.X - _lastRenderAccelX) > 0.03f
                 || MathF.Abs(_settleProgress - _lastRenderSettle) > 0.004f
                 || MathF.Abs(_dampTimer - _lastRenderDamp) > 0.02f
                 || (animated && MathF.Abs(_elapsed - _lastRenderAnimTime) >= 0.016f);
@@ -17766,12 +17913,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 _adiTextures[_adiBufIndex].SetData(_adiPixels);
 
                 _adiDirty = false;
+                _adiLastOwner = this;
                 _lastRenderFlags = flags;
                 _lastRenderPitch = apparentPitch;
                 _lastRenderRoll = apparentRoll;
-                _lastRenderDisplayPitch = _displayPitchDeg;
                 _lastRenderDrift = ResidualDrift;
-                _lastRenderAccelX = _smoothedAccel.X;
                 _lastRenderSettle = _settleProgress;
                 _lastRenderAnimTime = _elapsed;
                 _lastRenderDamp = _dampTimer;
@@ -17810,9 +17956,35 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             _adiTextures[0] = null;
             _adiTextures[1] = null;
             _adiDevice = null;
+            _adiLastOwner = null;
             _adiTexW = 0;
             _adiTexH = 0;
         }
+
+        private static void ComputeAdiMetrics(
+            int w,
+            int h,
+            out float cx,
+            out float cy,
+            out float radius,
+            out float bezelW,
+            out float rOut)
+        {
+            cx = w * 0.5f;
+            cy = h * 0.5f;
+            float maxOuterR = MathF.Min(w, h) * 0.5f - 2.0f;
+            radius = MathF.Max(12f, MathF.Max(maxOuterR / 1.13f, maxOuterR - 7.5f));
+            bezelW = Math.Clamp(radius * 0.13f, 3.0f, 7.5f);
+            radius = MathF.Max(8f, MathF.Min(radius, maxOuterR - bezelW));
+            rOut = radius + bezelW;
+        }
+
+        private static Rectangle GetInnerRect(Rectangle horizonRect)
+            => new Rectangle(
+                horizonRect.X + 1,
+                horizonRect.Y + 1,
+                Math.Max(0, horizonRect.Width - 2),
+                Math.Max(0, horizonRect.Height - 2));
 
         private void RasterizeAdiFrame(
             int w,
@@ -17827,11 +17999,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             bool dampActive,
             bool highAccel)
         {
-            float cx = w * 0.5f;
-            float cy = h * 0.50f;
-            float R = MathF.Min(h * 0.42f, w * 0.28f);
-            float bezelW = Math.Clamp(R * 0.14f, 3.0f, 7.5f);
-            float rOut = R + bezelW;
+            ComputeAdiMetrics(w, h, out float cx, out float cy, out float R, out float bezelW, out float rOut);
             float invR = 1f / MathF.Max(1f, R);
 
             float rollRad = MathHelper.ToRadians(apparentRoll);
@@ -17841,7 +18009,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             float pitchShift = apparentPitch * ppd;
 
             float angleTolDeg = AngleToleranceDeg;
-            float driftTol = DriftToleranceDegPerMin;
             float angleTolRad = MathHelper.ToRadians(angleTolDeg);
             float tolHalfH = MathF.Max(2.5f, angleTolDeg * ppd);
 
@@ -17875,27 +18042,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 driftWingR = driftTip - dir * head - perp * (head * 0.62f);
             }
 
-            float sideSpace = cx - rOut;
-            bool showSideBars = sideSpace >= 16f;
-            float barHalfW = Math.Clamp(w * 0.011f, 2.2f, 3.8f);
-            float barHalfH = R * 0.78f;
-            float barCornerR = Math.Min(barHalfW, barHalfH * 0.25f);
-            float leftBarX = cx - rOut - Math.Clamp(sideSpace * 0.14f, 7f, 14f);
-            float rightBarX = cx + rOut + Math.Clamp(sideSpace * 0.14f, 7f, 14f);
-            float pitchNorm = Math.Clamp(-_displayPitchDeg / MaxAngleDeg, -1f, 1f);
-            float pitchMarkerY = cy + pitchNorm * barHalfH;
-            float pitchTolPx = MathF.Max(2.2f, (angleTolDeg / MaxAngleDeg) * barHalfH);
-            float driftNorm = Math.Clamp(-ResidualDrift / 7.5f, -1f, 1f);
-            float driftMarkerY = cy + driftNorm * barHalfH;
-            float driftTolPx = MathF.Max(2.2f, (driftTol / 7.5f) * barHalfH);
-
             float wingInner = Math.Max(4.5f, R * 0.15f);
             float wingOuter = Math.Max(12f, R * 0.42f);
             float gateX = wingOuter + Math.Max(3.5f, R * 0.12f);
 
             float ringRadSq = (rOut + 1.5f) * (rOut + 1.5f);
             float dampRingPulse = dampActive ? (0.5f + 0.5f * MathF.Sin(_elapsed * 9f)) : 0f;
-            _ = highAccel;
+            float accelPulse = (highAccel && !dampActive) ? (0.5f + 0.5f * MathF.Sin(_elapsed * 12f)) : 0f;
+            float settleRingR = R + bezelW * 0.55f;
+            float settleThreshold = _settleProgress >= 0.999f ? 1.02f : _settleProgress;
 
             for (int py = 0; py < h; py++)
             {
@@ -17929,6 +18084,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                             {
                                 float ringGlow = Smooth(1.6f, 0.2f, MathF.Abs(dist - (R + 1.1f))) * (0.35f + 0.25f * dampRingPulse);
                                 BlendPixel(ref br, ref bg, ref bb, ColVanilla.X, ColVanilla.Y, ColVanilla.Z, ringGlow);
+                            }
+                            else if (highAccel)
+                            {
+                                float warnGlow = Smooth(1.8f, 0.3f, MathF.Abs(dist - (rOut - 1.1f))) * (0.28f + 0.22f * accelPulse);
+                                BlendPixel(ref br, ref bg, ref bb, ColAmber.X, ColAmber.Y, ColAmber.Z, warnGlow);
+                            }
+
+                            if (_settleProgress > 0.005f)
+                            {
+                                float arcNorm = MathF.Abs(MathF.Atan2(dx, -dy)) / MathF.PI;
+                                float settleCov = Smooth(1.35f, 0.35f, MathF.Abs(dist - settleRingR))
+                                    * Smooth(settleThreshold + 0.012f, settleThreshold - 0.012f, arcNorm);
+                                if (settleCov > 0f)
+                                {
+                                    BlendPixel(ref br, ref bg, ref bb, ColNominal.X, ColNominal.Y, ColNominal.Z, settleCov * 0.88f);
+                                }
                             }
 
                             BlendOver(ref r, ref g, ref b, ref a, br, bg, bb, outerCov);
@@ -18035,8 +18206,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                                     float sideDist = MathF.Abs(ang - ptrAng) * dist;
                                     float maxSide = MathF.Max(0f, tPtr) * ptrHalfW;
                                     float ptrCov = Smooth(maxSide + 0.65f, maxSide - 0.55f, sideDist)
-                                        - Smooth(-0.04f, 0.08f, tPtr)
-                                        - Smooth(1.04f, 0.90f, tPtr);
+                                        * Smooth(-0.04f, 0.08f, tPtr)
+                                        * Smooth(1.04f, 0.90f, tPtr);
                                     Vector3 pCol = rollOk ? ColNominal : ColAmber;
                                     BlendPixel(ref sr, ref sg, ref sbCol, pCol.X, pCol.Y, pCol.Z, ptrCov);
                                 }
@@ -18099,27 +18270,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                         }
                     }
 
-                    if (showSideBars && MathF.Abs(dy) <= barHalfH + 3.0f)
-                    {
-                        if (MathF.Abs(x - leftBarX) <= barHalfW + 4.5f)
-                        {
-                            DrawVerticalGaugePixel(
-                                ref r, ref g, ref b, ref a,
-                                x, y, leftBarX, cy, barHalfW, barHalfH, barCornerR,
-                                pitchTolPx, pitchMarkerY,
-                                pitchOk ? ColNominal : ColVanilla);
-                        }
-
-                        if (MathF.Abs(x - rightBarX) <= barHalfW + 4.5f)
-                        {
-                            DrawVerticalGaugePixel(
-                                ref r, ref g, ref b, ref a,
-                                x, y, rightBarX, cy, barHalfW, barHalfH, barCornerR,
-                                driftTolPx, driftMarkerY,
-                                driftOk ? ColNominal : ColAmber);
-                        }
-                    }
-
                     _adiPixels[rowOffset + px] = new Color(
                         (byte)Math.Clamp(r, 0f, 255f),
                         (byte)Math.Clamp(g, 0f, 255f),
@@ -18127,63 +18277,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                         (byte)Math.Clamp(a * 255f, 0f, 255f));
                 }
             }
-        }
-
-        private static void DrawVerticalGaugePixel(
-            ref float r,
-            ref float g,
-            ref float b,
-            ref float a,
-            float x,
-            float y,
-            float barX,
-            float cy,
-            float barHalfW,
-            float barHalfH,
-            float cornerR,
-            float tolHalfPx,
-            float markerY,
-            Vector3 markerCol)
-        {
-            float absX = MathF.Abs(x - barX);
-            float absY = MathF.Abs(y - cy);
-            float sdf = SdRoundedBox(absX, absY, barHalfW, barHalfH, cornerR);
-
-            float fillCov = Smooth(0.65f, -0.65f, sdf);
-            if (fillCov > 0f)
-            {
-                float br = ColTrackBg.X, bg = ColTrackBg.Y, bb = ColTrackBg.Z;
-
-                if (absY <= tolHalfPx)
-                {
-                    float zCov = Smooth(tolHalfPx + 0.5f, tolHalfPx - 0.5f, absY);
-                    BlendPixel(ref br, ref bg, ref bb, ColNominal.X, ColNominal.Y, ColNominal.Z, zCov * 0.40f);
-                }
-
-                float zeroCov = Smooth(0.7f, 0.1f, absY);
-                BlendPixel(ref br, ref bg, ref bb, ColNominal.X, ColNominal.Y, ColNominal.Z, zeroCov * 0.68f);
-
-                float borderCov = Smooth(0.95f, 0.25f, MathF.Abs(sdf + 0.45f));
-                BlendPixel(ref br, ref bg, ref bb, BezelInner.X, BezelInner.Y, BezelInner.Z, borderCov * 0.68f);
-
-                BlendOver(ref r, ref g, ref b, ref a, br, bg, bb, fillCov * 0.92f);
-            }
-
-            float dyM = MathF.Abs(y - markerY);
-            if (dyM < 2.2f && absX <= barHalfW + 2.8f)
-            {
-                float mCov = Smooth(1.55f, 0.45f, dyM) * Smooth(barHalfW + 2.6f, barHalfW + 1.4f, absX);
-                BlendOver(ref r, ref g, ref b, ref a, markerCol.X, markerCol.Y, markerCol.Z, mCov);
-            }
-        }
-
-        private static float SdRoundedBox(float absX, float absY, float halfW, float halfH, float r)
-        {
-            float qx = absX - (halfW - r);
-            float qy = absY - (halfH - r);
-            float ox = MathF.Max(qx, 0f);
-            float oy = MathF.Max(qy, 0f);
-            return MathF.Sqrt(ox * ox + oy * oy) + MathF.Min(MathF.Max(qx, qy), 0f) - r;
         }
 
         private static void BlendOver(
@@ -18254,28 +18347,28 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             out float dialRadius,
             out Rectangle lockBtn)
         {
-            int pad = Si(6);
+            int pad = Si(4);
             int btnH = Si(20);
             int btnY = canvas.Bottom - pad - btnH;
 
             float maxByWidth = (canvas.Width / 3f) * 0.36f;
             dialRadius = Math.Min(
-                Math.Clamp(canvas.Height * 0.078f, S(13f), S(20f)),
-                Math.Max(S(12f), maxByWidth));
+                Math.Clamp(canvas.Height * 0.072f, S(12f), S(19f)),
+                Math.Max(S(11f), maxByWidth));
 
-            float dialBottomReserve = dialRadius + S(13f);
-            float dialY = btnY - S(5f) - dialBottomReserve;
-            float dialTop = dialY - dialRadius - S(8f);
-            int horizonHeight = Math.Max(Si(88), (int)(dialTop - (canvas.Y + pad) - Si(3)));
+            float dialBottomReserve = dialRadius + S(12f);
+            float dialY = btnY - S(4f) - dialBottomReserve;
+            float dialTop = dialY - dialRadius - S(7f);
+            int horizonHeight = Math.Max(Si(100), (int)(dialTop - (canvas.Y + pad) - Si(2)));
 
-            horizonRect = new Rectangle(canvas.X + pad, canvas.Y + pad, canvas.Width - pad * 2, horizonHeight);
+            horizonRect = new Rectangle(canvas.X + pad, canvas.Y + pad, Math.Max(0, canvas.Width - pad * 2), horizonHeight);
 
             float spacing = canvas.Width / 3f;
-            _dialCenters[0] = new Vector2(canvas.X + spacing * 0.5f, dialY);
-            _dialCenters[1] = new Vector2(canvas.X + spacing * 1.5f, dialY);
-            _dialCenters[2] = new Vector2(canvas.X + spacing * 2.5f, dialY);
+            _dialCenters[DialPitch] = new Vector2(canvas.X + spacing * 0.5f, dialY);
+            _dialCenters[DialTorque] = new Vector2(canvas.X + spacing * 1.5f, dialY);
+            _dialCenters[DialRoll] = new Vector2(canvas.X + spacing * 2.5f, dialY);
 
-            lockBtn = new Rectangle(canvas.X + Si(24), btnY, canvas.Width - Si(48), btnH);
+            lockBtn = new Rectangle(canvas.X + Si(24), btnY, Math.Max(0, canvas.Width - Si(48)), btnH);
         }
     }
 }
@@ -21396,17 +21489,36 @@ namespace RepairTasksEvolved.Client.UI
 
   <!-- 5.2 Navigation Terminal: INS Gyroscope (NavCalibrateGyroscopeMinigame) -->
   <rte.ui.nav_gyro.status>DRIFT Δψ/Δt: {0:+0.0;-0.0;0.0}°/m</rte.ui.nav_gyro.status>
+  <rte.ui.nav_gyro.dial_torque>TORQUE</rte.ui.nav_gyro.dial_torque>
+  <rte.ui.nav_gyro.dial_pitch>PITCH</rte.ui.nav_gyro.dial_pitch>
+  <rte.ui.nav_gyro.dial_roll>ROLL</rte.ui.nav_gyro.dial_roll>
+  <rte.ui.nav_gyro.clamping>CLAMPING...</rte.ui.nav_gyro.clamping>
+  <rte.ui.nav_gyro.slip>GIMBAL SLIP</rte.ui.nav_gyro.slip>
   <rte.ui.nav_gyro.lock_ok>LOCK GIMBAL [OK]</rte.ui.nav_gyro.lock_ok>
   <rte.ui.nav_gyro.lock>LOCK GIMBAL</rte.ui.nav_gyro.lock>
 
   <!-- 5.2 Navigation Terminal: Sonar Triangulation (NavAlignCoordinatesMinigame) -->
   <rte.ui.nav_coord.echoes>T1:{0}ms | T2:{1}ms</rte.ui.nav_coord.echoes>
   <rte.ui.nav_coord.status>c={0:0}m/s d=c·Δt/2</rte.ui.nav_coord.status>
+  <rte.ui.nav_coord.lock>LOCK FIX</rte.ui.nav_coord.lock>
 
   <!-- 5.2 Navigation Terminal: IC Soldering (NavReconnectComponentsMinigame) -->
-  <rte.ui.nav_comp.status>EUTECTIC: 185-225°C</rte.ui.nav_comp.status>
-  <rte.ui.nav_comp.hint>SCROLL/Q-E: ROTATE NOTCH | HOLD: SOLDER</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.status>EUTECTIC: 183-228°C</rte.ui.nav_comp.status>
+  <rte.ui.nav_comp.hint>SCROLL/Q-E: ROTATE | HOLD: SOLDER</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.hint_fine>FINE HEAT (SHIFT) | 183-228°C</rte.ui.nav_comp.hint_fine>
   <rte.ui.nav_comp.socket>SOCKET U{0}</rte.ui.nav_comp.socket>
+  <rte.ui.nav_comp.overheat_bar>TOO HOT!</rte.ui.nav_comp.overheat_bar>
+  <rte.ui.nav_comp.release_bar>RELEASE NOW!</rte.ui.nav_comp.release_bar>
+  <rte.ui.nav_comp.status_release>EUTECTIC LOCK: RELEASE!</rte.ui.nav_comp.status_release>
+  <rte.ui.nav_comp.status_overheat>OVERHEAT! RE-SOLDER</rte.ui.nav_comp.status_overheat>
+  <rte.ui.nav_comp.status_trip>THERMAL TRIP!</rte.ui.nav_comp.status_trip>
+  <rte.ui.nav_comp.status_wrong_sock>WRONG SOCKET</rte.ui.nav_comp.status_wrong_sock>
+  <rte.ui.nav_comp.status_hold_more>HOLD LONGER</rte.ui.nav_comp.status_hold_more>
+  <rte.ui.nav_comp.status_align>ROTATE FIRST (Q/E)</rte.ui.nav_comp.status_align>
+  <rte.ui.nav_comp.status_done>JOINTS VERIFIED [OK]</rte.ui.nav_comp.status_done>
+  <rte.ui.nav_comp.status_fail>BOARD DAMAGED</rte.ui.nav_comp.status_fail>
+  <rte.ui.nav_comp.lbl_ready>READY</rte.ui.nav_comp.lbl_ready>
+  <rte.ui.nav_comp.lbl_rotate>ROTATE</rte.ui.nav_comp.lbl_rotate>
 
   <!-- 5.3 Power Distributor: Three-Phase Busbar (DistReconnectWiresMinigame) -->
   <rte.ui.dist_wire.in_bus>IN BUS</rte.ui.dist_wire.in_bus>
@@ -21415,6 +21527,7 @@ namespace RepairTasksEvolved.Client.UI
 
   <!-- 5.3 Power Distributor: Torque Wrench (DistTightenTerminalsMinigame) -->
   <rte.ui.dist_term.status>LUGS:{0}/4 | T{1}: {2:0}-{3:0}N·m</rte.ui.dist_term.status>
+  <rte.ui.dist_term.complete>CROSS ORDER: 1 &gt; 3 &gt; 2 &gt; 4 (COMPLETE)</rte.ui.dist_term.complete>
   <rte.ui.dist_term.target_lug>TARGET T{0}: {1:0.0} - {2:0.0} N·m</rte.ui.dist_term.target_lug>
   <rte.ui.dist_term.click>CLICK!</rte.ui.dist_term.click>
 
@@ -21445,18 +21558,37 @@ namespace RepairTasksEvolved.Client.UI
 
   <!-- 5.8 Oxygen Generator: O2 / N2 Gas Mix (O2CalibrateMixMinigame) -->
   <rte.ui.o2_mix.o2>CABIN O2: {0:0.0}% (TARGET 21.0%)</rte.ui.o2_mix.o2>
-  <rte.ui.o2_mix.h2>HYDROGEN H2: {0:0.1}% (LIM &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.o2_short>O2: {0:0.0}% (21.0%)</rte.ui.o2_mix.o2_short>
+  <rte.ui.o2_mix.o2_ok>O2: {0:0.0}% [OK]</rte.ui.o2_mix.o2_ok>
+  <rte.ui.o2_mix.h2>HYDROGEN H2: {0:0.0}% (LIM &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.h2_short>H2: {0:0.0}% (&lt; 4.0%)</rte.ui.o2_mix.h2_short>
+  <rte.ui.o2_mix.h2_hazard>H2: {0:0.0}% [HAZARD]</rte.ui.o2_mix.h2_hazard>
   <rte.ui.o2_mix.current>CURRENT</rte.ui.o2_mix.current>
   <rte.ui.o2_mix.diluent>DILUENT</rte.ui.o2_mix.diluent>
   <rte.ui.o2_mix.recomb_on>H2 RECOMBINER: ON</rte.ui.o2_mix.recomb_on>
   <rte.ui.o2_mix.recomb_off>H2 RECOMBINER: OFF</rte.ui.o2_mix.recomb_off>
+  <rte.ui.o2_mix.recomb_short>H2 RECOMB</rte.ui.o2_mix.recomb_short>
+  <rte.ui.o2_mix.recomb_tiny>RECOMB</rte.ui.o2_mix.recomb_tiny>
   <rte.ui.o2_mix.release_ok>RELEASE MIX [OK]</rte.ui.o2_mix.release_ok>
   <rte.ui.o2_mix.release>RELEASE MIX</rte.ui.o2_mix.release>
+  <rte.ui.o2_mix.fault_both>O2 &amp; H2 OUT OF RANGE</rte.ui.o2_mix.fault_both>
+  <rte.ui.o2_mix.fault_h2>H2 HAZARD! (&gt;= 4.0%)</rte.ui.o2_mix.fault_h2>
+  <rte.ui.o2_mix.fault_low>O2 TOO LOW</rte.ui.o2_mix.fault_low>
+  <rte.ui.o2_mix.fault_high>O2 TOO HIGH</rte.ui.o2_mix.fault_high>
+  <rte.ui.o2_mix.hint>DRAG/SCROLL DIALS | SHIFT: FINE</rte.ui.o2_mix.hint>
+  <rte.ui.o2_mix.hint_fine>FINE STEP (SHIFT) | 1 UNIT</rte.ui.o2_mix.hint_fine>
+  <rte.ui.o2_mix.hint_ready>MIX BALANCED | RELEASE READY</rte.ui.o2_mix.hint_ready>
+  <rte.ui.o2_mix.status_done>MIX LOCKED [OK]</rte.ui.o2_mix.status_done>
+  <rte.ui.o2_mix.status_fail>VENT FAILURE</rte.ui.o2_mix.status_fail>
 
   <!-- 5.8 Oxygen Generator: High-Pressure Sealing (O2SealLeaksMinigame) -->
   <rte.ui.o2_seal.status_init>STEP 1: PREPARE GASKET</rte.ui.o2_seal.status_init>
   <rte.ui.o2_seal.status_test>LEAK TEST: {0:0.0}/20b</rte.ui.o2_seal.status_test>
   <rte.ui.o2_seal.status_prog>GASKET:{0}/3 | BOLTS:{1}/4</rte.ui.o2_seal.status_prog>
+  <rte.ui.o2_seal.st_scrape>SCRAPE: {0}/{1}</rte.ui.o2_seal.st_scrape>
+  <rte.ui.o2_seal.st_clean>CLEAN: {0}/{1}</rte.ui.o2_seal.st_clean>
+  <rte.ui.o2_seal.st_ptfe>SEAT PTFE RING</rte.ui.o2_seal.st_ptfe>
+  <rte.ui.o2_seal.st_bolts>TORQUE: {0}/4</rte.ui.o2_seal.st_bolts>
   <rte.ui.o2_seal.prep_0>1. SCRAPE OLD GASKET</rte.ui.o2_seal.prep_0>
   <rte.ui.o2_seal.prep_1>2. DEGREASE FLANGE (O2)</rte.ui.o2_seal.prep_1>
   <rte.ui.o2_seal.prep_2>3. SEAT PTFE RING</rte.ui.o2_seal.prep_2>
@@ -21464,6 +21596,25 @@ namespace RepairTasksEvolved.Client.UI
   <rte.ui.o2_seal.cross>CROSS</rte.ui.o2_seal.cross>
   <rte.ui.o2_seal.testing>TESTING 20 BAR ({0:0.0}/1.5s)...</rte.ui.o2_seal.testing>
   <rte.ui.o2_seal.test_btn>LEAK TEST (20 BAR)</rte.ui.o2_seal.test_btn>
+  <rte.ui.o2_seal.hint_scrape>HOLD &amp; SCRAPE OLD GASKET ({0})</rte.ui.o2_seal.hint_scrape>
+  <rte.ui.o2_seal.hint_clean>HOLD &amp; SPRAY OIL RESIDUE ({0})</rte.ui.o2_seal.hint_clean>
+  <rte.ui.o2_seal.hint_ptfe_move>MOVE PTFE RING TO FLANGE</rte.ui.o2_seal.hint_ptfe_move>
+  <rte.ui.o2_seal.hint_ptfe_click>CLICK TO SEAT PTFE RING</rte.ui.o2_seal.hint_ptfe_click>
+  <rte.ui.o2_seal.hint_cross>HOLD ANY BOLT (CROSS ORDER)</rte.ui.o2_seal.hint_cross>
+  <rte.ui.o2_seal.hint_opp>HOLD OPPOSITE BOLT TO TORQUE</rte.ui.o2_seal.hint_opp>
+  <rte.ui.o2_seal.hint_valve>HOLD VALVE TO 20 BAR</rte.ui.o2_seal.hint_valve>
+  <rte.ui.o2_seal.hint_release>IN GREEN! RELEASE VALVE TO LOCK</rte.ui.o2_seal.hint_release>
+  <rte.ui.o2_seal.hint_over>OVERPRESSURE! RELEASE VALVE</rte.ui.o2_seal.hint_over>
+  <rte.ui.o2_seal.hint_scan>ISOLATED | CHECKING FOR LEAKS</rte.ui.o2_seal.hint_scan>
+  <rte.ui.o2_seal.msg_center_ptfe>CLICK ON FLANGE TO SEAT PTFE</rte.ui.o2_seal.msg_center_ptfe>
+  <rte.ui.o2_seal.msg_low_press>HOLD VALVE TO 20 BAR</rte.ui.o2_seal.msg_low_press>
+  <rte.ui.o2_seal.msg_overpress>OVERPRESSURE! VENTED</rte.ui.o2_seal.msg_overpress>
+  <rte.ui.o2_seal.status_cross_fault>CROSS PATTERN! OPPOSITE BOLT</rte.ui.o2_seal.status_cross_fault>
+  <rte.ui.o2_seal.status_done>SEAL VERIFIED [OK]</rte.ui.o2_seal.status_done>
+  <rte.ui.o2_seal.status_fail>SEAL FAILED</rte.ui.o2_seal.status_fail>
+  <rte.ui.o2_seal.v_lock>LOCKED</rte.ui.o2_seal.v_lock>
+  <rte.ui.o2_seal.v_open>OPEN</rte.ui.o2_seal.v_open>
+  <rte.ui.o2_seal.v_shut>VALVE</rte.ui.o2_seal.v_shut>
 
   <!-- 5.9 Nuclear Reactor: Core Sensor Grid (ReactorMinesweeperMinigame) -->
   <rte.ui.rx_minesweeper.header>MINESWEEPER</rte.ui.rx_minesweeper.header>
@@ -21548,7 +21699,7 @@ namespace RepairTasksEvolved.Client.UI
   <!-- ===================================================================== -->
   <!-- 4. INTERFACE DO LOBBY E CONFIGURAÇÕES MULTIPLAYER                     -->
   <!-- ===================================================================== -->
-  <rte.lobby.unmodded_label>Repair Tasks Evolved — Clientes sem Mod:</rte.lobby.unmodded_label>
+  <rte.lobby.unmodded_label>Repair Tasks Evolved - Clientes sem Mod:</rte.lobby.unmodded_label>
   <rte.lobby.policy_allow>Permitir Reparo Original</rte.lobby.policy_allow>
   <rte.lobby.policy_block>Bloquear Reparo</rte.lobby.policy_block>
   <rte.lobby.policy_kick>Expulsar Cliente sem Mod</rte.lobby.policy_kick>
@@ -21566,7 +21717,7 @@ namespace RepairTasksEvolved.Client.UI
   <rte.ui.mon_cal.confirm>TRAVAR SINAL</rte.ui.mon_cal.confirm>
   <rte.ui.mon_cal.locked>TRAVADO</rte.ui.mon_cal.locked>
   <rte.ui.mon_cal.tuning>AJUSTANDO</rte.ui.mon_cal.tuning>
-  <rte.ui.mon_cal.status_sync>FASE SINCRONIZADA — CONFIRMAR</rte.ui.mon_cal.status_sync>
+  <rte.ui.mon_cal.status_sync>FASE SINCRONIZADA - CONFIRMAR</rte.ui.mon_cal.status_sync>
   <rte.ui.mon_cal.status_desync>ALINHAR f={0:0.0}Hz A={1:0}% φ={2:0}°</rte.ui.mon_cal.status_desync>
 
   <!-- 5.1 Status Monitor: Barramento RS-485 (MonitorReconnectCablesMinigame) -->
@@ -21578,17 +21729,36 @@ namespace RepairTasksEvolved.Client.UI
 
   <!-- 5.2 Navigation Terminal: Giroscópio INS (NavCalibrateGyroscopeMinigame) -->
   <rte.ui.nav_gyro.status>DERIVA Δψ/Δt: {0:+0.0;-0.0;0.0}°/m</rte.ui.nav_gyro.status>
+  <rte.ui.nav_gyro.dial_torque>TORQUE</rte.ui.nav_gyro.dial_torque>
+  <rte.ui.nav_gyro.dial_pitch>ARFAGEM</rte.ui.nav_gyro.dial_pitch>
+  <rte.ui.nav_gyro.dial_roll>ROLAGEM</rte.ui.nav_gyro.dial_roll>
+  <rte.ui.nav_gyro.clamping>TRAVANDO...</rte.ui.nav_gyro.clamping>
+  <rte.ui.nav_gyro.slip>DESVIO GIMBAL</rte.ui.nav_gyro.slip>
   <rte.ui.nav_gyro.lock_ok>TRAVAR GIMBAL [OK]</rte.ui.nav_gyro.lock_ok>
   <rte.ui.nav_gyro.lock>TRAVAR GIMBAL</rte.ui.nav_gyro.lock>
 
   <!-- 5.2 Navigation Terminal: Triangulação Sonar (NavAlignCoordinatesMinigame) -->
   <rte.ui.nav_coord.echoes>T1:{0}ms | T2:{1}ms</rte.ui.nav_coord.echoes>
   <rte.ui.nav_coord.status>c={0:0}m/s d=c·Δt/2</rte.ui.nav_coord.status>
+  <rte.ui.nav_coord.lock>FIXAR POS.</rte.ui.nav_coord.lock>
 
   <!-- 5.2 Navigation Terminal: Solda de CI (NavReconnectComponentsMinigame) -->
-  <rte.ui.nav_comp.status>EUTÉTICO: 185-225°C</rte.ui.nav_comp.status>
-  <rte.ui.nav_comp.hint>SCROLL/Q-E: GIRAR CHANFRO | SEGURAR: SOLDAR</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.status>EUTÉTICO: 183-228°C</rte.ui.nav_comp.status>
+  <rte.ui.nav_comp.hint>SCROLL/Q-E: GIRAR | SEGURAR: SOLDAR</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.hint_fine>AQUEC. FINO (SHIFT) | 183-228°C</rte.ui.nav_comp.hint_fine>
   <rte.ui.nav_comp.socket>SOQUETE U{0}</rte.ui.nav_comp.socket>
+  <rte.ui.nav_comp.overheat_bar>MUITO QUENTE!</rte.ui.nav_comp.overheat_bar>
+  <rte.ui.nav_comp.release_bar>SOLTE AGORA!</rte.ui.nav_comp.release_bar>
+  <rte.ui.nav_comp.status_release>PONTO EUTÉTICO: SOLTE!</rte.ui.nav_comp.status_release>
+  <rte.ui.nav_comp.status_overheat>SUPERAQUECEU! RESSOLDAR</rte.ui.nav_comp.status_overheat>
+  <rte.ui.nav_comp.status_trip>CORTE TÉRMICO!</rte.ui.nav_comp.status_trip>
+  <rte.ui.nav_comp.status_wrong_sock>SOQUETE ERRADO</rte.ui.nav_comp.status_wrong_sock>
+  <rte.ui.nav_comp.status_hold_more>SEGURE MAIS</rte.ui.nav_comp.status_hold_more>
+  <rte.ui.nav_comp.status_align>GIRE ANTES (Q/E)</rte.ui.nav_comp.status_align>
+  <rte.ui.nav_comp.status_done>SOLDAS VERIFICADAS [OK]</rte.ui.nav_comp.status_done>
+  <rte.ui.nav_comp.status_fail>PLACA DANIFICADA</rte.ui.nav_comp.status_fail>
+  <rte.ui.nav_comp.lbl_ready>PRONTO</rte.ui.nav_comp.lbl_ready>
+  <rte.ui.nav_comp.lbl_rotate>GIRAR</rte.ui.nav_comp.lbl_rotate>
 
   <!-- 5.3 Power Distributor: Barramento Trifásico (DistReconnectWiresMinigame) -->
   <rte.ui.dist_wire.in_bus>ENTRADA</rte.ui.dist_wire.in_bus>
@@ -21597,6 +21767,7 @@ namespace RepairTasksEvolved.Client.UI
 
   <!-- 5.3 Power Distributor: Torquímetro (DistTightenTerminalsMinigame) -->
   <rte.ui.dist_term.status>BORNES:{0}/4 | T{1}: {2:0}-{3:0}N·m</rte.ui.dist_term.status>
+  <rte.ui.dist_term.complete>ORDEM CRUZADA: 1 &gt; 3 &gt; 2 &gt; 4 (COMPLETO)</rte.ui.dist_term.complete>
   <rte.ui.dist_term.target_lug>ALVO T{0}: {1:0.0} - {2:0.0} N·m</rte.ui.dist_term.target_lug>
   <rte.ui.dist_term.click>ESTALO!</rte.ui.dist_term.click>
 
@@ -21627,18 +21798,37 @@ namespace RepairTasksEvolved.Client.UI
 
   <!-- 5.8 Oxygen Generator: Mistura O2 / N2 (O2CalibrateMixMinigame) -->
   <rte.ui.o2_mix.o2>O2 CABINE: {0:0.0}% (ALVO 21.0%)</rte.ui.o2_mix.o2>
-  <rte.ui.o2_mix.h2>HIDROGÊNIO H2: {0:0.1}% (LIM &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.o2_short>O2: {0:0.0}% (21.0%)</rte.ui.o2_mix.o2_short>
+  <rte.ui.o2_mix.o2_ok>O2: {0:0.0}% [OK]</rte.ui.o2_mix.o2_ok>
+  <rte.ui.o2_mix.h2>HIDROGÊNIO H2: {0:0.0}% (LIM &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.h2_short>H2: {0:0.0}% (&lt; 4.0%)</rte.ui.o2_mix.h2_short>
+  <rte.ui.o2_mix.h2_hazard>H2: {0:0.0}% [PERIGO]</rte.ui.o2_mix.h2_hazard>
   <rte.ui.o2_mix.current>CORRENTE</rte.ui.o2_mix.current>
   <rte.ui.o2_mix.diluent>DILUENTE</rte.ui.o2_mix.diluent>
   <rte.ui.o2_mix.recomb_on>RECOMBINADOR H2: ON</rte.ui.o2_mix.recomb_on>
   <rte.ui.o2_mix.recomb_off>RECOMBINADOR H2: OFF</rte.ui.o2_mix.recomb_off>
+  <rte.ui.o2_mix.recomb_short>RECOMB. H2</rte.ui.o2_mix.recomb_short>
+  <rte.ui.o2_mix.recomb_tiny>RECOMB.</rte.ui.o2_mix.recomb_tiny>
   <rte.ui.o2_mix.release_ok>LIBERAR MISTURA [OK]</rte.ui.o2_mix.release_ok>
   <rte.ui.o2_mix.release>LIBERAR MISTURA</rte.ui.o2_mix.release>
+  <rte.ui.o2_mix.fault_both>O2 E H2 FORA DA FAIXA</rte.ui.o2_mix.fault_both>
+  <rte.ui.o2_mix.fault_h2>PERIGO H2! (&gt;= 4.0%)</rte.ui.o2_mix.fault_h2>
+  <rte.ui.o2_mix.fault_low>O2 MUITO BAIXO</rte.ui.o2_mix.fault_low>
+  <rte.ui.o2_mix.fault_high>O2 MUITO ALTO</rte.ui.o2_mix.fault_high>
+  <rte.ui.o2_mix.hint>ARRASTE/SCROLL NOS DIALS | SHIFT: FINO</rte.ui.o2_mix.hint>
+  <rte.ui.o2_mix.hint_fine>PASSO FINO (SHIFT) | 1 UNID.</rte.ui.o2_mix.hint_fine>
+  <rte.ui.o2_mix.hint_ready>MISTURA EQUILIBRADA | PRONTO</rte.ui.o2_mix.hint_ready>
+  <rte.ui.o2_mix.status_done>MISTURA TRAVADA [OK]</rte.ui.o2_mix.status_done>
+  <rte.ui.o2_mix.status_fail>FALHA NA VENTILAÇÃO</rte.ui.o2_mix.status_fail>
 
   <!-- 5.8 Oxygen Generator: Vedação de Alta Pressão (O2SealLeaksMinigame) -->
   <rte.ui.o2_seal.status_init>ETAPA 1: PREPARAR JUNTA</rte.ui.o2_seal.status_init>
   <rte.ui.o2_seal.status_test>ESTANQUEIDADE: {0:0.0}/20b</rte.ui.o2_seal.status_test>
   <rte.ui.o2_seal.status_prog>JUNTA:{0}/3 | PARAF:{1}/4</rte.ui.o2_seal.status_prog>
+  <rte.ui.o2_seal.st_scrape>RASPAR: {0}/{1}</rte.ui.o2_seal.st_scrape>
+  <rte.ui.o2_seal.st_clean>LIMPEZA: {0}/{1}</rte.ui.o2_seal.st_clean>
+  <rte.ui.o2_seal.st_ptfe>ASSENTAR ANEL PTFE</rte.ui.o2_seal.st_ptfe>
+  <rte.ui.o2_seal.st_bolts>TORQUE: {0}/4</rte.ui.o2_seal.st_bolts>
   <rte.ui.o2_seal.prep_0>1. RASPAR JUNTA VELHA</rte.ui.o2_seal.prep_0>
   <rte.ui.o2_seal.prep_1>2. DESENGRAXAR FLANGE (O2)</rte.ui.o2_seal.prep_1>
   <rte.ui.o2_seal.prep_2>3. ASSENTAR ANEL PTFE</rte.ui.o2_seal.prep_2>
@@ -21646,6 +21836,25 @@ namespace RepairTasksEvolved.Client.UI
   <rte.ui.o2_seal.cross>CRUZADO</rte.ui.o2_seal.cross>
   <rte.ui.o2_seal.testing>TESTANDO 20 BAR ({0:0.0}/1.5s)...</rte.ui.o2_seal.testing>
   <rte.ui.o2_seal.test_btn>TESTE ESTANQUEIDADE (20 BAR)</rte.ui.o2_seal.test_btn>
+  <rte.ui.o2_seal.hint_scrape>SEGURE E RASPE A JUNTA VELHA ({0})</rte.ui.o2_seal.hint_scrape>
+  <rte.ui.o2_seal.hint_clean>SEGURE E LIMPE O ÓLEO ({0})</rte.ui.o2_seal.hint_clean>
+  <rte.ui.o2_seal.hint_ptfe_move>MOVA O ANEL PTFE AO FLANGE</rte.ui.o2_seal.hint_ptfe_move>
+  <rte.ui.o2_seal.hint_ptfe_click>CLIQUE PARA ASSENTAR O ANEL PTFE</rte.ui.o2_seal.hint_ptfe_click>
+  <rte.ui.o2_seal.hint_cross>SEGURE QUALQUER PARAF. (CRUZADO)</rte.ui.o2_seal.hint_cross>
+  <rte.ui.o2_seal.hint_opp>SEGURE O PARAF. OPOSTO</rte.ui.o2_seal.hint_opp>
+  <rte.ui.o2_seal.hint_valve>SEGURE A VÁLVULA ATÉ 20 BAR</rte.ui.o2_seal.hint_valve>
+  <rte.ui.o2_seal.hint_release>NO VERDE! SOLTE PARA TRAVAR</rte.ui.o2_seal.hint_release>
+  <rte.ui.o2_seal.hint_over>SOBREPRESSÃO! SOLTE A VÁLVULA</rte.ui.o2_seal.hint_over>
+  <rte.ui.o2_seal.hint_scan>ISOLADO | CHECANDO VAZAMENTOS</rte.ui.o2_seal.hint_scan>
+  <rte.ui.o2_seal.msg_center_ptfe>CLIQUE NO FLANGE P/ ASSENTAR PTFE</rte.ui.o2_seal.msg_center_ptfe>
+  <rte.ui.o2_seal.msg_low_press>SEGURE A VÁLVULA ATÉ 20 BAR</rte.ui.o2_seal.msg_low_press>
+  <rte.ui.o2_seal.msg_overpress>SOBREPRESSÃO! ALIVIADA</rte.ui.o2_seal.msg_overpress>
+  <rte.ui.o2_seal.status_cross_fault>ORDEM CRUZADA! PARAF. OPOSTO</rte.ui.o2_seal.status_cross_fault>
+  <rte.ui.o2_seal.status_done>VEDAÇÃO VERIFICADA [OK]</rte.ui.o2_seal.status_done>
+  <rte.ui.o2_seal.status_fail>FALHA NA VEDAÇÃO</rte.ui.o2_seal.status_fail>
+  <rte.ui.o2_seal.v_lock>TRAVADA</rte.ui.o2_seal.v_lock>
+  <rte.ui.o2_seal.v_open>ABERTA</rte.ui.o2_seal.v_open>
+  <rte.ui.o2_seal.v_shut>VÁLVULA</rte.ui.o2_seal.v_shut>
 
   <!-- 5.9 Nuclear Reactor: Varredura de Falhas (ReactorMinesweeperMinigame) -->
   <rte.ui.rx_minesweeper.header>VARREDURA DE FALHAS</rte.ui.rx_minesweeper.header>
@@ -23434,6 +23643,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             new Color(70, 138, 90, 255)    // SHLD - Industrial Olive Green
         };
 
+        private static GraphicsDevice? _cursorDevice;
         private static Texture2D? _screwdriverTex1;
         private static Texture2D? _screwdriverTex2;
         private static Vector2 _screwdriverOrigin1;
@@ -23494,6 +23704,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             _waveAnim = 0f;
             _animTime = 0f;
             _screwAnimTimer = 0f;
+            _cursorHiddenByMinigame = false;
 
             StatusReadout = string.Empty;
         }
@@ -23634,6 +23845,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         protected override void OnConfirmShortcut()
         {
+            _draggingWire = -1;
+
             for (int w = 0; w < PinCount; w++)
             {
                 int slot = _connectedToTerminal[w];
@@ -23771,7 +23984,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             DrawTerminationSwitch(sb, termSwitchRect, mousePos);
 
             // Botão vermelho oficial ("PowerButton" do style.xml) + texto
-            DrawTestBusButton(sb, testBtn, T("rte.ui.mon_cab.test", "TESTAR BARRAMENTO"), mousePos);
+            DrawTestBusButton(sb, testBtn, T("rte.ui.mon_cab.test", "TEST BUS"), mousePos);
 
             DrawScrewdriverCursor(sb, canvasRect, mousePos);
         }
@@ -23783,9 +23996,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             int btnSize = Math.Max(Si(42), rect.Height);
             float textScale = 0.70f * Scale;
             Vector2 labelSize = MinigameRenderHelpers.MeasureSmallText(label, textScale);
-            float labelW = labelSize.X > 1f ? labelSize.X : S(115f);
-            float totalGroupW = btnSize + S(4f) + labelW;
+            float labelW = labelSize.X > 1f ? labelSize.X : S(90f);
+            float gap = S(4f);
+            float availForLabel = rect.Width - btnSize - gap;
+            if (availForLabel < labelW && labelW > 1f)
+            {
+                textScale *= Math.Clamp(availForLabel / labelW, 0.70f, 1f);
+                labelSize = MinigameRenderHelpers.MeasureSmallText(label, textScale);
+                labelW = labelSize.X > 1f ? labelSize.X : availForLabel;
+            }
 
+            float totalGroupW = btnSize + gap + labelW;
             int iconX = Math.Max(rect.X, (int)MathF.Round(rect.Right - totalGroupW));
             var iconRect = new Rectangle(iconX, rect.Center.Y - btnSize / 2, btnSize, btnSize);
 
@@ -23800,7 +24021,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             float textY = iconRect.Center.Y - (labelSize.Y > 1f ? labelSize.Y * 0.5f : S(4.5f));
             Color textCol = hovered ? MinigameRenderHelpers.TextPrimary : MinigameRenderHelpers.HeadingVanilla;
-            MinigameRenderHelpers.DrawLeftText(sb, label, new Vector2(iconRect.Right + S(4f), textY), textCol, textScale);
+            MinigameRenderHelpers.DrawLeftText(sb, label, new Vector2(iconRect.Right + gap, textY), textCol, textScale);
         }
 
         private void DrawTerminationSwitch(SpriteBatch sb, Rectangle rect, Vector2 mousePos)
@@ -23912,18 +24133,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             var screen = new Rectangle(outerRect.X + 2, outerRect.Y + 2, Math.Max(8, outerRect.Width - 4), Math.Max(8, outerRect.Height - 4));
             GUI.DrawRectangle(sb, screen, new Color(5, 13, 16, 255), isFilled: true);
 
-            // Reaproveita ScanLines do style.xml se disponível, com fallback leve
-            if (!MinigameRenderHelpers.DrawComponentStyle(sb, "ScanLines", screen, GUIComponent.ComponentState.None, new Color(255, 255, 255, 28)))
+            // Reaproveita ScanLines do style.xml se disponível, com fallback leve (alpha pré-multiplicado)
+            if (!MinigameRenderHelpers.DrawComponentStyle(sb, "ScanLines", screen, GUIComponent.ComponentState.None, Color.White * (28f / 255f)))
             {
-                Color scanlineCol = new Color(10, 24, 28, 120);
+                Color scanlineCol = new Color(10, 24, 28) * (120f / 255f);
                 for (int y = screen.Y + 2; y < screen.Bottom - 1; y += 3)
                 {
                     GUI.DrawLine(sb, new Vector2(screen.X + 1, y), new Vector2(screen.Right - 1, y), scanlineCol, 1);
                 }
             }
 
-            Color gridCol = new Color(18, 46, 52, 130);
-            Color axisCol = new Color(28, 68, 76, 185);
+            Color gridCol = new Color(18, 46, 52) * (130f / 255f);
+            Color axisCol = new Color(28, 68, 76) * (185f / 255f);
             const int hDivs = 8;
             const int vDivs = 4;
 
@@ -23962,17 +24183,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             Color innerGlow = traceCol * 0.48f;
             Color hotCore = Color.Lerp(traceCol, Color.White, 0.55f);
 
-            Color hudCol = new Color(75, 130, 140, 210);
-            MinigameRenderHelpers.DrawLeftText(sb, "CH1: RS-485", new Vector2(screen.X + S(4), screen.Y + S(1)), hudCol, 0.46f * Scale);
+            float hudScale = 0.46f * Scale;
+            Color hudCol = new Color(75, 130, 140) * (210f / 255f);
+            MinigameRenderHelpers.DrawLeftText(sb, "CH1: RS-485", new Vector2(screen.X + S(4), screen.Y + S(1)), hudCol, hudScale);
 
             string trigText = dataOk ? "TRIG: AUTO" : "NO SYNC";
-            float trigOffset = dataOk ? S(46f) : S(38f);
+            float trigW = MinigameRenderHelpers.MeasureSmallText(trigText, hudScale).X;
+            float trigOffset = (trigW > 1f ? trigW : (dataOk ? S(42f) : S(34f))) + S(4f);
             MinigameRenderHelpers.DrawLeftText(
                 sb,
                 trigText,
                 new Vector2(screen.Right - trigOffset, screen.Y + S(1)),
                 dataOk ? hudCol : MinigameRenderHelpers.CriticalRed * 0.85f,
-                0.46f * Scale);
+                hudScale);
 
             const int steps = 180;
             Span<Vector2> tracePoints = stackalloc Vector2[steps + 1];
@@ -24093,7 +24316,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             }
 
             float spriteScale = S(54f) / Math.Max(1, tex.Width);
-            sb.Draw(tex, mousePos + animOffset + new Vector2(S(2f), S(3.5f)), null, new Color(0, 0, 0, 115), animRot, origin, spriteScale, SpriteEffects.None, 0f);
+            sb.Draw(tex, mousePos + animOffset + new Vector2(S(2f), S(3.5f)), null, Color.Black * (115f / 255f), animRot, origin, spriteScale, SpriteEffects.None, 0f);
             sb.Draw(tex, mousePos + animOffset, null, Color.White, animRot, origin, spriteScale, SpriteEffects.None, 0f);
         }
 
@@ -24196,16 +24419,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         private static void EnsureCursorTexturesLoaded()
         {
+            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
+            if (gd == null || gd.IsDisposed) return;
+
             if (_cursorTexturesAttempted &&
+                _cursorDevice == gd &&
                 _screwdriverTex1 != null && !_screwdriverTex1.IsDisposed &&
                 _screwdriverTex2 != null && !_screwdriverTex2.IsDisposed)
             {
                 return;
             }
 
+            _cursorDevice = gd;
             _cursorTexturesAttempted = true;
-            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd == null) return;
 
             string modRoot = PluginEntry.GetModRootDirectory();
             string? path1 = FindModFile(modRoot, "Screwdriver.png", "Screwdriver_2.png");
@@ -24417,11 +24643,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             int switchW = Si(68);
             termSwitchRect = new Rectangle(canvas.X + padX, bottomY, switchW, btnH);
 
-            string testLabel = T("rte.ui.mon_cab.test", "TESTAR BARRAMENTO");
+            string testLabel = T("rte.ui.mon_cab.test", "TEST BUS");
             int testBtnSize = Math.Max(Si(42), btnH + Si(6));
             float textScale = 0.70f * Scale;
             float labelW = MinigameRenderHelpers.MeasureSmallText(testLabel, textScale).X;
-            if (labelW <= 1f) labelW = S(115f);
+            if (labelW <= 1f) labelW = S(90f);
 
             int testGroupW = testBtnSize + (int)MathF.Ceiling(S(4f) + labelW);
             int testX = Math.Max(termSwitchRect.Right + Si(8), canvas.Right - padX - testGroupW);
@@ -27040,7 +27266,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public virtual void OnKeyDown(Keys key)
         {
-            if (key == Keys.Space || key == Keys.Enter)
+            if (key == Keys.Space)
             {
                 OnConfirmShortcut();
             }

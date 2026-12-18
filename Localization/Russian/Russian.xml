@@ -97,17 +97,36 @@
 
   <!-- 5.2 Navigation Terminal: Гироскоп ИНС (NavCalibrateGyroscopeMinigame) -->
   <rte.ui.nav_gyro.status>ДРЕЙФ Δψ/Δt: {0:+0.0;-0.0;0.0}°/м</rte.ui.nav_gyro.status>
+  <rte.ui.nav_gyro.dial_torque>МОМЕНТ</rte.ui.nav_gyro.dial_torque>
+  <rte.ui.nav_gyro.dial_pitch>ТАНГАЖ</rte.ui.nav_gyro.dial_pitch>
+  <rte.ui.nav_gyro.dial_roll>КРЕН</rte.ui.nav_gyro.dial_roll>
+  <rte.ui.nav_gyro.clamping>БЛОКИРОВКА...</rte.ui.nav_gyro.clamping>
+  <rte.ui.nav_gyro.slip>СРЫВ КАРДАНА</rte.ui.nav_gyro.slip>
   <rte.ui.nav_gyro.lock_ok>ЗАБЛОК. КАРДАН [OK]</rte.ui.nav_gyro.lock_ok>
   <rte.ui.nav_gyro.lock>ЗАБЛОК. КАРДАН</rte.ui.nav_gyro.lock>
 
   <!-- 5.2 Navigation Terminal: Триангуляция сонара (NavAlignCoordinatesMinigame) -->
   <rte.ui.nav_coord.echoes>T1:{0}мс | T2:{1}мс</rte.ui.nav_coord.echoes>
   <rte.ui.nav_coord.status>c={0:0}м/с d=c·Δt/2</rte.ui.nav_coord.status>
+  <rte.ui.nav_coord.lock>ЗАФИКС. ПОЗ.</rte.ui.nav_coord.lock>
 
   <!-- 5.2 Navigation Terminal: Пайка ИС (NavReconnectComponentsMinigame) -->
-  <rte.ui.nav_comp.status>ЭВТЕКТИКА: 185-225°C</rte.ui.nav_comp.status>
-  <rte.ui.nav_comp.hint>КОЛЕСО/Q-E: ПОВОРОТ КЛЮЧА | УДЕРЖ.: ПАЙКА</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.status>ЭВТЕКТИКА: 183-228°C</rte.ui.nav_comp.status>
+  <rte.ui.nav_comp.hint>КОЛЕСО/Q-E: ПОВОРОТ | УДЕРЖ.: ПАЙКА</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.hint_fine>ТОЧНЫЙ НАГРЕВ (SHIFT) | 183-228°C</rte.ui.nav_comp.hint_fine>
   <rte.ui.nav_comp.socket>СОКЕТ U{0}</rte.ui.nav_comp.socket>
+  <rte.ui.nav_comp.overheat_bar>ПЕРЕГРЕВ!</rte.ui.nav_comp.overheat_bar>
+  <rte.ui.nav_comp.release_bar>ОТПУСКАЙТЕ!</rte.ui.nav_comp.release_bar>
+  <rte.ui.nav_comp.status_release>ЭВТЕКТИКА: ОТПУСКАЙТЕ!</rte.ui.nav_comp.status_release>
+  <rte.ui.nav_comp.status_overheat>ПЕРЕГРЕВ! ПЕРЕПАЯТЬ</rte.ui.nav_comp.status_overheat>
+  <rte.ui.nav_comp.status_trip>ТЕРМОЗАЩИТА!</rte.ui.nav_comp.status_trip>
+  <rte.ui.nav_comp.status_wrong_sock>НЕВЕРНЫЙ СОКЕТ</rte.ui.nav_comp.status_wrong_sock>
+  <rte.ui.nav_comp.status_hold_more>ДЕРЖИТЕ ДОЛЬШЕ</rte.ui.nav_comp.status_hold_more>
+  <rte.ui.nav_comp.status_align>ПОВЕРНИТЕ (Q/E)</rte.ui.nav_comp.status_align>
+  <rte.ui.nav_comp.status_done>ПАЙКА ПРОВЕРЕНА [OK]</rte.ui.nav_comp.status_done>
+  <rte.ui.nav_comp.status_fail>ПЛАТА ПОВРЕЖДЕНА</rte.ui.nav_comp.status_fail>
+  <rte.ui.nav_comp.lbl_ready>ГОТОВО</rte.ui.nav_comp.lbl_ready>
+  <rte.ui.nav_comp.lbl_rotate>ПОВЕРНУТЬ</rte.ui.nav_comp.lbl_rotate>
 
   <!-- 5.3 Power Distributor: Трёхфазная шина (DistReconnectWiresMinigame) -->
   <rte.ui.dist_wire.in_bus>ВХ. ШИНА</rte.ui.dist_wire.in_bus>
@@ -116,6 +135,7 @@
 
   <!-- 5.3 Power Distributor: Динамометрический ключ (DistTightenTerminalsMinigame) -->
   <rte.ui.dist_term.status>КЛЕММЫ:{0}/4 | T{1}: {2:0}-{3:0}Н·м</rte.ui.dist_term.status>
+  <rte.ui.dist_term.complete>КРЕСТ-НАКРЕСТ: 1 &gt; 3 &gt; 2 &gt; 4 (ГОТОВО)</rte.ui.dist_term.complete>
   <rte.ui.dist_term.target_lug>ЦЕЛЬ T{0}: {1:0.0} - {2:0.0} Н·м</rte.ui.dist_term.target_lug>
   <rte.ui.dist_term.click>ЩЕЛЧОК!</rte.ui.dist_term.click>
 
@@ -146,18 +166,37 @@
 
   <!-- 5.8 Oxygen Generator: Газовая смесь O2 / N2 (O2CalibrateMixMinigame) -->
   <rte.ui.o2_mix.o2>O2 В ОТСЕКЕ: {0:0.0}% (ЦЕЛЬ 21.0%)</rte.ui.o2_mix.o2>
-  <rte.ui.o2_mix.h2>ВОДОРОД H2: {0:0.1}% (ПРЕД &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.o2_short>O2: {0:0.0}% (21.0%)</rte.ui.o2_mix.o2_short>
+  <rte.ui.o2_mix.o2_ok>O2: {0:0.0}% [OK]</rte.ui.o2_mix.o2_ok>
+  <rte.ui.o2_mix.h2>ВОДОРОД H2: {0:0.0}% (ПРЕД &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.h2_short>H2: {0:0.0}% (&lt; 4.0%)</rte.ui.o2_mix.h2_short>
+  <rte.ui.o2_mix.h2_hazard>H2: {0:0.0}% [ОПАСНО]</rte.ui.o2_mix.h2_hazard>
   <rte.ui.o2_mix.current>ТОК</rte.ui.o2_mix.current>
   <rte.ui.o2_mix.diluent>РАЗБАВИТЕЛЬ</rte.ui.o2_mix.diluent>
   <rte.ui.o2_mix.recomb_on>РЕКОМБИНАТОР H2: ВКЛ</rte.ui.o2_mix.recomb_on>
   <rte.ui.o2_mix.recomb_off>РЕКОМБИНАТОР H2: ВЫКЛ</rte.ui.o2_mix.recomb_off>
+  <rte.ui.o2_mix.recomb_short>РЕКОМБ. H2</rte.ui.o2_mix.recomb_short>
+  <rte.ui.o2_mix.recomb_tiny>РЕКОМБ.</rte.ui.o2_mix.recomb_tiny>
   <rte.ui.o2_mix.release_ok>ПОДАТЬ СМЕСЬ [OK]</rte.ui.o2_mix.release_ok>
   <rte.ui.o2_mix.release>ПОДАТЬ СМЕСЬ</rte.ui.o2_mix.release>
+  <rte.ui.o2_mix.fault_both>O2 И H2 ВНЕ НОРМЫ</rte.ui.o2_mix.fault_both>
+  <rte.ui.o2_mix.fault_h2>ОПАСНОСТЬ H2! (&gt;= 4.0%)</rte.ui.o2_mix.fault_h2>
+  <rte.ui.o2_mix.fault_low>O2 СЛИШКОМ НИЗКИЙ</rte.ui.o2_mix.fault_low>
+  <rte.ui.o2_mix.fault_high>O2 СЛИШКОМ ВЫСОКИЙ</rte.ui.o2_mix.fault_high>
+  <rte.ui.o2_mix.hint>ТЯНИТЕ/КОЛЕСО | SHIFT: ТОЧНО</rte.ui.o2_mix.hint>
+  <rte.ui.o2_mix.hint_fine>ТОЧНЫЙ ШАГ (SHIFT) | 1 ЕД.</rte.ui.o2_mix.hint_fine>
+  <rte.ui.o2_mix.hint_ready>СМЕСЬ В НОРМЕ | ГОТОВО</rte.ui.o2_mix.hint_ready>
+  <rte.ui.o2_mix.status_done>СМЕСЬ ПОДАНА [OK]</rte.ui.o2_mix.status_done>
+  <rte.ui.o2_mix.status_fail>СБОЙ ВЕНТИЛЯЦИИ</rte.ui.o2_mix.status_fail>
 
   <!-- 5.8 Oxygen Generator: Герметизация высокого давления (O2SealLeaksMinigame) -->
   <rte.ui.o2_seal.status_init>ШАГ 1: ПОДГОТОВКА ПРОКЛАДКИ</rte.ui.o2_seal.status_init>
   <rte.ui.o2_seal.status_test>ГЕРМЕТИЧНОСТЬ: {0:0.0}/20б</rte.ui.o2_seal.status_test>
   <rte.ui.o2_seal.status_prog>ПРОКЛ.:{0}/3 | БОЛТЫ:{1}/4</rte.ui.o2_seal.status_prog>
+  <rte.ui.o2_seal.st_scrape>СНЯТИЕ: {0}/{1}</rte.ui.o2_seal.st_scrape>
+  <rte.ui.o2_seal.st_clean>ОЧИСТКА: {0}/{1}</rte.ui.o2_seal.st_clean>
+  <rte.ui.o2_seal.st_ptfe>УЛОЖИТЬ ПТФЭ</rte.ui.o2_seal.st_ptfe>
+  <rte.ui.o2_seal.st_bolts>ЗАТЯЖКА: {0}/4</rte.ui.o2_seal.st_bolts>
   <rte.ui.o2_seal.prep_0>1. УДАЛИТЬ СТАРУЮ ПРОКЛАДКУ</rte.ui.o2_seal.prep_0>
   <rte.ui.o2_seal.prep_1>2. ОБЕЗЖИРИТЬ ФЛАНЕЦ (O2)</rte.ui.o2_seal.prep_1>
   <rte.ui.o2_seal.prep_2>3. УЛОЖИТЬ КОЛЬЦО ПТФЭ</rte.ui.o2_seal.prep_2>
@@ -165,6 +204,25 @@
   <rte.ui.o2_seal.cross>КРЕСТ-НАКРЕСТ</rte.ui.o2_seal.cross>
   <rte.ui.o2_seal.testing>ТЕСТ 20 БАР ({0:0.0}/1.5с)...</rte.ui.o2_seal.testing>
   <rte.ui.o2_seal.test_btn>ТЕСТ ГЕРМЕТИЧНОСТИ (20 БАР)</rte.ui.o2_seal.test_btn>
+  <rte.ui.o2_seal.hint_scrape>УДЕРЖ. И СНИМИТЕ ПРОКЛАДКУ ({0})</rte.ui.o2_seal.hint_scrape>
+  <rte.ui.o2_seal.hint_clean>УДЕРЖ. И СМЫВАЙТЕ МАСЛО ({0})</rte.ui.o2_seal.hint_clean>
+  <rte.ui.o2_seal.hint_ptfe_move>ПЕРЕНЕСИТЕ КОЛЬЦО ПТФЭ НА ФЛАНЕЦ</rte.ui.o2_seal.hint_ptfe_move>
+  <rte.ui.o2_seal.hint_ptfe_click>КЛИК: УЛОЖИТЬ КОЛЬЦО ПТФЭ</rte.ui.o2_seal.hint_ptfe_click>
+  <rte.ui.o2_seal.hint_cross>УДЕРЖ. ЛЮБОЙ БОЛТ (КРЕСТ-НАКРЕСТ)</rte.ui.o2_seal.hint_cross>
+  <rte.ui.o2_seal.hint_opp>УДЕРЖ. ПРОТИВОП. БОЛТ</rte.ui.o2_seal.hint_opp>
+  <rte.ui.o2_seal.hint_valve>УДЕРЖ. КЛАПАН ДО 20 БАР</rte.ui.o2_seal.hint_valve>
+  <rte.ui.o2_seal.hint_release>В ЗЕЛЁНОЙ ЗОНЕ! ОТПУСТИТЕ</rte.ui.o2_seal.hint_release>
+  <rte.ui.o2_seal.hint_over>ПЕРЕДАВЛЕНИЕ! ОТПУСТИТЕ КЛАПАН</rte.ui.o2_seal.hint_over>
+  <rte.ui.o2_seal.hint_scan>ИЗОЛИРОВАНО | ПРОВЕРКА УТЕЧЕК</rte.ui.o2_seal.hint_scan>
+  <rte.ui.o2_seal.msg_center_ptfe>КЛИКНИТЕ НА ФЛАНЕЦ (ПТФЭ)</rte.ui.o2_seal.msg_center_ptfe>
+  <rte.ui.o2_seal.msg_low_press>УДЕРЖ. КЛАПАН ДО 20 БАР</rte.ui.o2_seal.msg_low_press>
+  <rte.ui.o2_seal.msg_overpress>ПЕРЕДАВЛЕНИЕ! СБРОС</rte.ui.o2_seal.msg_overpress>
+  <rte.ui.o2_seal.status_cross_fault>КРЕСТ-НАКРЕСТ! ПРОТИВОП. БОЛТ</rte.ui.o2_seal.status_cross_fault>
+  <rte.ui.o2_seal.status_done>ГЕРМЕТИЧНОСТЬ [OK]</rte.ui.o2_seal.status_done>
+  <rte.ui.o2_seal.status_fail>РАЗГЕРМЕТИЗАЦИЯ</rte.ui.o2_seal.status_fail>
+  <rte.ui.o2_seal.v_lock>ЗАКРЫТ</rte.ui.o2_seal.v_lock>
+  <rte.ui.o2_seal.v_open>ОТКРЫТ</rte.ui.o2_seal.v_open>
+  <rte.ui.o2_seal.v_shut>КЛАПАН</rte.ui.o2_seal.v_shut>
 
   <!-- 5.9 Nuclear Reactor: Диагностика датчиков (ReactorMinesweeperMinigame) -->
   <rte.ui.rx_minesweeper.header>ДИАГНОСТИКА ЗОНЫ</rte.ui.rx_minesweeper.header>

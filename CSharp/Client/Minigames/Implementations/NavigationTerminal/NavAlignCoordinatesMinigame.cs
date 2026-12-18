@@ -33,11 +33,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             public float Timer;
         }
 
+        private static GraphicsDevice? _renderDevice;
         private static Texture2D? _pixelTex;
         private static Texture2D? _circleTex;
         private static Texture2D? _glowTex;
         private static Texture2D? _sonarBgTex;
         private static Texture2D? _sweepFanTex;
+        private static Color? _cachedVanillaTextColor;
 
         private static readonly Color AbyssBg = new Color(10, 14, 16, 255);
         private static readonly Color CardBg = new Color(16, 20, 22, 248);
@@ -89,6 +91,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private PendingVisualState _visualState;
         private float _visualStateTimer;
         private Vector2 _outcomeCenterMeters;
+        private Rectangle _lastChartInner;
         private ClickRipple _clickRipple;
 
         private bool _hasFixCache;
@@ -180,6 +183,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             _visualState = PendingVisualState.None;
             _visualStateTimer = 0f;
             _outcomeCenterMeters = _trueFixMeters;
+            _lastChartInner = Rectangle.Empty;
             _clickRipple = default;
             Array.Clear(_sparks, 0, _sparks.Length);
 
@@ -274,23 +278,29 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         private static Color GetVanillaTextColor()
         {
+            if (_cachedVanillaTextColor.HasValue)
+            {
+                return _cachedVanillaTextColor.Value;
+            }
+
             Color fallback = new Color(228, 217, 167, 255);
+            Color resolved = fallback;
             object? raw = GUIStyle.TextColorNormal;
             if (raw is Color c)
             {
-                return c == default ? fallback : c;
+                resolved = c == default ? fallback : c;
             }
-
-            if (raw != null)
+            else if (raw != null)
             {
                 var prop = raw.GetType().GetProperty("Color") ?? raw.GetType().GetProperty("Value");
                 if (prop?.GetValue(raw) is Color extracted)
                 {
-                    return extracted == default ? fallback : extracted;
+                    resolved = extracted == default ? fallback : extracted;
                 }
             }
 
-            return fallback;
+            _cachedVanillaTextColor = resolved;
+            return resolved;
         }
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
@@ -366,6 +376,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
 
             Layout layout = ComputeLayout(canvasRect);
+            _lastChartInner = layout.ChartInner;
             UpdateHoveredBeacon(mousePos, layout);
 
             if (_draggingBeacon != 0 || _draggingScope != 0)
@@ -457,6 +468,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
 
             Layout layout = ComputeLayout(canvasRect);
+            _lastChartInner = layout.ChartInner;
 
             if (layout.B1Minus.Contains(mousePos)) { SetActiveAndAdjust(1, -RadiusStepMeters); return; }
             if (layout.B1Plus.Contains(mousePos)) { SetActiveAndAdjust(1, RadiusStepMeters); return; }
@@ -476,6 +488,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 _activeBeacon = 2;
                 _draggingScope = 2;
                 ApplyScopeDrag(2, mousePos, layout.B2Scope);
+                return;
+            }
+
+            if (layout.B1Card.Contains(mousePos))
+            {
+                if (_activeBeacon != 1)
+                {
+                    _activeBeacon = 1;
+                    Context.Audio.PlaySwitchToggle();
+                }
+                return;
+            }
+
+            if (layout.B2Card.Contains(mousePos))
+            {
+                if (_activeBeacon != 2)
+                {
+                    _activeBeacon = 2;
+                    Context.Audio.PlaySwitchToggle();
+                }
                 return;
             }
 
@@ -592,7 +624,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 return;
             }
 
-            TrySubmitFix(Rectangle.Empty);
+            TrySubmitFix(_lastChartInner);
         }
 
         private void TrySubmitFix(Rectangle chartInner)
@@ -696,6 +728,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         {
             EnsureRenderTextures();
             Layout layout = ComputeLayout(canvasRect);
+            _lastChartInner = layout.ChartInner;
             Color vanillaText = GetVanillaTextColor();
 
             Vector2 jitter = GetJitter(_visualState == PendingVisualState.FailureFlash ? 1.2f : 0.35f);
@@ -1041,17 +1074,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private void DrawBeaconGlyph(SpriteBatch sb, Vector2 pos, string name, Color accent, Rectangle inner, bool aligned, bool isActive)
         {
             float pulse = 0.5f + 0.5f * MathF.Sin(_animTime * 5f + (name == "B2" ? 1.5f : 0f));
+            Color glyphColor = aligned ? Color.Lerp(accent, NominalGreen, 0.55f) : accent;
 
-            DrawGlow(sb, pos, S(isActive ? 11f : 8f), accent, isActive ? 0.22f : 0.12f);
-            DrawCircleArc(sb, pos, S(6.0f + pulse * 1.0f), 0f, MathHelper.TwoPi, Premul(accent, 0.42f), 1f, 20);
-            DrawDiamond(sb, pos, S(4.0f), Premul(accent, 0.96f), new Color(12, 16, 18, 255), Math.Max(1f, S(1.1f)));
+            DrawGlow(sb, pos, S(isActive ? 11f : 8f), glyphColor, isActive ? 0.22f : 0.12f);
+            DrawCircleArc(sb, pos, S(6.0f + pulse * 1.0f), 0f, MathHelper.TwoPi, Premul(glyphColor, aligned ? 0.62f : 0.42f), 1f, 20);
+            DrawDiamond(sb, pos, S(4.0f), Premul(glyphColor, 0.96f), new Color(12, 16, 18, 255), Math.Max(1f, S(1.1f)));
 
             Vector2 labelOffset = new Vector2(S(6f), -S(7f));
             if (pos.X + S(22f) > inner.Right) labelOffset.X = -S(18f);
             if (pos.Y - S(12f) < inner.Y) labelOffset.Y = S(4f);
             if (pos.Y + S(12f) > inner.Bottom) labelOffset.Y = -S(12f);
 
-            DrawMicroLabel(sb, name, pos + labelOffset, accent);
+            DrawMicroLabel(sb, name, pos + labelOffset, glyphColor);
         }
 
         private void DrawPingWave(SpriteBatch sb, Vector2 origin, float radiusPx, float normalizedLife, Color color)
@@ -1330,9 +1364,25 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private static void EnsureRenderTextures()
         {
             GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd == null)
+            if (gd == null || gd.IsDisposed)
             {
                 return;
+            }
+
+            bool deviceChanged = _renderDevice != gd;
+            if (deviceChanged)
+            {
+                _pixelTex?.Dispose();
+                _circleTex?.Dispose();
+                _glowTex?.Dispose();
+                _sonarBgTex?.Dispose();
+                _sweepFanTex?.Dispose();
+                _pixelTex = null;
+                _circleTex = null;
+                _glowTex = null;
+                _sonarBgTex = null;
+                _sweepFanTex = null;
+                _renderDevice = gd;
             }
 
             if (_pixelTex == null || _pixelTex.IsDisposed)

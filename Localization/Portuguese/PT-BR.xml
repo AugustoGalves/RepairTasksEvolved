@@ -67,7 +67,7 @@
   <!-- ===================================================================== -->
   <!-- 4. INTERFACE DO LOBBY E CONFIGURAÇÕES MULTIPLAYER                     -->
   <!-- ===================================================================== -->
-  <rte.lobby.unmodded_label>Repair Tasks Evolved — Clientes sem Mod:</rte.lobby.unmodded_label>
+  <rte.lobby.unmodded_label>Repair Tasks Evolved - Clientes sem Mod:</rte.lobby.unmodded_label>
   <rte.lobby.policy_allow>Permitir Reparo Original</rte.lobby.policy_allow>
   <rte.lobby.policy_block>Bloquear Reparo</rte.lobby.policy_block>
   <rte.lobby.policy_kick>Expulsar Cliente sem Mod</rte.lobby.policy_kick>
@@ -85,7 +85,7 @@
   <rte.ui.mon_cal.confirm>TRAVAR SINAL</rte.ui.mon_cal.confirm>
   <rte.ui.mon_cal.locked>TRAVADO</rte.ui.mon_cal.locked>
   <rte.ui.mon_cal.tuning>AJUSTANDO</rte.ui.mon_cal.tuning>
-  <rte.ui.mon_cal.status_sync>FASE SINCRONIZADA — CONFIRMAR</rte.ui.mon_cal.status_sync>
+  <rte.ui.mon_cal.status_sync>FASE SINCRONIZADA - CONFIRMAR</rte.ui.mon_cal.status_sync>
   <rte.ui.mon_cal.status_desync>ALINHAR f={0:0.0}Hz A={1:0}% φ={2:0}°</rte.ui.mon_cal.status_desync>
 
   <!-- 5.1 Status Monitor: Barramento RS-485 (MonitorReconnectCablesMinigame) -->
@@ -97,17 +97,36 @@
 
   <!-- 5.2 Navigation Terminal: Giroscópio INS (NavCalibrateGyroscopeMinigame) -->
   <rte.ui.nav_gyro.status>DERIVA Δψ/Δt: {0:+0.0;-0.0;0.0}°/m</rte.ui.nav_gyro.status>
+  <rte.ui.nav_gyro.dial_torque>TORQUE</rte.ui.nav_gyro.dial_torque>
+  <rte.ui.nav_gyro.dial_pitch>ARFAGEM</rte.ui.nav_gyro.dial_pitch>
+  <rte.ui.nav_gyro.dial_roll>ROLAGEM</rte.ui.nav_gyro.dial_roll>
+  <rte.ui.nav_gyro.clamping>TRAVANDO...</rte.ui.nav_gyro.clamping>
+  <rte.ui.nav_gyro.slip>DESVIO GIMBAL</rte.ui.nav_gyro.slip>
   <rte.ui.nav_gyro.lock_ok>TRAVAR GIMBAL [OK]</rte.ui.nav_gyro.lock_ok>
   <rte.ui.nav_gyro.lock>TRAVAR GIMBAL</rte.ui.nav_gyro.lock>
 
   <!-- 5.2 Navigation Terminal: Triangulação Sonar (NavAlignCoordinatesMinigame) -->
   <rte.ui.nav_coord.echoes>T1:{0}ms | T2:{1}ms</rte.ui.nav_coord.echoes>
   <rte.ui.nav_coord.status>c={0:0}m/s d=c·Δt/2</rte.ui.nav_coord.status>
+  <rte.ui.nav_coord.lock>FIXAR POS.</rte.ui.nav_coord.lock>
 
   <!-- 5.2 Navigation Terminal: Solda de CI (NavReconnectComponentsMinigame) -->
-  <rte.ui.nav_comp.status>EUTÉTICO: 185-225°C</rte.ui.nav_comp.status>
-  <rte.ui.nav_comp.hint>SCROLL/Q-E: GIRAR CHANFRO | SEGURAR: SOLDAR</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.status>EUTÉTICO: 183-228°C</rte.ui.nav_comp.status>
+  <rte.ui.nav_comp.hint>SCROLL/Q-E: GIRAR | SEGURAR: SOLDAR</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.hint_fine>AQUEC. FINO (SHIFT) | 183-228°C</rte.ui.nav_comp.hint_fine>
   <rte.ui.nav_comp.socket>SOQUETE U{0}</rte.ui.nav_comp.socket>
+  <rte.ui.nav_comp.overheat_bar>MUITO QUENTE!</rte.ui.nav_comp.overheat_bar>
+  <rte.ui.nav_comp.release_bar>SOLTE AGORA!</rte.ui.nav_comp.release_bar>
+  <rte.ui.nav_comp.status_release>PONTO EUTÉTICO: SOLTE!</rte.ui.nav_comp.status_release>
+  <rte.ui.nav_comp.status_overheat>SUPERAQUECEU! RESSOLDAR</rte.ui.nav_comp.status_overheat>
+  <rte.ui.nav_comp.status_trip>CORTE TÉRMICO!</rte.ui.nav_comp.status_trip>
+  <rte.ui.nav_comp.status_wrong_sock>SOQUETE ERRADO</rte.ui.nav_comp.status_wrong_sock>
+  <rte.ui.nav_comp.status_hold_more>SEGURE MAIS</rte.ui.nav_comp.status_hold_more>
+  <rte.ui.nav_comp.status_align>GIRE ANTES (Q/E)</rte.ui.nav_comp.status_align>
+  <rte.ui.nav_comp.status_done>SOLDAS VERIFICADAS [OK]</rte.ui.nav_comp.status_done>
+  <rte.ui.nav_comp.status_fail>PLACA DANIFICADA</rte.ui.nav_comp.status_fail>
+  <rte.ui.nav_comp.lbl_ready>PRONTO</rte.ui.nav_comp.lbl_ready>
+  <rte.ui.nav_comp.lbl_rotate>GIRAR</rte.ui.nav_comp.lbl_rotate>
 
   <!-- 5.3 Power Distributor: Barramento Trifásico (DistReconnectWiresMinigame) -->
   <rte.ui.dist_wire.in_bus>ENTRADA</rte.ui.dist_wire.in_bus>
@@ -116,6 +135,7 @@
 
   <!-- 5.3 Power Distributor: Torquímetro (DistTightenTerminalsMinigame) -->
   <rte.ui.dist_term.status>BORNES:{0}/4 | T{1}: {2:0}-{3:0}N·m</rte.ui.dist_term.status>
+  <rte.ui.dist_term.complete>ORDEM CRUZADA: 1 &gt; 3 &gt; 2 &gt; 4 (COMPLETO)</rte.ui.dist_term.complete>
   <rte.ui.dist_term.target_lug>ALVO T{0}: {1:0.0} - {2:0.0} N·m</rte.ui.dist_term.target_lug>
   <rte.ui.dist_term.click>ESTALO!</rte.ui.dist_term.click>
 
@@ -146,18 +166,37 @@
 
   <!-- 5.8 Oxygen Generator: Mistura O2 / N2 (O2CalibrateMixMinigame) -->
   <rte.ui.o2_mix.o2>O2 CABINE: {0:0.0}% (ALVO 21.0%)</rte.ui.o2_mix.o2>
-  <rte.ui.o2_mix.h2>HIDROGÊNIO H2: {0:0.1}% (LIM &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.o2_short>O2: {0:0.0}% (21.0%)</rte.ui.o2_mix.o2_short>
+  <rte.ui.o2_mix.o2_ok>O2: {0:0.0}% [OK]</rte.ui.o2_mix.o2_ok>
+  <rte.ui.o2_mix.h2>HIDROGÊNIO H2: {0:0.0}% (LIM &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.h2_short>H2: {0:0.0}% (&lt; 4.0%)</rte.ui.o2_mix.h2_short>
+  <rte.ui.o2_mix.h2_hazard>H2: {0:0.0}% [PERIGO]</rte.ui.o2_mix.h2_hazard>
   <rte.ui.o2_mix.current>CORRENTE</rte.ui.o2_mix.current>
   <rte.ui.o2_mix.diluent>DILUENTE</rte.ui.o2_mix.diluent>
   <rte.ui.o2_mix.recomb_on>RECOMBINADOR H2: ON</rte.ui.o2_mix.recomb_on>
   <rte.ui.o2_mix.recomb_off>RECOMBINADOR H2: OFF</rte.ui.o2_mix.recomb_off>
+  <rte.ui.o2_mix.recomb_short>RECOMB. H2</rte.ui.o2_mix.recomb_short>
+  <rte.ui.o2_mix.recomb_tiny>RECOMB.</rte.ui.o2_mix.recomb_tiny>
   <rte.ui.o2_mix.release_ok>LIBERAR MISTURA [OK]</rte.ui.o2_mix.release_ok>
   <rte.ui.o2_mix.release>LIBERAR MISTURA</rte.ui.o2_mix.release>
+  <rte.ui.o2_mix.fault_both>O2 E H2 FORA DA FAIXA</rte.ui.o2_mix.fault_both>
+  <rte.ui.o2_mix.fault_h2>PERIGO H2! (&gt;= 4.0%)</rte.ui.o2_mix.fault_h2>
+  <rte.ui.o2_mix.fault_low>O2 MUITO BAIXO</rte.ui.o2_mix.fault_low>
+  <rte.ui.o2_mix.fault_high>O2 MUITO ALTO</rte.ui.o2_mix.fault_high>
+  <rte.ui.o2_mix.hint>ARRASTE/SCROLL NOS DIALS | SHIFT: FINO</rte.ui.o2_mix.hint>
+  <rte.ui.o2_mix.hint_fine>PASSO FINO (SHIFT) | 1 UNID.</rte.ui.o2_mix.hint_fine>
+  <rte.ui.o2_mix.hint_ready>MISTURA EQUILIBRADA | PRONTO</rte.ui.o2_mix.hint_ready>
+  <rte.ui.o2_mix.status_done>MISTURA TRAVADA [OK]</rte.ui.o2_mix.status_done>
+  <rte.ui.o2_mix.status_fail>FALHA NA VENTILAÇÃO</rte.ui.o2_mix.status_fail>
 
   <!-- 5.8 Oxygen Generator: Vedação de Alta Pressão (O2SealLeaksMinigame) -->
   <rte.ui.o2_seal.status_init>ETAPA 1: PREPARAR JUNTA</rte.ui.o2_seal.status_init>
   <rte.ui.o2_seal.status_test>ESTANQUEIDADE: {0:0.0}/20b</rte.ui.o2_seal.status_test>
   <rte.ui.o2_seal.status_prog>JUNTA:{0}/3 | PARAF:{1}/4</rte.ui.o2_seal.status_prog>
+  <rte.ui.o2_seal.st_scrape>RASPAR: {0}/{1}</rte.ui.o2_seal.st_scrape>
+  <rte.ui.o2_seal.st_clean>LIMPEZA: {0}/{1}</rte.ui.o2_seal.st_clean>
+  <rte.ui.o2_seal.st_ptfe>ASSENTAR ANEL PTFE</rte.ui.o2_seal.st_ptfe>
+  <rte.ui.o2_seal.st_bolts>TORQUE: {0}/4</rte.ui.o2_seal.st_bolts>
   <rte.ui.o2_seal.prep_0>1. RASPAR JUNTA VELHA</rte.ui.o2_seal.prep_0>
   <rte.ui.o2_seal.prep_1>2. DESENGRAXAR FLANGE (O2)</rte.ui.o2_seal.prep_1>
   <rte.ui.o2_seal.prep_2>3. ASSENTAR ANEL PTFE</rte.ui.o2_seal.prep_2>
@@ -165,6 +204,25 @@
   <rte.ui.o2_seal.cross>CRUZADO</rte.ui.o2_seal.cross>
   <rte.ui.o2_seal.testing>TESTANDO 20 BAR ({0:0.0}/1.5s)...</rte.ui.o2_seal.testing>
   <rte.ui.o2_seal.test_btn>TESTE ESTANQUEIDADE (20 BAR)</rte.ui.o2_seal.test_btn>
+  <rte.ui.o2_seal.hint_scrape>SEGURE E RASPE A JUNTA VELHA ({0})</rte.ui.o2_seal.hint_scrape>
+  <rte.ui.o2_seal.hint_clean>SEGURE E LIMPE O ÓLEO ({0})</rte.ui.o2_seal.hint_clean>
+  <rte.ui.o2_seal.hint_ptfe_move>MOVA O ANEL PTFE AO FLANGE</rte.ui.o2_seal.hint_ptfe_move>
+  <rte.ui.o2_seal.hint_ptfe_click>CLIQUE PARA ASSENTAR O ANEL PTFE</rte.ui.o2_seal.hint_ptfe_click>
+  <rte.ui.o2_seal.hint_cross>SEGURE QUALQUER PARAF. (CRUZADO)</rte.ui.o2_seal.hint_cross>
+  <rte.ui.o2_seal.hint_opp>SEGURE O PARAF. OPOSTO</rte.ui.o2_seal.hint_opp>
+  <rte.ui.o2_seal.hint_valve>SEGURE A VÁLVULA ATÉ 20 BAR</rte.ui.o2_seal.hint_valve>
+  <rte.ui.o2_seal.hint_release>NO VERDE! SOLTE PARA TRAVAR</rte.ui.o2_seal.hint_release>
+  <rte.ui.o2_seal.hint_over>SOBREPRESSÃO! SOLTE A VÁLVULA</rte.ui.o2_seal.hint_over>
+  <rte.ui.o2_seal.hint_scan>ISOLADO | CHECANDO VAZAMENTOS</rte.ui.o2_seal.hint_scan>
+  <rte.ui.o2_seal.msg_center_ptfe>CLIQUE NO FLANGE P/ ASSENTAR PTFE</rte.ui.o2_seal.msg_center_ptfe>
+  <rte.ui.o2_seal.msg_low_press>SEGURE A VÁLVULA ATÉ 20 BAR</rte.ui.o2_seal.msg_low_press>
+  <rte.ui.o2_seal.msg_overpress>SOBREPRESSÃO! ALIVIADA</rte.ui.o2_seal.msg_overpress>
+  <rte.ui.o2_seal.status_cross_fault>ORDEM CRUZADA! PARAF. OPOSTO</rte.ui.o2_seal.status_cross_fault>
+  <rte.ui.o2_seal.status_done>VEDAÇÃO VERIFICADA [OK]</rte.ui.o2_seal.status_done>
+  <rte.ui.o2_seal.status_fail>FALHA NA VEDAÇÃO</rte.ui.o2_seal.status_fail>
+  <rte.ui.o2_seal.v_lock>TRAVADA</rte.ui.o2_seal.v_lock>
+  <rte.ui.o2_seal.v_open>ABERTA</rte.ui.o2_seal.v_open>
+  <rte.ui.o2_seal.v_shut>VÁLVULA</rte.ui.o2_seal.v_shut>
 
   <!-- 5.9 Nuclear Reactor: Varredura de Falhas (ReactorMinesweeperMinigame) -->
   <rte.ui.rx_minesweeper.header>VARREDURA DE FALHAS</rte.ui.rx_minesweeper.header>

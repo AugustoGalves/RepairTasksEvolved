@@ -26,6 +26,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             new Color(70, 138, 90, 255)    // SHLD - Industrial Olive Green
         };
 
+        private static GraphicsDevice? _cursorDevice;
         private static Texture2D? _screwdriverTex1;
         private static Texture2D? _screwdriverTex2;
         private static Vector2 _screwdriverOrigin1;
@@ -86,6 +87,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             _waveAnim = 0f;
             _animTime = 0f;
             _screwAnimTimer = 0f;
+            _cursorHiddenByMinigame = false;
 
             StatusReadout = string.Empty;
         }
@@ -226,6 +228,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         protected override void OnConfirmShortcut()
         {
+            _draggingWire = -1;
+
             for (int w = 0; w < PinCount; w++)
             {
                 int slot = _connectedToTerminal[w];
@@ -363,7 +367,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             DrawTerminationSwitch(sb, termSwitchRect, mousePos);
 
             // Botão vermelho oficial ("PowerButton" do style.xml) + texto
-            DrawTestBusButton(sb, testBtn, T("rte.ui.mon_cab.test", "TESTAR BARRAMENTO"), mousePos);
+            DrawTestBusButton(sb, testBtn, T("rte.ui.mon_cab.test", "TEST BUS"), mousePos);
 
             DrawScrewdriverCursor(sb, canvasRect, mousePos);
         }
@@ -375,9 +379,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             int btnSize = Math.Max(Si(42), rect.Height);
             float textScale = 0.70f * Scale;
             Vector2 labelSize = MinigameRenderHelpers.MeasureSmallText(label, textScale);
-            float labelW = labelSize.X > 1f ? labelSize.X : S(115f);
-            float totalGroupW = btnSize + S(4f) + labelW;
+            float labelW = labelSize.X > 1f ? labelSize.X : S(90f);
+            float gap = S(4f);
+            float availForLabel = rect.Width - btnSize - gap;
+            if (availForLabel < labelW && labelW > 1f)
+            {
+                textScale *= Math.Clamp(availForLabel / labelW, 0.70f, 1f);
+                labelSize = MinigameRenderHelpers.MeasureSmallText(label, textScale);
+                labelW = labelSize.X > 1f ? labelSize.X : availForLabel;
+            }
 
+            float totalGroupW = btnSize + gap + labelW;
             int iconX = Math.Max(rect.X, (int)MathF.Round(rect.Right - totalGroupW));
             var iconRect = new Rectangle(iconX, rect.Center.Y - btnSize / 2, btnSize, btnSize);
 
@@ -392,7 +404,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             float textY = iconRect.Center.Y - (labelSize.Y > 1f ? labelSize.Y * 0.5f : S(4.5f));
             Color textCol = hovered ? MinigameRenderHelpers.TextPrimary : MinigameRenderHelpers.HeadingVanilla;
-            MinigameRenderHelpers.DrawLeftText(sb, label, new Vector2(iconRect.Right + S(4f), textY), textCol, textScale);
+            MinigameRenderHelpers.DrawLeftText(sb, label, new Vector2(iconRect.Right + gap, textY), textCol, textScale);
         }
 
         private void DrawTerminationSwitch(SpriteBatch sb, Rectangle rect, Vector2 mousePos)
@@ -504,18 +516,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             var screen = new Rectangle(outerRect.X + 2, outerRect.Y + 2, Math.Max(8, outerRect.Width - 4), Math.Max(8, outerRect.Height - 4));
             GUI.DrawRectangle(sb, screen, new Color(5, 13, 16, 255), isFilled: true);
 
-            // Reaproveita ScanLines do style.xml se disponível, com fallback leve
-            if (!MinigameRenderHelpers.DrawComponentStyle(sb, "ScanLines", screen, GUIComponent.ComponentState.None, new Color(255, 255, 255, 28)))
+            // Reaproveita ScanLines do style.xml se disponível, com fallback leve (alpha pré-multiplicado)
+            if (!MinigameRenderHelpers.DrawComponentStyle(sb, "ScanLines", screen, GUIComponent.ComponentState.None, Color.White * (28f / 255f)))
             {
-                Color scanlineCol = new Color(10, 24, 28, 120);
+                Color scanlineCol = new Color(10, 24, 28) * (120f / 255f);
                 for (int y = screen.Y + 2; y < screen.Bottom - 1; y += 3)
                 {
                     GUI.DrawLine(sb, new Vector2(screen.X + 1, y), new Vector2(screen.Right - 1, y), scanlineCol, 1);
                 }
             }
 
-            Color gridCol = new Color(18, 46, 52, 130);
-            Color axisCol = new Color(28, 68, 76, 185);
+            Color gridCol = new Color(18, 46, 52) * (130f / 255f);
+            Color axisCol = new Color(28, 68, 76) * (185f / 255f);
             const int hDivs = 8;
             const int vDivs = 4;
 
@@ -554,17 +566,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             Color innerGlow = traceCol * 0.48f;
             Color hotCore = Color.Lerp(traceCol, Color.White, 0.55f);
 
-            Color hudCol = new Color(75, 130, 140, 210);
-            MinigameRenderHelpers.DrawLeftText(sb, "CH1: RS-485", new Vector2(screen.X + S(4), screen.Y + S(1)), hudCol, 0.46f * Scale);
+            float hudScale = 0.46f * Scale;
+            Color hudCol = new Color(75, 130, 140) * (210f / 255f);
+            MinigameRenderHelpers.DrawLeftText(sb, "CH1: RS-485", new Vector2(screen.X + S(4), screen.Y + S(1)), hudCol, hudScale);
 
             string trigText = dataOk ? "TRIG: AUTO" : "NO SYNC";
-            float trigOffset = dataOk ? S(46f) : S(38f);
+            float trigW = MinigameRenderHelpers.MeasureSmallText(trigText, hudScale).X;
+            float trigOffset = (trigW > 1f ? trigW : (dataOk ? S(42f) : S(34f))) + S(4f);
             MinigameRenderHelpers.DrawLeftText(
                 sb,
                 trigText,
                 new Vector2(screen.Right - trigOffset, screen.Y + S(1)),
                 dataOk ? hudCol : MinigameRenderHelpers.CriticalRed * 0.85f,
-                0.46f * Scale);
+                hudScale);
 
             const int steps = 180;
             Span<Vector2> tracePoints = stackalloc Vector2[steps + 1];
@@ -685,7 +699,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             }
 
             float spriteScale = S(54f) / Math.Max(1, tex.Width);
-            sb.Draw(tex, mousePos + animOffset + new Vector2(S(2f), S(3.5f)), null, new Color(0, 0, 0, 115), animRot, origin, spriteScale, SpriteEffects.None, 0f);
+            sb.Draw(tex, mousePos + animOffset + new Vector2(S(2f), S(3.5f)), null, Color.Black * (115f / 255f), animRot, origin, spriteScale, SpriteEffects.None, 0f);
             sb.Draw(tex, mousePos + animOffset, null, Color.White, animRot, origin, spriteScale, SpriteEffects.None, 0f);
         }
 
@@ -788,16 +802,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         private static void EnsureCursorTexturesLoaded()
         {
+            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
+            if (gd == null || gd.IsDisposed) return;
+
             if (_cursorTexturesAttempted &&
+                _cursorDevice == gd &&
                 _screwdriverTex1 != null && !_screwdriverTex1.IsDisposed &&
                 _screwdriverTex2 != null && !_screwdriverTex2.IsDisposed)
             {
                 return;
             }
 
+            _cursorDevice = gd;
             _cursorTexturesAttempted = true;
-            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd == null) return;
 
             string modRoot = PluginEntry.GetModRootDirectory();
             string? path1 = FindModFile(modRoot, "Screwdriver.png", "Screwdriver_2.png");
@@ -1009,11 +1026,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             int switchW = Si(68);
             termSwitchRect = new Rectangle(canvas.X + padX, bottomY, switchW, btnH);
 
-            string testLabel = T("rte.ui.mon_cab.test", "TESTAR BARRAMENTO");
+            string testLabel = T("rte.ui.mon_cab.test", "TEST BUS");
             int testBtnSize = Math.Max(Si(42), btnH + Si(6));
             float textScale = 0.70f * Scale;
             float labelW = MinigameRenderHelpers.MeasureSmallText(testLabel, textScale).X;
-            if (labelW <= 1f) labelW = S(115f);
+            if (labelW <= 1f) labelW = S(90f);
 
             int testGroupW = testBtnSize + (int)MathF.Ceiling(S(4f) + labelW);
             int testX = Math.Max(termSwitchRect.Right + Si(8), canvas.Right - padX - testGroupW);

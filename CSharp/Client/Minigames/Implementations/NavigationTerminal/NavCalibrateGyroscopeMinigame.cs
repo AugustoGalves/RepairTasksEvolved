@@ -57,7 +57,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private int _lastStateCode = -1;
         private string _pitchText = "P:0.0°";
         private string _rollText = "R:0.0°";
-        private string _driftText = "0.0°/m";
 
         // Caches para invalidar a rasterização SDF somente quando algo muda visualmente.
         private bool _adiDirty = true;
@@ -73,27 +72,24 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         private readonly Vector2[] _dialCenters = new Vector2[3];
 
-        // Paleta em RGB float (pré-normalizada 0..255) para rasterização SDF rápida.
-        private static readonly Vector3 BezelOuter = new(34f, 44f, 52f);
-        private static readonly Vector3 BezelInner = new(62f, 78f, 90f);
-        private static readonly Vector3 SkyColorTop = new(11f, 26f, 39f);
-        private static readonly Vector3 SkyColorHor = new(18f, 42f, 59f);
-        private static readonly Vector3 SeaColorHor = new(24f, 52f, 68f);
-        private static readonly Vector3 SeaColorBot = new(12f, 28f, 40f);
-        private static readonly Vector3 SeaColorAligned = new(18f, 56f, 46f);
-        private static readonly Vector3 SeaColorSlip = new(68f, 22f, 26f);
+        // Paleta neutra/quente alinhada ao estilo vanilla do Barotrauma.
+        private static readonly Vector3 BezelOuter = new(32f, 36f, 36f);
+        private static readonly Vector3 BezelInner = new(68f, 70f, 64f);
+        private static readonly Vector3 SkyColorTop = new(12f, 20f, 26f);
+        private static readonly Vector3 SkyColorHor = new(20f, 32f, 38f);
+        private static readonly Vector3 SeaColorHor = new(24f, 34f, 36f);
+        private static readonly Vector3 SeaColorBot = new(10f, 16f, 18f);
+        private static readonly Vector3 SeaColorAligned = new(22f, 46f, 34f);
+        private static readonly Vector3 SeaColorSlip = new(56f, 22f, 20f);
 
-        private static readonly Vector3 ColNominal = new(88f, 220f, 142f);
-        private static readonly Vector3 ColCyan = new(84f, 204f, 224f);
-        private static readonly Vector3 ColAmber = new(238f, 178f, 72f);
-        private static readonly Vector3 ColDriftHigh = new(245f, 122f, 62f);
-        private static readonly Vector3 ColSlipRed = new(235f, 82f, 74f);
-        private static readonly Vector3 ColGrid = new(135f, 185f, 204f);
-        private static readonly Vector3 ColTrackBg = new(10f, 18f, 25f);
+        private static readonly Vector3 ColNominal = new(115f, 198f, 132f);
+        private static readonly Vector3 ColVanilla = new(228f, 217f, 167f);
+        private static readonly Vector3 ColAmber = new(218f, 174f, 92f);
+        private static readonly Vector3 ColSlipRed = new(212f, 86f, 76f);
+        private static readonly Vector3 ColGrid = new(146f, 152f, 138f);
+        private static readonly Vector3 ColTrackBg = new(8f, 10f, 11f);
 
-        private static readonly Color SlipRed = new(235, 82, 74);
-        private static readonly Color DriftHighCol = new(245, 122, 62);
-        private static readonly Color MutedLabelCol = new(142, 172, 186, 215);
+        private static readonly Color SlipRed = new(212, 86, 76);
 
         private float ResidualDrift => _driftRateDegPerMin + _counterTorqueDegPerMin;
         private float AngleToleranceDeg => MathHelper.Lerp(1.2f, 2.4f, Context.EffectiveSkillFactor);
@@ -106,7 +102,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             _driftRateDegPerMin = (Rng.Next(0, 2) == 0 ? -1f : 1f) * (Rng.Next(5, 16) * 0.5f);
             _counterTorqueDegPerMin = 0f;
 
-            // Escolhe um quadrante diagonal (20° a 70°) para que a deriva sempre afete pitch e roll.
             int quadrant = Rng.Next(0, 4);
             float localDeg = 20f + (float)(Rng.NextDouble() * 50.0);
             _driftAxisRad = MathHelper.ToRadians(quadrant * 90f + localDeg);
@@ -153,7 +148,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             _smoothedAccel = Vector2.Lerp(_smoothedAccel, rawAccel, accelAlpha);
             float accelMag = _smoothedAccel.Length();
 
-            // Deriva giroscópica real: dentro da tolerância, trava para permitir alinhamento limpo.
             if (!_isClamping)
             {
                 float driftTol = DriftToleranceDegPerMin;
@@ -270,13 +264,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             bool fine = IsFineMode();
             switch (dial)
             {
-                case 0: // TORQUE
+                case 0:
                     _counterTorqueDegPerMin = Math.Clamp(_counterTorqueDegPerMin + steps * (fine ? 0.25f : 0.5f), -MaxTorqueDegPerMin, MaxTorqueDegPerMin);
                     break;
-                case 1: // PITCH
+                case 1:
                     _pitchOffsetDeg = Math.Clamp(_pitchOffsetDeg + steps * (fine ? 0.25f : 1.0f), -MaxAngleDeg, MaxAngleDeg);
                     break;
-                case 2: // ROLL
+                case 2:
                     _rollOffsetDeg = Math.Clamp(_rollOffsetDeg + steps * (fine ? 0.25f : 1.0f), -MaxAngleDeg, MaxAngleDeg);
                     break;
             }
@@ -294,6 +288,27 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private bool IsRollAligned() => MathF.Abs(_rollOffsetDeg) <= AngleToleranceDeg;
         private bool IsDriftAligned() => MathF.Abs(ResidualDrift) <= DriftToleranceDegPerMin;
         private bool IsGyroAligned() => IsPitchAligned() && IsRollAligned() && IsDriftAligned();
+
+        private static Color GetVanillaTextColor()
+        {
+            Color fallback = new Color(228, 217, 167, 255);
+            object? raw = GUIStyle.TextColorNormal;
+            if (raw is Color c)
+            {
+                return c == default ? fallback : c;
+            }
+
+            if (raw != null)
+            {
+                var prop = raw.GetType().GetProperty("Color") ?? raw.GetType().GetProperty("Value");
+                if (prop?.GetValue(raw) is Color extracted)
+                {
+                    return extracted == default ? fallback : extracted;
+                }
+            }
+
+            return fallback;
+        }
 
         private void UpdateReadoutCaches()
         {
@@ -321,15 +336,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             _lastDriftDeci = driftDeci;
             _lastStateCode = stateCode;
-            _driftText = $"{displayDrift:+0.0;-0.0;0.0}°/m";
-
-            StatusReadout = stateCode switch
-            {
-                4 => T("rte.ui.nav_gyro.status_clamping", "GIMBAL: LOCKING..."),
-                3 => T("rte.ui.nav_gyro.status_slip", "GIMBAL SLIP! RE-ALIGN"),
-                2 => Tf("rte.ui.nav_gyro.status_damp", "DAMP ACTIVE  Δψ/Δt: {0:+0.0;-0.0;0.0}°/m", displayDrift),
-                _ => Tf("rte.ui.nav_gyro.status", "DRIFT Δψ/Δt: {0:+0.0;-0.0;0.0}°/m", displayDrift)
-            };
+            StatusReadout = string.Empty;
         }
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
@@ -342,8 +349,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             bool aligned = pitchOk && rollOk && driftOk;
             bool slipActive = _slipFlashTimer > 0f;
             bool dampActive = _dampTimer > 0f;
-            bool fineMode = IsFineMode();
             bool highAccel = _smoothedAccel.Length() > HighAccelThreshold;
+
+            Color vanillaText = GetVanillaTextColor();
 
             Vector2 shake = Vector2.Zero;
             if (_shakeTimer > 0f)
@@ -365,6 +373,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 drawHorizon.Y + 1,
                 Math.Max(0, drawHorizon.Width - 2),
                 Math.Max(0, drawHorizon.Height - 2));
+
+            GUI.DrawRectangle(sb, horizonRect, Color.Black, isFilled: true);
 
             if (inner.Width >= MinTexSize && inner.Height >= MinTexSize)
             {
@@ -390,69 +400,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     highAccel);
             }
 
-            // Telemetria textual em coordenadas inteiras para evitar borramento de subpixel.
-            float textScale = Math.Clamp(0.72f * Scale, 0.62f * Scale, 0.84f * Scale);
-            int lineH = Math.Max(10, (int)MathF.Round(12f * Scale));
+            // Apenas pitch e roll essenciais no canto superior esquerdo, em cor vanilla.
+            float textScale = Math.Clamp(0.66f * Scale, 0.58f * Scale, 0.76f * Scale);
+            int lineH = Math.Max(10, (int)MathF.Round(11f * Scale));
 
-            Color pitchCol = pitchOk ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.TextPrimary;
-            Color rollCol = rollOk ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.TextPrimary;
-            Color driftCol = driftOk
-                ? MinigameRenderHelpers.NominalGreen
-                : (MathF.Abs(ResidualDrift) >= 4.0f ? DriftHighCol : MinigameRenderHelpers.AmberAlert);
-
-            int leftTextX = inner.X + Si(5);
-            int leftTextY = inner.Y + Si(5);
-            MinigameRenderHelpers.DrawLeftText(sb, _pitchText, new Vector2(leftTextX, leftTextY), pitchCol, textScale);
-            MinigameRenderHelpers.DrawLeftText(sb, _rollText, new Vector2(leftTextX, leftTextY + lineH), rollCol, textScale);
-
-            if (inner.Height >= Si(72))
-            {
-                string hintTag = dampActive ? "DAMP" : (_dampCooldown > 0f ? "WAIT" : "PING");
-                Color hintCol = dampActive ? MinigameRenderHelpers.CyanTelemetry : MutedLabelCol;
-                MinigameRenderHelpers.DrawLeftText(sb, hintTag, new Vector2(leftTextX, inner.Bottom - lineH - Si(6)), hintCol, textScale * 0.90f);
-            }
-
-            // Deriva e tag de estado na baía direita.
-            int rightReserve = Math.Max(Si(48), (int)MathF.Round(inner.Width * 0.21f));
-            int rightTextX = inner.Right - rightReserve;
-            int rightBaseY = inner.Y + Si(6);
+            int leftTextX = inner.X + Si(6);
+            int leftTextY = inner.Y + Si(6);
             MinigameRenderHelpers.DrawLeftText(
                 sb,
-                T("rte.ui.nav_gyro.drift_lbl", "DRIFT"),
-                new Vector2(rightTextX, rightBaseY),
-                MutedLabelCol,
-                textScale * 0.88f);
+                _pitchText,
+                new Vector2(leftTextX, leftTextY),
+                pitchOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
+                textScale);
             MinigameRenderHelpers.DrawLeftText(
                 sb,
-                _driftText,
-                new Vector2(rightTextX, rightBaseY + lineH - Si(1)),
-                driftCol,
+                _rollText,
+                new Vector2(leftTextX, leftTextY + lineH),
+                rollOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
                 textScale);
 
-            string stateTag = slipActive
-                ? "ERR"
-                : (_isClamping ? "LCK" : (fineMode ? "FINE" : (dampActive ? "DMP" : (aligned ? "RDY" : (highAccel ? "G!" : "")))));
-            if (!string.IsNullOrEmpty(stateTag))
-            {
-                Color tagCol = slipActive
-                    ? SlipRed
-                    : (_isClamping || aligned
-                        ? MinigameRenderHelpers.NominalGreen
-                        : (fineMode || dampActive ? MinigameRenderHelpers.CyanTelemetry : MinigameRenderHelpers.AmberAlert));
-                MinigameRenderHelpers.DrawLeftText(
-                    sb,
-                    stateTag,
-                    new Vector2(rightTextX, inner.Bottom - lineH - Si(6)),
-                    tagCol,
-                    textScale);
-            }
-
-            // Linhas discretas ligando cada mostrador ao seu indicador correspondente (TORQUE, PITCH, ROLL).
-            DrawConnectorTrace(sb, _dialCenters[0], dialRadius, horizonRect.Bottom, driftOk);
-            DrawConnectorTrace(sb, _dialCenters[1], dialRadius, horizonRect.Bottom, pitchOk);
-            DrawConnectorTrace(sb, _dialCenters[2], dialRadius, horizonRect.Bottom, rollOk);
-
-            // Mostradores rotativos (TORQUE na 1ª posição).
+            // Mostradores rotativos (TORQUE, PITCH, ROLL) sem linhas conectoras extras.
             MinigameRenderHelpers.DrawRotaryDial(
                 sb,
                 _dialCenters[0],
@@ -460,7 +427,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 (_counterTorqueDegPerMin + MaxTorqueDegPerMin) / (MaxTorqueDegPerMin * 2f),
                 T("rte.ui.nav_gyro.dial_torque", "TORQUE"),
                 $"{SnapZero(_counterTorqueDegPerMin):+0.0;-0.0;0.0}",
-                driftCol,
+                driftOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
                 ActiveDialIndex == 0);
 
             MinigameRenderHelpers.DrawRotaryDial(
@@ -470,7 +437,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 (_pitchOffsetDeg + MaxAngleDeg) / (MaxAngleDeg * 2f),
                 T("rte.ui.nav_gyro.dial_pitch", "PITCH"),
                 $"{SnapZero(_pitchOffsetDeg):+0.0;-0.0;0.0}°",
-                pitchOk ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry,
+                pitchOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
                 ActiveDialIndex == 1);
 
             MinigameRenderHelpers.DrawRotaryDial(
@@ -480,7 +447,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 (_rollOffsetDeg + MaxAngleDeg) / (MaxAngleDeg * 2f),
                 T("rte.ui.nav_gyro.dial_roll", "ROLL"),
                 $"{SnapZero(_rollOffsetDeg):+0.0;-0.0;0.0}°",
-                rollOk ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry,
+                rollOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
                 ActiveDialIndex == 2);
 
             string btnText;
@@ -497,25 +464,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
             else if (aligned)
             {
-                btnText = T("rte.ui.nav_gyro.lock_ok", "LOCK GIMBAL [OK]");
+                btnText = T("rte.ui.nav_gyro.lock_ok", "LOCK GIMBAL");
                 btnColor = MinigameRenderHelpers.NominalGreen;
             }
             else
             {
                 btnText = T("rte.ui.nav_gyro.lock", "LOCK GIMBAL");
-                btnColor = MinigameRenderHelpers.AmberAlert;
+                btnColor = vanillaText;
             }
 
             MinigameRenderHelpers.DrawActionButton(sb, lockBtn, btnText, mousePos, btnColor);
-        }
-
-        private void DrawConnectorTrace(SpriteBatch sb, Vector2 dialCenter, float dialRadius, int horizonBottom, bool ok)
-        {
-            float topY = dialCenter.Y - dialRadius - S(10f);
-            if (topY <= horizonBottom + 2f) return;
-            Color c = ok ? new Color(88, 220, 142, 120) : new Color(90, 140, 165, 80);
-            float x = MathF.Round(dialCenter.X);
-            GUI.DrawLine(sb, new Vector2(x, horizonBottom + 1), new Vector2(x, topY), c, 1);
         }
 
         private void DrawAdiTexture(
@@ -662,10 +620,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             float ptrLen = Math.Clamp(R * 0.16f, 4.5f, 8.5f);
             float ptrHalfW = ptrLen * 0.62f;
 
-            Vector3 horizonCol = slipActive
-                ? ColSlipRed
-                : (aligned ? ColNominal : ColAmber);
-            Vector3 reticleCol = aligned ? ColNominal : (dampActive ? ColCyan : ColCyan);
+            Vector3 horizonCol = slipActive ? ColSlipRed : (aligned ? ColNominal : ColVanilla);
+            Vector3 reticleCol = aligned ? ColNominal : ColVanilla;
             Vector3 seaTint = aligned ? SeaColorAligned : (slipActive ? SeaColorSlip : SeaColorHor);
 
             bool drawDrift = !driftOk && !_isClamping;
@@ -674,15 +630,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             Vector2 driftTip = Vector2.Zero;
             Vector2 driftWingL = Vector2.Zero;
             Vector2 driftWingR = Vector2.Zero;
-            Vector3 driftCol = absDrift >= 4.0f ? ColDriftHigh : ColAmber;
+            Vector3 driftCol = ColAmber;
             if (drawDrift)
             {
                 float sign = ResidualDrift >= 0f ? 1f : -1f;
                 Vector2 dir = new Vector2(sign * MathF.Cos(_driftAxisRad), -sign * MathF.Sin(_driftAxisRad));
                 Vector2 perp = new Vector2(-dir.Y, dir.X);
                 float norm = Math.Clamp(absDrift / 7.5f, 0f, 1f);
-                float pulse = 0.88f + 0.12f * MathF.Sin(_elapsed * 7.0f);
-                float len = MathHelper.Lerp(R * 0.24f, R * 0.56f, norm) * pulse;
+                float len = MathHelper.Lerp(R * 0.24f, R * 0.56f, norm);
                 driftStart = new Vector2(cx, cy) + dir * MathF.Max(5.5f, R * 0.16f);
                 driftTip = driftStart + dir * len;
                 float head = Math.Clamp(R * 0.14f, 4.0f, 6.5f);
@@ -690,7 +645,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 driftWingR = driftTip - dir * head - perp * (head * 0.62f);
             }
 
-            // Geometria das barras laterais verticais arredondadas (PITCH à esquerda, TORQUE/DRIFT à direita).
             float sideSpace = cx - rOut;
             bool showSideBars = sideSpace >= 16f;
             float barHalfW = Math.Clamp(w * 0.011f, 2.2f, 3.8f);
@@ -711,9 +665,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             float ringRadSq = (rOut + 1.5f) * (rOut + 1.5f);
             float dampRingPulse = dampActive ? (0.5f + 0.5f * MathF.Sin(_elapsed * 9f)) : 0f;
-
-            float boltR = R + bezelW * 0.52f;
-            float boltOffset = boltR * 0.70710678f;
             _ = highAccel;
 
             for (int py = 0; py < h; py++)
@@ -729,7 +680,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     float dx = x - cx;
                     float dist2 = dx * dx + dy2;
 
-                    // Background do preview transparente fora do mostrador e das barras.
                     float r = 0f, g = 0f, b = 0f, a = 0f;
 
                     if (dist2 <= ringRadSq)
@@ -747,19 +697,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
                             if (dampActive)
                             {
-                                float ringGlow = Smooth(1.6f, 0.2f, MathF.Abs(dist - (R + 1.1f))) * (0.45f + 0.35f * dampRingPulse);
-                                BlendPixel(ref br, ref bg, ref bb, ColCyan.X, ColCyan.Y, ColCyan.Z, ringGlow);
-                            }
-
-                            float bx = MathF.Abs(dx) - boltOffset;
-                            float by = MathF.Abs(dy) - boltOffset;
-                            float boltDist = MathF.Sqrt(bx * bx + by * by);
-                            if (boltDist < 2.1f)
-                            {
-                                float boltCov = Smooth(1.8f, 1.0f, boltDist);
-                                BlendPixel(ref br, ref bg, ref bb, 22f, 30f, 38f, boltCov * 0.85f);
-                                float slotCov = Smooth(0.75f, 0.15f, MathF.Abs(bx - by));
-                                BlendPixel(ref br, ref bg, ref bb, 82f, 102f, 114f, boltCov * (1f - slotCov) * 0.35f);
+                                float ringGlow = Smooth(1.6f, 0.2f, MathF.Abs(dist - (R + 1.1f))) * (0.35f + 0.25f * dampRingPulse);
+                                BlendPixel(ref br, ref bg, ref bb, ColVanilla.X, ColVanilla.Y, ColVanilla.Z, ringGlow);
                             }
 
                             BlendOver(ref r, ref g, ref b, ref a, br, bg, bb, outerCov);
@@ -791,7 +730,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                             if (horizonDist < 0f)
                             {
                                 float merCov = Smooth(0.95f, 0.1f, MathF.Abs(dotRight));
-                                BlendPixel(ref sr, ref sg, ref sbCol, ColGrid.X, ColGrid.Y, ColGrid.Z, merCov * 0.18f);
+                                BlendPixel(ref sr, ref sg, ref sbCol, ColGrid.X, ColGrid.Y, ColGrid.Z, merCov * 0.16f);
                             }
 
                             float absH = MathF.Abs(horizonDist);
@@ -810,17 +749,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                                     if (absR <= hw + 1.0f && dPerp < 1.2f)
                                     {
                                         float rungCov = Smooth(0.95f, 0.25f, dPerp) * Smooth(hw + 0.6f, hw - 0.6f, absR);
-                                        BlendPixel(ref sr, ref sg, ref sbCol, ColGrid.X, ColGrid.Y, ColGrid.Z, rungCov * (isMajor ? 0.62f : 0.34f));
+                                        BlendPixel(ref sr, ref sg, ref sbCol, ColGrid.X, ColGrid.Y, ColGrid.Z, rungCov * (isMajor ? 0.58f : 0.30f));
                                     }
                                     if (isMajor && MathF.Abs(absR - hw) < 1.1f && absH <= rungY + 0.6f && absH >= rungY - 3.6f)
                                     {
                                         float hookCov = Smooth(0.9f, 0.25f, MathF.Abs(absR - hw));
-                                        BlendPixel(ref sr, ref sg, ref sbCol, ColGrid.X, ColGrid.Y, ColGrid.Z, hookCov * 0.56f);
+                                        BlendPixel(ref sr, ref sg, ref sbCol, ColGrid.X, ColGrid.Y, ColGrid.Z, hookCov * 0.50f);
                                     }
                                 }
                             }
 
-                            float horGlow = MathF.Exp(-absH * 0.26f) * 0.30f;
+                            float horGlow = MathF.Exp(-absH * 0.26f) * 0.25f;
                             BlendPixel(ref sr, ref sg, ref sbCol, horizonCol.X, horizonCol.Y, horizonCol.Z, horGlow);
                             float horCore = Smooth(1.45f, 0.45f, absH);
                             BlendPixel(ref sr, ref sg, ref sbCol, horizonCol.X, horizonCol.Y, horizonCol.Z, horCore);
@@ -834,12 +773,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                                     if (absAng <= angleTolRad)
                                     {
                                         float tolArc = Smooth(1.6f, 0.4f, MathF.Abs(dist - arcR));
-                                        BlendPixel(ref sr, ref sg, ref sbCol, ColNominal.X, ColNominal.Y, ColNominal.Z, tolArc * 0.85f);
+                                        BlendPixel(ref sr, ref sg, ref sbCol, ColNominal.X, ColNominal.Y, ColNominal.Z, tolArc * 0.80f);
                                     }
                                     else if (absAng <= maxBankRad)
                                     {
                                         float arcCov = Smooth(0.95f, 0.25f, MathF.Abs(dist - arcR));
-                                        BlendPixel(ref sr, ref sg, ref sbCol, ColGrid.X, ColGrid.Y, ColGrid.Z, arcCov * 0.52f);
+                                        BlendPixel(ref sr, ref sg, ref sbCol, ColGrid.X, ColGrid.Y, ColGrid.Z, arcCov * 0.48f);
                                     }
 
                                     float angDeg = MathHelper.ToDegrees(ang);
@@ -853,8 +792,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                                         if (arcDist < 1.1f && dist >= arcR - 0.5f && dist <= arcR + tLen)
                                         {
                                             float tc = Smooth(0.85f, 0.2f, arcDist);
-                                            Vector3 tCol = nearTick == 0f ? ColCyan : ColGrid;
-                                            BlendPixel(ref sr, ref sg, ref sbCol, tCol.X, tCol.Y, tCol.Z, tc * (bigTick ? 0.85f : 0.45f));
+                                            Vector3 tCol = nearTick == 0f ? ColVanilla : ColGrid;
+                                            BlendPixel(ref sr, ref sg, ref sbCol, tCol.X, tCol.Y, tCol.Z, tc * (bigTick ? 0.80f : 0.40f));
                                         }
                                     }
                                 }
@@ -881,7 +820,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                                 float dArrow = MathF.Min(dShaft, MathF.Min(dHeadL, dHeadR));
                                 if (dArrow < 3.0f)
                                 {
-                                    BlendPixel(ref sr, ref sg, ref sbCol, driftCol.X, driftCol.Y, driftCol.Z, MathF.Exp(-dArrow * 0.9f) * 0.25f);
+                                    BlendPixel(ref sr, ref sg, ref sbCol, driftCol.X, driftCol.Y, driftCol.Z, MathF.Exp(-dArrow * 0.9f) * 0.22f);
                                     BlendPixel(ref sr, ref sg, ref sbCol, driftCol.X, driftCol.Y, driftCol.Z, Smooth(1.35f, 0.35f, dArrow));
                                 }
                             }
@@ -895,7 +834,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                                 float gCap = Smooth(0.85f, 0.2f, MathF.Abs(absDy - tolHalfH)) * Smooth(gateX + 0.6f, gateX - 3.2f, absDx);
                                 float gCov = Math.Max(gVert * Smooth(tolHalfH + 0.5f, tolHalfH - 0.5f, absDy), gCap);
                                 Vector3 gCol = (pitchOk && rollOk) ? ColNominal : ColGrid;
-                                BlendPixel(ref sr, ref sg, ref sbCol, gCol.X, gCol.Y, gCol.Z, gCov * 0.85f);
+                                BlendPixel(ref sr, ref sg, ref sbCol, gCol.X, gCol.Y, gCol.Z, gCov * 0.80f);
                             }
 
                             if (absDx >= wingInner - 0.6f && absDx <= wingOuter + 0.6f && absDy < 1.8f)
@@ -916,18 +855,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
                             float nr = Math.Clamp(dist * invR, 0f, 1f);
                             float nz = MathF.Sqrt(MathF.Max(0f, 1f - nr * nr));
-                            float domeShade = 0.64f + 0.36f * nz;
+                            float domeShade = 0.66f + 0.34f * nz;
                             sr *= domeShade;
                             sg *= domeShade;
                             sbCol *= domeShade;
 
-                            float ndl = MathF.Max(0f, (dx * invR) * -0.42f + (dy * invR) * -0.48f + nz * 0.77f);
-                            float spec = MathF.Pow(ndl, 16f) * 0.20f;
-                            sr += spec * 200f;
-                            sg += spec * 235f;
-                            sbCol += spec * 255f;
-
-                            float rimAO = Smooth(R - 4.2f, R, dist) * 0.42f;
+                            float rimAO = Smooth(R - 4.2f, R, dist) * 0.40f;
                             sr *= 1f - rimAO;
                             sg *= 1f - rimAO;
                             sbCol *= 1f - rimAO;
@@ -936,7 +869,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                         }
                     }
 
-                    // 3. Barras laterais verticais arredondadas (PITCH à esquerda, TORQUE/DRIFT à direita).
                     if (showSideBars && MathF.Abs(dy) <= barHalfH + 3.0f)
                     {
                         if (MathF.Abs(x - leftBarX) <= barHalfW + 4.5f)
@@ -945,17 +877,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                                 ref r, ref g, ref b, ref a,
                                 x, y, leftBarX, cy, barHalfW, barHalfH, barCornerR,
                                 pitchTolPx, pitchMarkerY,
-                                pitchOk ? ColNominal : ColCyan);
+                                pitchOk ? ColNominal : ColVanilla);
                         }
 
                         if (MathF.Abs(x - rightBarX) <= barHalfW + 4.5f)
                         {
-                            Vector3 dCol = driftOk ? ColNominal : (absDrift >= 4.0f ? ColDriftHigh : ColAmber);
                             DrawVerticalGaugePixel(
                                 ref r, ref g, ref b, ref a,
                                 x, y, rightBarX, cy, barHalfW, barHalfH, barCornerR,
                                 driftTolPx, driftMarkerY,
-                                dCol);
+                                driftOk ? ColNominal : ColAmber);
                         }
                     }
 
@@ -996,21 +927,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 if (absY <= tolHalfPx)
                 {
                     float zCov = Smooth(tolHalfPx + 0.5f, tolHalfPx - 0.5f, absY);
-                    BlendPixel(ref br, ref bg, ref bb, ColNominal.X, ColNominal.Y, ColNominal.Z, zCov * 0.42f);
+                    BlendPixel(ref br, ref bg, ref bb, ColNominal.X, ColNominal.Y, ColNominal.Z, zCov * 0.40f);
                 }
 
-                // Linha central de zero.
                 float zeroCov = Smooth(0.7f, 0.1f, absY);
-                BlendPixel(ref br, ref bg, ref bb, ColNominal.X, ColNominal.Y, ColNominal.Z, zeroCov * 0.72f);
+                BlendPixel(ref br, ref bg, ref bb, ColNominal.X, ColNominal.Y, ColNominal.Z, zeroCov * 0.68f);
 
-                // Borda arredondada discreta.
                 float borderCov = Smooth(0.95f, 0.25f, MathF.Abs(sdf + 0.45f));
-                BlendPixel(ref br, ref bg, ref bb, BezelInner.X, BezelInner.Y, BezelInner.Z, borderCov * 0.72f);
+                BlendPixel(ref br, ref bg, ref bb, BezelInner.X, BezelInner.Y, BezelInner.Z, borderCov * 0.68f);
 
                 BlendOver(ref r, ref g, ref b, ref a, br, bg, bb, fillCov * 0.92f);
             }
 
-            // Agulha horizontal brilhante marcando a posição atual do eixo.
             float dyM = MathF.Abs(y - markerY);
             if (dyM < 2.2f && absX <= barHalfW + 2.8f)
             {
@@ -1107,7 +1035,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             float dialBottomReserve = dialRadius + S(13f);
             float dialY = btnY - S(5f) - dialBottomReserve;
-            float dialTop = dialY - dialRadius - S(10f);
+            float dialTop = dialY - dialRadius - S(8f);
             int horizonHeight = Math.Max(Si(88), (int)(dialTop - (canvas.Y + pad) - Si(3)));
 
             horizonRect = new Rectangle(canvas.X + pad, canvas.Y + pad, canvas.Width - pad * 2, horizonHeight);

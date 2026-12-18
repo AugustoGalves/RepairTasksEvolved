@@ -9,11 +9,54 @@ namespace RepairTasksEvolved.Client.UI
 {
     public static class MinigameRenderHelpers
     {
+        public struct AnalogDialStyle
+        {
+            public float StartAngleRad;
+            public float SweepAngleRad;
+            public int MajorTicks;
+            public int MinorTicksPerMajor;
+            public float SafeZoneStart;
+            public float SafeZoneEnd;
+            public float DangerZoneStart;
+            public bool ShowKnurl;
+            public bool ShowGlassHighlight;
+            public bool ShowScrewCap;
+            public bool ShowRustWeathering;
+            public bool UseReferenceRedNeedle;
+            public int WeatherSeed;
+
+            public static AnalogDialStyle Default => new AnalogDialStyle
+            {
+                StartAngleRad = -MathHelper.ToRadians(135f),
+                SweepAngleRad = MathHelper.ToRadians(270f),
+                MajorTicks = 7,
+                MinorTicksPerMajor = 3,
+                SafeZoneStart = -1f,
+                SafeZoneEnd = -1f,
+                DangerZoneStart = 0.80f,
+                ShowKnurl = true,
+                ShowGlassHighlight = true,
+                ShowScrewCap = true,
+                ShowRustWeathering = true,
+                UseReferenceRedNeedle = true,
+                WeatherSeed = 4091
+            };
+        }
+
+        // Tom vermelho/coral-avermelhado da agulha na segunda imagem de referência
+        public static readonly Color ReferenceNeedleRed = new Color(226, 76, 56, 255);
+        public static readonly Color ReferenceNeedleHighlight = new Color(252, 148, 124, 255);
+
         private static readonly Dictionary<string, ItemPrefab?> ItemPrefabCache =
             new Dictionary<string, ItemPrefab?>(StringComparer.OrdinalIgnoreCase);
 
         private static readonly Dictionary<string, GUIComponentStyle?> StyleCache =
             new Dictionary<string, GUIComponentStyle?>(StringComparer.OrdinalIgnoreCase);
+
+        private static Texture2D? _dialPixelTex;
+        private static Texture2D? _dialCircleTex;
+        private static Texture2D? _dialRustFaceTex;
+        private static int _dialRustSeed = int.MinValue;
 
         // Paleta vinculada diretamente ao Content/UI/style.xml via GUIStyle
         public static Color ChassisDark => GetStyle("ItemUI")?.Color ?? new Color(18, 23, 28, 246);
@@ -542,6 +585,7 @@ namespace RepairTasksEvolved.Client.UI
             return hovered;
         }
 
+        // Assinatura original preservada para não exigir alterações nos minigames existentes
         public static void DrawRotaryDial(
             SpriteBatch sb,
             Vector2 center,
@@ -550,37 +594,351 @@ namespace RepairTasksEvolved.Client.UI
             string topLabel,
             string bottomReadout,
             Color needleColor,
-            bool isFocused)
+            bool isFocused,
+            AnalogDialStyle? styleOverride = null,
+            Vector2? jitterOffset = null)
         {
-            normalizedValue = MathHelper.Clamp(normalizedValue, 0f, 1f);
+            DrawAnalogDialCore(
+                sb,
+                center,
+                radius,
+                normalizedValue,
+                topLabel,
+                bottomReadout,
+                needleColor,
+                isFocused,
+                isFocused,
+                styleOverride ?? AnalogDialStyle.Default,
+                jitterOffset ?? Vector2.Zero);
+        }
 
-            int dia = (int)(radius * 2f);
-            var bezel = new Rectangle((int)(center.X - radius), (int)(center.Y - radius), dia, dia);
-            DrawPanelBox(sb, bezel, RecessBg, isFocused ? CyanTelemetry : BorderSteel, isFocused ? 2 : 1);
+        private static void EnsureDialTextures(int weatherSeed)
+        {
+            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
+            if (gd == null) return;
 
-            const int tickCount = 9;
-            for (int i = 0; i < tickCount; i++)
+            if (_dialPixelTex == null || _dialPixelTex.IsDisposed)
             {
-                float t = i / (float)(tickCount - 1);
-                float angle = MathHelper.ToRadians(-135f + t * 270f) - MathHelper.PiOver2;
-                Vector2 dir = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
-                GUI.DrawLine(sb, center + dir * (radius * 0.72f), center + dir * (radius * 0.92f), BorderHighlight, width: 1);
+                _dialPixelTex = new Texture2D(gd, 1, 1);
+                _dialPixelTex.SetData(new[] { Color.White });
             }
 
-            float valAngle = MathHelper.ToRadians(-135f + normalizedValue * 270f) - MathHelper.PiOver2;
-            Vector2 tip = center + new Vector2(MathF.Cos(valAngle), MathF.Sin(valAngle)) * (radius * 0.78f);
-            GUI.DrawLine(sb, center, tip, needleColor, width: 2);
-            GUI.DrawRectangle(sb, new Rectangle((int)center.X - 2, (int)center.Y - 2, 4, 4), TextPrimary, isFilled: true);
+            if (_dialCircleTex == null || _dialCircleTex.IsDisposed)
+            {
+                const int size = 64;
+                _dialCircleTex = new Texture2D(gd, size, size);
+                Color[] data = new Color[size * size];
+                float c = (size - 1) * 0.5f;
+                float maxR = size * 0.5f - 1f;
 
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float d = Vector2.Distance(new Vector2(x, y), new Vector2(c, c));
+                        float a = Math.Clamp(maxR - d + 0.5f, 0f, 1f);
+                        data[y * size + x] = new Color((byte)255, (byte)255, (byte)255, (byte)(a * 255f));
+                    }
+                }
+                _dialCircleTex.SetData(data);
+            }
+
+            if (_dialRustFaceTex == null || _dialRustFaceTex.IsDisposed || _dialRustSeed != weatherSeed)
+            {
+                _dialRustFaceTex?.Dispose();
+                _dialRustSeed = weatherSeed;
+
+                const int size = 128;
+                _dialRustFaceTex = new Texture2D(gd, size, size);
+                Color[] data = new Color[size * size];
+                var rng = new Random(weatherSeed);
+
+                // Base metálica azulada/ardósia do mostrador da referência
+                var steelBase = new Vector3(68f, 84f, 94f);
+                var rustColor = new Vector3(136f, 78f, 54f);
+                var darkGrime = new Vector3(30f, 34f, 38f);
+
+                float half = size * 0.5f;
+                for (int y = 0; y < size; y++)
+                {
+                    for (int x = 0; x < size; x++)
+                    {
+                        float dx = (x - half) / half;
+                        float dy = (y - half) / half;
+                        float r = MathF.Sqrt(dx * dx + dy * dy);
+
+                        float grain = (float)(rng.NextDouble() - 0.5) * 18f;
+                        float rustMask = Math.Clamp(
+                            0.5f * MathF.Sin(dx * 5.2f + weatherSeed) * MathF.Cos(dy * 4.7f - weatherSeed * 0.5f)
+                            + 0.35f * MathF.Sin((dx + dy) * 11f)
+                            + (float)(rng.NextDouble() * 0.35),
+                            0f, 1f);
+
+                        Vector3 col = Vector3.Lerp(steelBase, rustColor, Math.Clamp((rustMask - 0.48f) * 2.1f, 0f, 0.85f));
+                        col += new Vector3(grain);
+
+                        // Vinheta de borda e sombra interna do bisel
+                        float vignette = Math.Clamp((r - 0.45f) / 0.55f, 0f, 1f);
+                        col = Vector3.Lerp(col, darkGrime, vignette * 0.72f);
+
+                        float alpha = r <= 1.0f ? Math.Clamp((1.0f - r) * 18f, 0f, 1f) : 0f;
+                        data[y * size + x] = new Color(
+                            (byte)Math.Clamp(col.X, 0f, 255f),
+                            (byte)Math.Clamp(col.Y, 0f, 255f),
+                            (byte)Math.Clamp(col.Z, 0f, 255f),
+                            (byte)(alpha * 255f));
+                    }
+                }
+
+                // Riscos finos de uso naval no mostrador
+                for (int s = 0; s < 14; s++)
+                {
+                    int x0 = rng.Next(12, size - 12);
+                    int y0 = rng.Next(12, size - 12);
+                    float ang = (float)(rng.NextDouble() * Math.PI * 2.0);
+                    int len = rng.Next(10, 34);
+                    for (int k = 0; k < len; k++)
+                    {
+                        int px = (int)(x0 + MathF.Cos(ang) * k);
+                        int py = (int)(y0 + MathF.Sin(ang) * k);
+                        if (px >= 0 && px < size && py >= 0 && py < size)
+                        {
+                            Color prev = data[py * size + px];
+                            data[py * size + px] = new Color(
+                                (byte)Math.Min(255, prev.R + 28),
+                                (byte)Math.Min(255, prev.G + 28),
+                                (byte)Math.Min(255, prev.B + 26),
+                                prev.A);
+                        }
+                    }
+                }
+
+                _dialRustFaceTex.SetData(data);
+            }
+        }
+
+        private static void DrawAnalogDialCore(
+            SpriteBatch sb,
+            Vector2 center,
+            float radius,
+            float normalizedValue,
+            string topLabel,
+            string bottomReadout,
+            Color needleColor,
+            bool isFocused,
+            bool isHovered,
+            AnalogDialStyle style,
+            Vector2 jitterOffset)
+        {
+            EnsureDialTextures(style.WeatherSeed);
+            if (_dialPixelTex == null || _dialCircleTex == null || radius < 6f) return;
+
+            float tVal = MathHelper.Clamp(normalizedValue, 0f, 1f);
+            Vector2 c = center + jitterOffset;
+
+            // 1. Sombra projetada e bisel metálico oxidado (referência Barotrauma)
+            DrawDialCircle(sb, c + new Vector2(0f, Math.Max(2f, radius * 0.10f)), radius * 1.18f, new Color(0, 0, 0, 145));
+
+            Color bezelOuter = isFocused
+                ? Color.Lerp(BorderSteel, CyanTelemetry, 0.35f)
+                : new Color(84, 76, 68, 255);
+            DrawDialCircle(sb, c, radius * 1.17f, bezelOuter);
+
+            if (style.ShowKnurl)
+            {
+                DrawDialKnurl(sb, c, radius * 1.07f, radius * 1.18f, 32, new Color(16, 18, 20, 210));
+            }
+
+            if (style.ShowRustWeathering && _dialRustFaceTex != null)
+            {
+                var bezelRect = new Rectangle(
+                    (int)MathF.Round(c.X - radius * 1.12f),
+                    (int)MathF.Round(c.Y - radius * 1.12f),
+                    (int)MathF.Round(radius * 2.24f),
+                    (int)MathF.Round(radius * 2.24f));
+                sb.Draw(_dialRustFaceTex, bezelRect, new Color(165, 148, 134, 155));
+            }
+
+            DrawDialCircle(sb, c, radius * 1.02f, new Color(24, 28, 32, 255));
+
+            // 2. Mostrador interno com desgaste metálico e borda chanfrada
+            float faceR = radius * 0.92f;
+            if (style.ShowRustWeathering && _dialRustFaceTex != null)
+            {
+                var faceRect = new Rectangle(
+                    (int)MathF.Round(c.X - faceR),
+                    (int)MathF.Round(c.Y - faceR),
+                    (int)MathF.Round(faceR * 2f),
+                    (int)MathF.Round(faceR * 2f));
+                sb.Draw(_dialRustFaceTex, faceRect, Color.White);
+            }
+            else
+            {
+                DrawDialCircle(sb, c, faceR, RecessBg);
+            }
+
+            DrawCircleOutline(sb, c, faceR, new Color(12, 15, 18, 220), segments: 36, width: 2);
+
+            // 3. Zonas de arco (âmbar/vermelho) e escala graduada
+            int totalMajor = Math.Max(2, style.MajorTicks);
+            int subDiv = Math.Max(1, style.MinorTicksPerMajor);
+            int totalSteps = (totalMajor - 1) * subDiv;
+
+            DrawDialZones(sb, c, faceR * 0.89f, style);
+
+            for (int i = 0; i <= totalSteps; i++)
+            {
+                float frac = i / (float)totalSteps;
+                bool isMajor = (i % subDiv) == 0;
+                float drawAng = (style.StartAngleRad + frac * style.SweepAngleRad) - MathHelper.PiOver2;
+
+                float rOuter = faceR * 0.94f;
+                float rInner = isMajor ? faceR * 0.67f : faceR * 0.80f;
+                float thick = isMajor ? Math.Max(1.8f, radius * 0.07f) : Math.Max(1.0f, radius * 0.035f);
+
+                Color tickColor = frac >= style.DangerZoneStart
+                    ? AmberAlert
+                    : (isMajor ? new Color(235, 212, 196, 245) : new Color(185, 176, 168, 185));
+
+                DrawDialSegment(sb, c, drawAng, rInner, rOuter, thick, tickColor);
+            }
+
+            // 4. Ponteiro cônico vermelho (com olhal na base e sombra)
+            float needleAngle = (style.StartAngleRad + tVal * style.SweepAngleRad) - MathHelper.PiOver2;
+            Color needleFill = style.UseReferenceRedNeedle ? ReferenceNeedleRed : needleColor;
+
+            DrawTaperedNeedle(sb, c + new Vector2(1.8f, 2.4f), needleAngle, faceR, new Color(0, 0, 0, 140), new Color(0, 0, 0, 140));
+            DrawTaperedNeedle(sb, c, needleAngle, faceR, needleFill, ReferenceNeedleHighlight);
+
+            // 5. Pivô central / parafuso
+            if (style.ShowScrewCap)
+            {
+                Sprite? screwSprite = GetStyleSprite("ConnectionPanelScrew");
+                if (screwSprite != null)
+                {
+                    float capSize = Math.Max(9f, radius * 0.40f);
+                    DrawNativeSprite(sb, screwSprite, c, capSize, new Color(215, 218, 220, 245), needleAngle);
+                }
+                else
+                {
+                    DrawDialCircle(sb, c, radius * 0.21f, new Color(110, 114, 118));
+                    DrawDialCircle(sb, c, radius * 0.11f, new Color(232, 236, 240));
+                }
+            }
+
+            // 6. Reflexo de vidro + risco sutil (estilo vidro trincado do Barotrauma)
+            if (style.ShowGlassHighlight)
+            {
+                DrawDialCircle(sb, c + new Vector2(-faceR * 0.30f, -faceR * 0.34f), faceR * 0.26f, new Color(255, 255, 255, 22));
+                if (style.ShowRustWeathering)
+                {
+                    Vector2 crackStart = c + new Vector2(-faceR * 0.62f, -faceR * 0.28f);
+                    Vector2 crackMid = c + new Vector2(-faceR * 0.22f, -faceR * 0.42f);
+                    Vector2 crackEnd = c + new Vector2(faceR * 0.08f, -faceR * 0.68f);
+                    GUI.DrawLine(sb, crackStart, crackMid, new Color(235, 242, 248, 52), width: 1);
+                    GUI.DrawLine(sb, crackMid, crackEnd, new Color(235, 242, 248, 38), width: 1);
+                }
+            }
+
+            // 7. Rótulos mantendo o espaçamento e UiBoost originais
             if (!string.IsNullOrEmpty(topLabel))
             {
-                DrawCenteredText(sb, topLabel, new Vector2(center.X, center.Y - radius - 9.5f * UiBoost), TextMuted, 0.66f * UiBoost);
+                DrawCenteredText(sb, topLabel, new Vector2(c.X, c.Y - radius * 1.16f - 9.5f * UiBoost), isFocused ? TextPrimary : TextMuted, 0.66f * UiBoost);
             }
 
             if (!string.IsNullOrEmpty(bottomReadout))
             {
-                DrawCenteredText(sb, bottomReadout, new Vector2(center.X, center.Y + radius + 9.5f * UiBoost), needleColor, 0.68f * UiBoost);
+                Color readoutCol = isFocused ? CyanTelemetry : needleFill;
+                DrawCenteredText(sb, bottomReadout, new Vector2(c.X, c.Y + radius * 1.16f + 9.5f * UiBoost), readoutCol, 0.68f * UiBoost);
             }
+        }
+
+        private static void DrawTaperedNeedle(
+            SpriteBatch sb,
+            Vector2 center,
+            float angleRad,
+            float faceR,
+            Color bodyColor,
+            Color eyeColor)
+        {
+            if (_dialPixelTex == null) return;
+
+            Vector2 dir = new Vector2(MathF.Cos(angleRad), MathF.Sin(angleRad));
+            Vector2 perp = new Vector2(-dir.Y, dir.X);
+
+            // Haste cônica (mais larga perto do pivô, afilada na ponta)
+            const int slices = 12;
+            float startDist = -faceR * 0.14f;
+            float endDist = faceR * 0.90f;
+            for (int i = 0; i < slices; i++)
+            {
+                float t0 = i / (float)slices;
+                float t1 = (i + 1) / (float)slices;
+                float tm = (t0 + t1) * 0.5f;
+
+                float d0 = MathHelper.Lerp(startDist, endDist, t0);
+                float d1 = MathHelper.Lerp(startDist, endDist, t1);
+                float thick = MathHelper.Lerp(Math.Max(4.5f, faceR * 0.19f), Math.Max(1.4f, faceR * 0.03f), tm);
+
+                Vector2 p0 = center + dir * d0;
+                float segLen = Math.Max(0.5f, d1 - d0);
+                sb.Draw(_dialPixelTex, p0, null, bodyColor, angleRad, new Vector2(0f, 0.5f), new Vector2(segLen, thick), SpriteEffects.None, 0f);
+            }
+
+            // Base circular / olhal da agulha como na referência
+            Vector2 hubPos = center - dir * (faceR * 0.08f);
+            float hubR = Math.Max(3.6f, faceR * 0.15f);
+            DrawDialCircle(sb, hubPos, hubR, bodyColor);
+            DrawDialCircle(sb, hubPos, hubR * 0.48f, eyeColor);
+            _ = perp;
+        }
+
+        private static void DrawDialZones(SpriteBatch sb, Vector2 c, float arcR, AnalogDialStyle style)
+        {
+            const int segments = 32;
+            for (int i = 0; i < segments; i++)
+            {
+                float f0 = i / (float)segments;
+                float f1 = (i + 1) / (float)segments;
+                float fm = (f0 + f1) * 0.5f;
+
+                Color? zoneCol = null;
+                if (style.SafeZoneStart >= 0f && fm >= style.SafeZoneStart && fm <= style.SafeZoneEnd)
+                    zoneCol = NominalGreen * 0.65f;
+                else if (fm >= style.DangerZoneStart)
+                    zoneCol = AmberAlert * 0.85f;
+
+                if (!zoneCol.HasValue) continue;
+
+                float a0 = (style.StartAngleRad + f0 * style.SweepAngleRad) - MathHelper.PiOver2;
+                float a1 = (style.StartAngleRad + f1 * style.SweepAngleRad) - MathHelper.PiOver2;
+                Vector2 p0 = c + new Vector2(MathF.Cos(a0), MathF.Sin(a0)) * arcR;
+                Vector2 p1 = c + new Vector2(MathF.Cos(a1), MathF.Sin(a1)) * arcR;
+                GUI.DrawLine(sb, p0, p1, zoneCol.Value, Math.Max(1.6f, arcR * 0.09f));
+            }
+        }
+
+        private static void DrawDialKnurl(SpriteBatch sb, Vector2 c, float rInner, float rOuter, int count, Color color)
+        {
+            for (int i = 0; i < count; i++)
+                DrawDialSegment(sb, c, (i / (float)count) * MathHelper.TwoPi, rInner, rOuter, 1.35f, color);
+        }
+
+        private static void DrawDialSegment(SpriteBatch sb, Vector2 origin, float angleRad, float rStart, float rEnd, float thickness, Color color)
+        {
+            if (_dialPixelTex == null) return;
+            Vector2 dir = new Vector2(MathF.Cos(angleRad), MathF.Sin(angleRad));
+            Vector2 start = origin + dir * rStart;
+            float len = Math.Max(0.5f, rEnd - rStart);
+
+            sb.Draw(_dialPixelTex, start, null, color, angleRad, new Vector2(0f, 0.5f), new Vector2(len, thickness), SpriteEffects.None, 0f);
+        }
+
+        private static void DrawDialCircle(SpriteBatch sb, Vector2 center, float radius, Color color)
+        {
+            if (_dialCircleTex == null || radius <= 0.1f) return;
+            float scale = (radius * 2f) / _dialCircleTex.Width;
+            sb.Draw(_dialCircleTex, center, null, color, 0f, new Vector2(_dialCircleTex.Width * 0.5f, _dialCircleTex.Height * 0.5f), scale, SpriteEffects.None, 0f);
         }
 
         public static void DrawLinearGauge(

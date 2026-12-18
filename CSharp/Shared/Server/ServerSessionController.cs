@@ -50,8 +50,21 @@ namespace RepairTasksEvolved.Server
                 return false;
             }
 
-            if (character.IsBot)
+            SessionManager? sessions = PluginEntry.Instance?.Sessions;
+            if (sessions == null)
             {
+                return false;
+            }
+
+            // Allow bots/AI to use vanilla repair untouched unless a player currently
+            // holds a minigame session lock on this exact item.
+            if (character.IsBot || !character.IsPlayer)
+            {
+                if (sessions.IsItemLocked(item.ID))
+                {
+                    blockVanillaCompletely = true;
+                    return true;
+                }
                 return false;
             }
 
@@ -93,12 +106,6 @@ namespace RepairTasksEvolved.Server
                             return true;
                     }
                 }
-            }
-
-            SessionManager? sessions = PluginEntry.Instance?.Sessions;
-            if (sessions == null)
-            {
-                return false;
             }
 
             if (sessions.TryGetByItem(item.ID, out RepairSession existingItemSession))
@@ -155,11 +162,11 @@ namespace RepairTasksEvolved.Server
                 return true;
             }
 
-            // Disengage any bot that was repairing this item via vanilla Repairable.Update
-            // before locking the component for the player's minigame session.
+            // Cleanly disengage any bot (or residual fixer) via StopRepairing so
+            // currentFixerAction, currentRepairItem, animation state, and clients stay synced.
             if (repairable.CurrentFixer != null && repairable.CurrentFixer != character)
             {
-                repairable.CurrentFixer = null;
+                repairable.StopRepairing(repairable.CurrentFixer);
             }
 
             PluginEntry.Instance?.Network.DispatchStartMinigame(owningClient, session);
@@ -208,7 +215,7 @@ namespace RepairTasksEvolved.Server
                 return;
             }
 
-            if (character == null || NeurotraumaBridge.IsCharacterUnableToRepair(character) || !IsWithinReach(character, item))
+            if (character == null || character.IsBot || NeurotraumaBridge.IsCharacterUnableToRepair(character) || !IsWithinReach(character, item))
             {
                 PluginEntry.Instance?.Network.DispatchEndMinigame(sender, sessionId, RepairSessionOutcome.Cancelled);
                 return;
@@ -269,7 +276,8 @@ namespace RepairTasksEvolved.Server
 
                 bool clientDisconnected = !GameMain.IsSingleplayer && client == null;
                 bool itemGoneOrFull = item == null || item.Removed || repairable == null || item.Condition >= item.MaxCondition;
-                bool invalidChar = NeurotraumaBridge.IsCharacterUnableToRepair(character);
+                bool becameBot = character != null && character.IsBot;
+                bool invalidChar = becameBot || NeurotraumaBridge.IsCharacterUnableToRepair(character);
                 bool outOfReach = !itemGoneOrFull && !invalidChar && !IsWithinReach(character!, item!);
                 bool missingTool = !itemGoneOrFull && !invalidChar && !repairable!.HasRequiredItems(character!, addMessage: false);
                 bool timedOut = (now - session.CreatedAtUtc).TotalSeconds > MaxSessionDurationSeconds;
@@ -294,12 +302,15 @@ namespace RepairTasksEvolved.Server
 
             float simulatedDuration = EstimateVanillaRepairDuration(repairable, character, repairedFraction);
 
-            Character? previousFixer = repairable.CurrentFixer;
+            if (repairable.CurrentFixer != null && repairable.CurrentFixer != character)
+            {
+                repairable.StopRepairing(repairable.CurrentFixer);
+            }
+
             try
             {
                 // Bind CurrentFixer during status effect evaluation so XML conditionals
-                // and ActionType.OnUse effects (such as Immersive Repairs consuming contained
-                // engine oil or degrading filters during repair) execute identically to vanilla.
+                // and ActionType.OnUse effects execute identically to vanilla.
                 repairable.CurrentFixer = character;
 
                 float remaining = simulatedDuration;
@@ -312,15 +323,19 @@ namespace RepairTasksEvolved.Server
                 }
 
                 item.Condition = item.MaxCondition;
-
-                // D-018: Reset spontaneous deterioration timer on completed repair.
-                repairable.ResetDeterioration();
                 repairable.ApplyStatusEffects(ActionType.OnSuccess, 1.0f, character);
             }
             finally
             {
-                repairable.CurrentFixer = previousFixer == character ? null : previousFixer;
+                if (repairable.CurrentFixer == character)
+                {
+                    repairable.StopRepairing(character);
+                }
             }
+
+            // D-018: Reset deterioration after StopRepairing so the synced server event
+            // sends CurrentFixer = null and currentFixerAction = FixActions.None to clients.
+            repairable.ResetDeterioration();
 
             if (character.Info != null && repairedAmount > 0f)
             {

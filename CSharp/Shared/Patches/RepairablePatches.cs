@@ -38,22 +38,15 @@ namespace RepairTasksEvolved.Patches
         }
 
 #if SERVER
-        // Note: Do not suppress ServerEventRead before msg is consumed by Barotrauma.
-        // ServerEventRead reads FixActions from IReadMessage and delegates to StartRepairing,
-        // which is intercepted by StartRepairingPrefix above. As a defensive guard, ensure
-        // CurrentFixer does not remain bound if the item is locked by an active minigame session.
         [HarmonyPostfix]
         [HarmonyPatch(nameof(Repairable.ServerEventRead))]
         public static void ServerEventReadPostfix(Repairable __instance)
         {
             Item? item = __instance.Item;
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
-            if (item != null && sessions != null && sessions.IsItemLocked(item.ID))
+            if (item != null && sessions != null && sessions.IsItemLocked(item.ID) && __instance.CurrentFixer != null)
             {
-                if (__instance.CurrentFixer != null)
-                {
-                    __instance.CurrentFixer = null;
-                }
+                __instance.StopRepairing(__instance.CurrentFixer);
             }
         }
 #endif
@@ -71,16 +64,34 @@ namespace RepairTasksEvolved.Patches
 
             if (sessions.IsItemLocked(item.ID))
             {
-                // Release any residual vanilla fixer (e.g., a bot that was repairing before a player took over)
-                // so the bot does not stay stuck on a frozen Repairable component.
                 if (__instance.CurrentFixer != null)
                 {
-                    __instance.CurrentFixer = null;
+                    __instance.StopRepairing(__instance.CurrentFixer);
                 }
                 return false;
             }
 
             return true;
+        }
+    }
+
+    [HarmonyPatch(typeof(AIObjectiveRepairItems), nameof(AIObjectiveRepairItems.IsItemRepairedByAnother))]
+    public static class AIObjectiveRepairItemsPatches
+    {
+        [HarmonyPostfix]
+        public static void IsItemRepairedByAnotherPostfix(Character character, Item target, ref bool __result)
+        {
+            if (__result || character == null || target == null || !character.IsBot)
+            {
+                return;
+            }
+
+            SessionManager? sessions = PluginEntry.Instance?.Sessions;
+            if (sessions != null && sessions.IsItemLocked(target.ID))
+            {
+                // Espelha o vanilla: se um jogador está reparando o item, o bot escolhe outro alvo.
+                __result = true;
+            }
         }
     }
 }

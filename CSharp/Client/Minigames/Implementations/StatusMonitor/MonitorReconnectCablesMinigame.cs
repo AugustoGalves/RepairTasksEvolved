@@ -32,7 +32,28 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private readonly bool[] _failedSlotFlags = new bool[PinCount];
         private readonly Rectangle[] _wireOrigins = new Rectangle[PinCount];
         private readonly Rectangle[] _termRects = new Rectangle[PinCount];
+        private readonly Vector2[] _screwCenters = new Vector2[PinCount];
+        private readonly float[] _screwBaseSizes = new float[PinCount];
+        private readonly Vector2[] _ledCenters = new Vector2[PinCount];
+        private readonly float[] _ledSizes = new float[PinCount];
+        private readonly float[] _labelStartXs = new float[PinCount];
+        private readonly float[] _labelMaxWidths = new float[PinCount];
         private readonly CableRenderHelpers.SparkParticle[] _sparks = new CableRenderHelpers.SparkParticle[MaxSparks];
+
+        private Rectangle _lastCanvasRect = Rectangle.Empty;
+        private Rectangle _scopeRect = Rectangle.Empty;
+        private Rectangle _busPanelRect = Rectangle.Empty;
+        private Rectangle _termSwitchRect = Rectangle.Empty;
+        private Rectangle _testBtn = Rectangle.Empty;
+        private int _testBtnSize;
+        private float _testLabelScale = 0.70f;
+        private Vector2 _testLabelSize = Vector2.Zero;
+
+        private string _txtTestBus = string.Empty;
+        private string _txtOk = string.Empty;
+        private string _txtFaultBoth = string.Empty;
+        private string _txtFaultWire = string.Empty;
+        private string _txtFaultTerm = string.Empty;
 
         private bool _requiresTermination120Ohm;
         private bool _isTermination120OhmOn;
@@ -45,7 +66,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private float _failureTimer;
         private bool _failedDueToTermination;
         private int _failureSparkBursts;
-        private Rectangle _cachedTermSwitchRect;
 
         private bool _isCompletingSuccess;
         private float _successTimer;
@@ -62,14 +82,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 return false;
             }
 
-            UpdateLayout(canvasRect, out _, out _, out Rectangle termSwitchRect, out Rectangle testBtn);
-            return !termSwitchRect.Contains(mousePos) && !testBtn.Contains(mousePos);
+            UpdateLayout(canvasRect);
+            return !_termSwitchRect.Contains(mousePos) && !_testBtn.Contains(mousePos);
         }
 
         protected override void OnInitialize()
         {
             CableRenderHelpers.EnsureTextures();
             CableRenderHelpers.EnsureScrewdriverCursorLoaded();
+
+            _lastCanvasRect = Rectangle.Empty;
+
+            _txtTestBus = T("rte.ui.mon_cab.test", "TEST BUS");
+            _txtOk = T("rte.ui.mon_cab.ok", "BUS OK");
+            _txtFaultBoth = T("rte.ui.mon_cab.fault_both", "BUS & 120Ω FAULT");
+            _txtFaultWire = T("rte.ui.mon_cab.fault_wire", "PINOUT FAULT");
+            _txtFaultTerm = T("rte.ui.mon_cab.fault_term", "120Ω MISMATCH");
 
             for (int i = 0; i < PinCount; i++)
             {
@@ -84,6 +112,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             {
                 int j = Rng.Next(i + 1);
                 (_terminalOrder[i], _terminalOrder[j]) = (_terminalOrder[j], _terminalOrder[i]);
+            }
+
+            // Evita ordem trivial totalmente alinhada (0, 1, 2, 3).
+            bool allAligned = true;
+            for (int i = 0; i < PinCount; i++)
+            {
+                if (_terminalOrder[i] != i)
+                {
+                    allAligned = false;
+                    break;
+                }
+            }
+            if (allAligned)
+            {
+                int first = _terminalOrder[0];
+                for (int i = 0; i < PinCount - 1; i++)
+                {
+                    _terminalOrder[i] = _terminalOrder[i + 1];
+                }
+                _terminalOrder[PinCount - 1] = first;
             }
 
             for (int i = 0; i < MaxSparks; i++)
@@ -110,7 +158,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            float dt = Math.Min(deltaTime, 0.1f);
+            float dt = float.IsFinite(deltaTime) ? Math.Clamp(deltaTime, 0f, 0.1f) : 0f;
             _animTime += dt;
             _waveAnim += dt * 7.5f;
 
@@ -170,7 +218,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             if (_draggingWire >= 0 && !IsPrimaryMouseDown())
             {
-                UpdateLayout(canvasRect, out _, out _, out _, out _);
+                UpdateLayout(canvasRect);
                 TrySnapWireToTerminal(_draggingWire, mousePos);
                 _draggingWire = -1;
             }
@@ -183,29 +231,50 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 return;
             }
 
-            UpdateLayout(canvasRect, out _, out Rectangle busPanelRect, out Rectangle termSwitchRect, out Rectangle testBtn);
+            UpdateLayout(canvasRect);
 
-            if (termSwitchRect.Contains(mousePos))
+            if (_termSwitchRect.Contains(mousePos))
             {
                 _isTermination120OhmOn = !_isTermination120OhmOn;
                 Context.Audio.PlaySwitchToggle();
                 return;
             }
 
-            if (testBtn.Contains(mousePos))
+            if (_testBtn.Contains(mousePos))
             {
                 OnConfirmShortcut();
                 return;
             }
 
+            // Permite desconectar/rearranjar clicando diretamente no parafuso ocupado.
+            for (int slot = 0; slot < PinCount; slot++)
+            {
+                int wired = GetWireInSlot(slot);
+                if (wired >= 0 && Vector2.Distance(mousePos, _screwCenters[slot]) <= S(12f))
+                {
+                    _connectedToTerminal[wired] = -1;
+                    _screwTightenProgress[slot] = 0f;
+                    _draggingWire = wired;
+                    _screwAnimTimer = 0.24f;
+                    Context.Audio.PlayWireSnap();
+                    return;
+                }
+            }
+
+            // Permite pegar o cabo pela bota de origem, ponta solta ou meio do trecho solto.
             for (int w = 0; w < PinCount; w++)
             {
-                Vector2 start = GetWireOriginAnchor(w);
                 bool hitOrigin = _wireOrigins[w].Contains(mousePos);
-                bool hitLooseTip = _connectedToTerminal[w] < 0 &&
-                                   Vector2.Distance(mousePos, GetDanglingTipPosition(w, start, busPanelRect)) <= S(14f);
+                bool hitLoose = false;
 
-                if (hitOrigin || hitLooseTip)
+                if (_connectedToTerminal[w] < 0)
+                {
+                    ComputeDanglingCurve(w, GetWireOriginAnchor(w), _busPanelRect, out Vector2 p0, out Vector2 p1, out Vector2 p2, out Vector2 p3);
+                    Vector2 mid = CableRenderHelpers.EvaluateCubicBezier(p0, p1, p2, p3, 0.5f);
+                    hitLoose = Vector2.Distance(mousePos, p3) <= S(14f) || Vector2.Distance(mousePos, mid) <= S(14f);
+                }
+
+                if (hitOrigin || hitLoose)
                 {
                     int prevSlot = _connectedToTerminal[w];
                     if (prevSlot >= 0)
@@ -229,22 +298,28 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 return;
             }
 
-            UpdateLayout(canvasRect, out _, out _, out _, out _);
+            UpdateLayout(canvasRect);
             TrySnapWireToTerminal(_draggingWire, mousePos);
             _draggingWire = -1;
         }
 
         private int FindSnapSlot(Vector2 dropPos)
         {
-            float snapRadius = MathHelper.Lerp(S(14f), S(22f), Context.EffectiveSkillFactor);
+            float snapRadius = MathHelper.Lerp(S(16f), S(24f), Context.EffectiveSkillFactor);
 
             int bestSlot = -1;
             float bestDist = float.MaxValue;
 
             for (int slot = 0; slot < PinCount; slot++)
             {
-                float dist = Vector2.Distance(dropPos, _termRects[slot].Center.ToVector2());
-                if (_termRects[slot].Contains(dropPos) || dist <= snapRadius)
+                Rectangle tr = _termRects[slot];
+                float distScrew = Vector2.Distance(dropPos, _screwCenters[slot]);
+                float clampedX = Math.Clamp(dropPos.X, tr.Left, tr.Right);
+                float clampedY = Math.Clamp(dropPos.Y, tr.Top, tr.Bottom);
+                float distRect = Vector2.Distance(dropPos, new Vector2(clampedX, clampedY));
+                float dist = Math.Min(distScrew, distRect);
+
+                if (tr.Contains(dropPos) || dist <= snapRadius)
                 {
                     if (dist < bestDist)
                     {
@@ -274,8 +349,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 _screwTightenProgress[bestSlot] = 0.04f;
                 _screwAnimTimer = 0.56f;
 
-                Vector2 contactPos = new Vector2(_termRects[bestSlot].Left + S(5), _termRects[bestSlot].Center.Y);
-                CableRenderHelpers.SpawnSparks(_sparks, Rng, contactPos, PinColors[wireIndex], 9, Scale);
+                CableRenderHelpers.SpawnSparks(_sparks, Rng, _screwCenters[bestSlot], PinColors[wireIndex], 9, Scale);
                 Context.Audio.PlayWireSnap();
             }
         }
@@ -310,13 +384,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             _isCompletingSuccess = true;
             _successTimer = 0f;
-            StatusReadout = T("rte.ui.mon_cab.ok", "BUS OK");
+            StatusReadout = _txtOk;
             Context.Audio.PlayBeepSuccess();
 
             for (int slot = 0; slot < PinCount; slot++)
             {
-                Vector2 sparkPt = new Vector2(_termRects[slot].Left + S(8), _termRects[slot].Center.Y);
-                CableRenderHelpers.SpawnSparks(_sparks, Rng, sparkPt, MinigameRenderHelpers.NominalGreen, 5, Scale);
+                CableRenderHelpers.SpawnSparks(_sparks, Rng, _screwCenters[slot], MinigameRenderHelpers.NominalGreen, 5, Scale);
             }
         }
 
@@ -330,15 +403,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             if (anyWireWrong && terminationWrong)
             {
-                StatusReadout = T("rte.ui.mon_cab.fault_both", "BUS & 120Ω FAULT");
+                StatusReadout = _txtFaultBoth;
             }
             else if (anyWireWrong)
             {
-                StatusReadout = T("rte.ui.mon_cab.fault_wire", "PINOUT FAULT");
+                StatusReadout = _txtFaultWire;
             }
             else
             {
-                StatusReadout = T("rte.ui.mon_cab.fault_term", "120Ω MISMATCH");
+                StatusReadout = _txtFaultTerm;
             }
 
             SpawnFailureSparks(14, MinigameRenderHelpers.CriticalRed);
@@ -353,21 +426,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             {
                 if (_failedSlotFlags[slot])
                 {
-                    Vector2 pt = new Vector2(_termRects[slot].Left + S(10), _termRects[slot].Center.Y);
-                    CableRenderHelpers.SpawnSparks(_sparks, Rng, pt, color, Math.Max(4, count / 2), Scale);
+                    CableRenderHelpers.SpawnSparks(_sparks, Rng, _screwCenters[slot], color, Math.Max(4, count / 2), Scale);
                     spawnedAny = true;
                 }
             }
 
-            if (_failedDueToTermination && _cachedTermSwitchRect.Width > 0)
+            if (_failedDueToTermination && _termSwitchRect.Width > 0)
             {
-                CableRenderHelpers.SpawnSparks(_sparks, Rng, _cachedTermSwitchRect.Center.ToVector2(), color, Math.Max(6, count / 2), Scale);
+                CableRenderHelpers.SpawnSparks(_sparks, Rng, _termSwitchRect.Center.ToVector2(), color, Math.Max(6, count / 2), Scale);
                 spawnedAny = true;
             }
 
             if (!spawnedAny)
             {
-                CableRenderHelpers.SpawnSparks(_sparks, Rng, _termRects[0].Center.ToVector2(), color, count, Scale);
+                CableRenderHelpers.SpawnSparks(_sparks, Rng, _screwCenters[0], color, count, Scale);
             }
         }
 
@@ -379,23 +451,24 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                    dMinusSlot >= 0 && _terminalOrder[dMinusSlot] == 1;
         }
 
-        private bool IsSlotOccupied(int slot)
+        private int GetWireInSlot(int slot)
         {
             for (int w = 0; w < PinCount; w++)
             {
                 if (_connectedToTerminal[w] == slot)
                 {
-                    return true;
+                    return w;
                 }
             }
-            return false;
+            return -1;
         }
+
+        private bool IsSlotOccupied(int slot) => GetWireInSlot(slot) >= 0;
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
             CableRenderHelpers.EnsureTextures();
-            UpdateLayout(canvasRect, out Rectangle scopeRect, out Rectangle busPanelRect, out Rectangle termSwitchRect, out Rectangle testBtn);
-            _cachedTermSwitchRect = termSwitchRect;
+            UpdateLayout(canvasRect);
 
             Vector2 shake = _isFailing
                 ? CableRenderHelpers.ComputeFailureShake(_failureTimer, FailureAnimDuration, Scale, seed: 31)
@@ -405,12 +478,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             float failNorm = _isFailing ? Math.Clamp(_failureTimer / FailureAnimDuration, 0f, 1f) : 0f;
             bool failStrobe = _isFailing && MathF.Cos(failNorm * MathF.PI * 5f) >= 0f;
 
-            Rectangle shakenScope = OffsetRect(scopeRect, shakePt);
-            Rectangle shakenBus = OffsetRect(busPanelRect, shakePt);
+            Rectangle shakenScope = OffsetRect(_scopeRect, shakePt);
+            Rectangle shakenBus = OffsetRect(_busPanelRect, shakePt);
 
             DrawOscilloscopeDisplay(sb, shakenScope, failStrobe);
 
-            // Chassi interno do barramento com parafusos vanilla nos 4 cantos
+            // Chassi interno do barramento com parafusos vanilla nos 4 cantos.
             Color busBorder = _isFailing && failStrobe
                 ? MinigameRenderHelpers.CriticalRed
                 : (_isCompletingSuccess ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.BorderSteel);
@@ -418,20 +491,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             CableRenderHelpers.DrawChassisCornerBolts(sb, shakenBus, Scale, S(10f), S(6.5f));
 
             int hoveredSnapSlot = (!_isFailing && _draggingWire >= 0) ? FindSnapSlot(mousePos) : -1;
+            float wireThickness = Math.Max(3.8f, S(4.6f));
+            int arcSeed = (int)(_failureTimer * 40f) * 31 + 19;
 
+            // 1. Base dos bornes à direita (sem parafuso ainda, para que o cabo entre por baixo dele).
             for (int slot = 0; slot < PinCount; slot++)
             {
-                DrawDestinationHeader(sb, slot, shakePt, slot == hoveredSnapSlot, failStrobe);
+                DrawDestinationBase(sb, slot, shake, shakePt, slot == hoveredSnapSlot, failStrobe);
             }
 
+            // 2. Botas de origem à esquerda.
             for (int w = 0; w < PinCount; w++)
             {
                 DrawSourceBoot(sb, w, shakePt, mousePos);
             }
 
-            float wireThickness = Math.Max(3.8f, S(4.6f));
-            int arcSeed = (int)(_failureTimer * 40f) * 31 + 19;
-
+            // 3. Cabos conectados indo direto até o centro do parafuso, com bota nervurada estilo vanilla.
             for (int w = 0; w < PinCount; w++)
             {
                 int slot = _connectedToTerminal[w];
@@ -441,11 +516,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 }
 
                 Vector2 p0 = GetWireOriginAnchor(w) + shake;
-                Vector2 p3 = new Vector2(_termRects[slot].Left + S(5) + shake.X, _termRects[slot].Center.Y + shake.Y);
-                float sag = S(11f) + (w % 2) * S(5f);
-                float span = Math.Max(S(30f), (p3.X - p0.X) * 0.42f);
+                Vector2 p3 = _screwCenters[slot] + shake;
+                float sag = S(10f) + (w % 2) * S(4.5f);
+                float span = Math.Max(S(30f), (p3.X - p0.X) * 0.44f);
                 Vector2 p1 = p0 + new Vector2(span, sag);
-                Vector2 p2 = p3 + new Vector2(-span, sag * 0.85f);
+                Vector2 p2 = p3 + new Vector2(-span, sag * 0.65f);
 
                 bool faultWire = _isFailing && _failedSlotFlags[slot];
                 Color cableColor = faultWire
@@ -460,8 +535,28 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     isSelected: _isCompletingSuccess || (faultWire && failStrobe),
                     drawLooseFerrule: false,
                     wearSeed: w * 29 + 17);
+
+                Vector2 endDir = CableRenderHelpers.ComputeEndTangent(p0, p1, p2, p3);
+                CableRenderHelpers.DrawTerminalBoot(
+                    sb,
+                    p3,
+                    endDir,
+                    _screwBaseSizes[slot],
+                    wireThickness,
+                    Scale,
+                    faultWire ? (failStrobe ? MinigameRenderHelpers.CriticalRed : MinigameRenderHelpers.AmberAlert) : null);
+
+                Vector2 startDir = CableRenderHelpers.ComputeStartTangent(p0, p1, p2, p3);
+                CableRenderHelpers.DrawWireEntryCollar(sb, p0, startDir, wireThickness, Scale);
             }
 
+            // 4. Parafusos desenhados POR CIMA dos cabos conectados e das botas nervuradas.
+            for (int slot = 0; slot < PinCount; slot++)
+            {
+                DrawDestinationScrew(sb, slot, shake, slot == hoveredSnapSlot, failStrobe);
+            }
+
+            // 5. Cabos soltos pendurados (desenhados à frente dos parafusos).
             for (int w = 0; w < PinCount; w++)
             {
                 if (_connectedToTerminal[w] >= 0 || _draggingWire == w)
@@ -469,12 +564,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     continue;
                 }
 
-                Vector2 p0 = GetWireOriginAnchor(w) + shake;
-                Vector2 p3 = GetDanglingTipPosition(w, p0, shakenBus);
-                Vector2 p1 = p0 + new Vector2(S(9f), S(2f));
-                Vector2 p2 = p3 + new Vector2(-S(4f), -S(5f));
+                ComputeDanglingCurve(w, GetWireOriginAnchor(w) + shake, shakenBus, out Vector2 p0, out Vector2 p1, out Vector2 p2, out Vector2 p3);
+                Vector2 mid = CableRenderHelpers.EvaluateCubicBezier(p0, p1, p2, p3, 0.5f);
 
-                bool hovered = !_isFailing && (OffsetRect(_wireOrigins[w], shakePt).Contains(mousePos) || Vector2.Distance(mousePos, p3) <= S(14f));
+                bool hovered = !_isFailing && (OffsetRect(_wireOrigins[w], shakePt).Contains(mousePos) || Vector2.Distance(mousePos, p3) <= S(14f) || Vector2.Distance(mousePos, mid) <= S(14f));
                 CableRenderHelpers.DrawContinuousCable(
                     sb, p0, p1, p2, p3,
                     PinColors[w],
@@ -483,8 +576,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     isSelected: hovered,
                     drawLooseFerrule: true,
                     wearSeed: w * 29 + 17);
+
+                Vector2 startDir = CableRenderHelpers.ComputeStartTangent(p0, p1, p2, p3);
+                CableRenderHelpers.DrawWireEntryCollar(sb, p0, startDir, wireThickness, Scale);
             }
 
+            // 6. Cabo sendo arrastado pelo jogador.
             if (!_isFailing && _draggingWire >= 0 && _draggingWire < PinCount)
             {
                 int w = _draggingWire;
@@ -504,9 +601,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     isSelected: true,
                     drawLooseFerrule: true,
                     wearSeed: w * 29 + 17);
+
+                Vector2 startDir = CableRenderHelpers.ComputeStartTangent(p0, p1, p2, p3);
+                CableRenderHelpers.DrawWireEntryCollar(sb, p0, startDir, wireThickness, Scale);
             }
 
-            // Arcos elétricos nos bornes com falha durante a animação
+            // 7. Arcos elétricos saindo diretamente dos parafusos em falha.
             if (_isFailing)
             {
                 for (int slot = 0; slot < PinCount; slot++)
@@ -516,10 +616,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                         continue;
                     }
 
-                    Rectangle tr = OffsetRect(_termRects[slot], shakePt);
-                    Vector2 arcStart = new Vector2(tr.Left + S(4f), tr.Center.Y);
-                    Vector2 arcEnd = new Vector2(tr.Left + S(24f), tr.Center.Y);
-                    CableRenderHelpers.DrawElectricArc(sb, arcStart, arcEnd, Math.Max(1.1f, S(1.3f)), MinigameRenderHelpers.AmberAlert, 5, arcSeed + slot * 13, S(5f));
+                    Vector2 arcStart = _screwCenters[slot] + shake;
+                    Vector2 arcEnd = _ledCenters[slot] + shake;
+                    CableRenderHelpers.DrawElectricArc(sb, arcStart, arcEnd, Math.Max(1.1f, S(1.3f)), MinigameRenderHelpers.AmberAlert, 5, arcSeed + slot * 13, S(4.5f));
                 }
             }
 
@@ -530,8 +629,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 CableRenderHelpers.DrawFailureFlashOverlay(sb, shakenBus, failNorm, Scale);
             }
 
-            // Alavanca vertical oficial ("SwitchVertical" do style.xml) + "120Ω"
-            Rectangle switchRectDraw = (_isFailing && _failedDueToTermination) ? OffsetRect(termSwitchRect, shakePt) : termSwitchRect;
+            // Alavanca vertical oficial ("SwitchVertical" do style.xml) + "120Ω".
+            Rectangle switchRectDraw = (_isFailing && _failedDueToTermination) ? OffsetRect(_termSwitchRect, shakePt) : _termSwitchRect;
             DrawTerminationSwitch(sb, switchRectDraw, mousePos, failStrobe);
             if (_isFailing && _failedDueToTermination)
             {
@@ -547,35 +646,32 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                     S(4.5f));
             }
 
-            // Botão vermelho oficial ("PowerButton" do style.xml) + texto
-            DrawTestBusButton(sb, testBtn, T("rte.ui.mon_cab.test", "TEST BUS"), mousePos);
+            // Botão vermelho oficial ("PowerButton" do style.xml) + texto.
+            DrawTestBusButton(sb, _testBtn, mousePos);
 
-            if (!_isFailing && !_isCompletingSuccess && !termSwitchRect.Contains(mousePos) && !testBtn.Contains(mousePos))
+            if (!_isFailing && !_isCompletingSuccess && !_termSwitchRect.Contains(mousePos) && !_testBtn.Contains(mousePos))
             {
                 CableRenderHelpers.DrawScrewdriverCursor(sb, canvasRect, mousePos, Scale, _screwAnimTimer);
             }
         }
 
-        private void DrawTestBusButton(SpriteBatch sb, Rectangle rect, string label, Vector2 mousePos)
+        private void ComputeDanglingCurve(int wireIndex, Vector2 anchorPos, Rectangle boxRect, out Vector2 p0, out Vector2 p1, out Vector2 p2, out Vector2 p3)
+        {
+            p0 = anchorPos;
+            p3 = GetDanglingTipPosition(wireIndex, anchorPos, boxRect);
+            p1 = p0 + new Vector2(S(9f), S(2f));
+            p2 = p3 + new Vector2(-S(4f), -S(5f));
+        }
+
+        private void DrawTestBusButton(SpriteBatch sb, Rectangle rect, Vector2 mousePos)
         {
             bool hovered = !_isFailing && !_isCompletingSuccess && rect.Contains(mousePos);
             bool pressed = hovered && IsPrimaryMouseDown();
-            int btnSize = Math.Max(Si(42), rect.Height);
-            float textScale = 0.70f * Scale;
-            Vector2 labelSize = MinigameRenderHelpers.MeasureSmallText(label, textScale);
-            float labelW = labelSize.X > 1f ? labelSize.X : S(90f);
             float gap = S(4f);
-            float availForLabel = rect.Width - btnSize - gap;
-            if (availForLabel < labelW && labelW > 1f)
-            {
-                textScale *= Math.Clamp(availForLabel / labelW, 0.70f, 1f);
-                labelSize = MinigameRenderHelpers.MeasureSmallText(label, textScale);
-                labelW = labelSize.X > 1f ? labelSize.X : availForLabel;
-            }
-
-            float totalGroupW = btnSize + gap + labelW;
+            float labelW = _testLabelSize.X > 1f ? _testLabelSize.X : S(90f);
+            float totalGroupW = _testBtnSize + gap + labelW;
             int iconX = Math.Max(rect.X, (int)MathF.Round(rect.Right - totalGroupW));
-            var iconRect = new Rectangle(iconX, rect.Center.Y - btnSize / 2, btnSize, btnSize);
+            var iconRect = new Rectangle(iconX, rect.Center.Y - _testBtnSize / 2, _testBtnSize, _testBtnSize);
 
             GUIComponent.ComponentState state = pressed
                 ? GUIComponent.ComponentState.Pressed
@@ -583,12 +679,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             if (!MinigameRenderHelpers.DrawStyleSpriteFit(sb, "PowerButton", iconRect, state))
             {
-                CableRenderHelpers.DrawFilledCircle(sb, iconRect.Center.ToVector2(), btnSize * 0.46f, MinigameRenderHelpers.CriticalRed);
+                CableRenderHelpers.DrawFilledCircle(sb, iconRect.Center.ToVector2(), _testBtnSize * 0.46f, MinigameRenderHelpers.CriticalRed);
             }
 
-            float textY = iconRect.Center.Y - (labelSize.Y > 1f ? labelSize.Y * 0.5f : S(4.5f));
+            float textY = iconRect.Center.Y - (_testLabelSize.Y > 1f ? _testLabelSize.Y * 0.5f : S(4.5f));
             Color textCol = hovered ? MinigameRenderHelpers.TextPrimary : MinigameRenderHelpers.HeadingVanilla;
-            MinigameRenderHelpers.DrawLeftText(sb, label, new Vector2(iconRect.Right + gap, textY), textCol, textScale);
+            MinigameRenderHelpers.DrawLeftText(sb, _txtTestBus, new Vector2(iconRect.Right + gap, textY), textCol, _testLabelScale);
         }
 
         private void DrawTerminationSwitch(SpriteBatch sb, Rectangle rect, Vector2 mousePos, bool failStrobe)
@@ -654,7 +750,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 textScale);
         }
 
-        private void DrawDestinationHeader(SpriteBatch sb, int slot, Point shakePt, bool isSnapHovered, bool failStrobe)
+        private void DrawDestinationBase(SpriteBatch sb, int slot, Vector2 shake, Point shakePt, bool isSnapHovered, bool failStrobe)
         {
             int pinIdx = _terminalOrder[slot];
             Rectangle tRect = OffsetRect(_termRects[slot], shakePt);
@@ -675,38 +771,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             MinigameRenderHelpers.DrawPanelBox(sb, tRect, MinigameRenderHelpers.ChassisHeader, border, 1);
 
-            var jawRect = new Rectangle(tRect.X + Si(2), tRect.Y + Si(3), Si(5), tRect.Height - Si(6));
-            GUI.DrawRectangle(sb, jawRect, occupied ? new Color(132, 152, 164, 255) : new Color(54, 64, 70, 255), isFilled: true);
-
-            // Parafuso vanilla ConnectionPanelScrew ampliado com rotação e assentamento
-            Vector2 screwCenter = new Vector2(tRect.X + Si(16), tRect.Center.Y);
-            float baseScrewSize = Math.Clamp(tRect.Height - S(3f), S(13f), S(17f));
-            float tighten = _screwTightenProgress[slot];
-            float easedTighten = EaseOutCubic(tighten);
-            float screwSize = baseScrewSize * MathHelper.Lerp(1.06f, 0.94f, easedTighten);
-            float screwAngle = MathHelper.Lerp(0.45f, 0.45f + MathHelper.TwoPi * 1.25f, easedTighten);
-            float unseated = 1f - easedTighten;
-
-            Color screwTint = isFailedSlot && failStrobe
-                ? Color.Lerp(Color.White, MinigameRenderHelpers.CriticalRed, 0.45f)
-                : (occupied
-                    ? Color.Lerp(Color.White, MinigameRenderHelpers.CyanTelemetry, 0.14f)
-                    : new Color(196, 204, 210, 255));
-
-            CableRenderHelpers.DrawVanillaScrew(
-                sb,
-                screwCenter,
-                screwSize,
-                screwAngle,
-                screwTint,
-                shadowOffsetPx: S(1.3f) * unseated);
-
             var strip = new Rectangle(tRect.Right - Si(5), tRect.Y + Si(2), Si(3), tRect.Height - Si(4));
             GUI.DrawRectangle(sb, strip, col, isFilled: true);
 
-            // LED vanilla ampliado
-            float ledSize = Math.Clamp(tRect.Height - S(5f), S(11.5f), S(15f));
-            Vector2 ledPos = new Vector2(tRect.Right - S(13.5f), tRect.Center.Y);
+            // Soquete metálico circular sob o parafuso (atrás do cabo e da cabeça do parafuso).
+            CableRenderHelpers.DrawTerminalSocketRing(sb, _screwCenters[slot] + shake, _screwBaseSizes[slot], Scale);
+
+            // LED vanilla posicionado logo ao lado do parafuso (bem mais à esquerda).
+            Vector2 ledPos = _ledCenters[slot] + shake;
+            float ledSize = _ledSizes[slot];
 
             bool ledLit;
             Color ledColor;
@@ -732,20 +805,52 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             CableRenderHelpers.DrawIndicatorLed(sb, ledPos, ledSize, ledColor, ledLit, ledGlow);
 
-            // Rótulo centralizado verticalmente e ajustado para não sobrepor o LED
+            // Símbolo + rótulo alinhados à esquerda logo após o LED, sem tocar a faixa lateral.
             string text = $"{PinSymbols[pinIdx]} {PinLabels[pinIdx]}";
             float textScale = 0.58f * Scale;
-            float textStartX = tRect.X + S(27f);
-            float maxLabelW = Math.Max(S(18f), (ledPos.X - ledSize * 0.5f - S(2.5f)) - textStartX);
+            float maxLabelW = _labelMaxWidths[slot];
             Vector2 textSize = MinigameRenderHelpers.MeasureSmallText(text, textScale);
             if (textSize.X > maxLabelW && textSize.X > 1f)
             {
-                textScale *= Math.Clamp(maxLabelW / textSize.X, 0.68f, 1f);
+                textScale *= Math.Clamp(maxLabelW / textSize.X, 0.64f, 1f);
                 textSize = MinigameRenderHelpers.MeasureSmallText(text, textScale);
             }
 
             float textY = tRect.Center.Y - (textSize.Y > 1f ? textSize.Y * 0.5f : S(4.5f));
-            MinigameRenderHelpers.DrawLeftText(sb, text, new Vector2(textStartX, textY), labelCol, textScale);
+            MinigameRenderHelpers.DrawLeftText(sb, text, new Vector2(_labelStartXs[slot] + shake.X, textY), labelCol, textScale);
+        }
+
+        private void DrawDestinationScrew(SpriteBatch sb, int slot, Vector2 shake, bool isSnapHovered, bool failStrobe)
+        {
+            bool isFailedSlot = _isFailing && _failedSlotFlags[slot];
+            bool occupied = IsSlotOccupied(slot);
+
+            Vector2 screwCenter = _screwCenters[slot] + shake;
+            float baseScrewSize = _screwBaseSizes[slot];
+            float tighten = _screwTightenProgress[slot];
+            float easedTighten = EaseOutCubic(tighten);
+            float screwSize = baseScrewSize * MathHelper.Lerp(1.06f, 0.94f, easedTighten);
+            float screwAngle = MathHelper.Lerp(0.45f, 0.45f + MathHelper.TwoPi * 1.25f, easedTighten);
+            float unseated = 1f - easedTighten;
+
+            Color screwTint = isFailedSlot && failStrobe
+                ? Color.Lerp(Color.White, MinigameRenderHelpers.CriticalRed, 0.45f)
+                : (occupied
+                    ? Color.Lerp(Color.White, MinigameRenderHelpers.CyanTelemetry, 0.14f)
+                    : new Color(196, 204, 210, 255));
+
+            if (!_isFailing && _draggingWire >= 0 && isSnapHovered)
+            {
+                CableRenderHelpers.DrawRingOutline(sb, screwCenter, screwSize * 0.62f, MinigameRenderHelpers.CyanTelemetry * 0.85f, segments: 24, width: Math.Max(1.4f, S(1.6f)));
+            }
+
+            CableRenderHelpers.DrawVanillaScrew(
+                sb,
+                screwCenter,
+                screwSize,
+                screwAngle,
+                screwTint,
+                shadowOffsetPx: S(1.3f) * unseated);
         }
 
         private void DrawOscilloscopeDisplay(SpriteBatch sb, Rectangle outerRect, bool failStrobe)
@@ -950,7 +1055,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private Vector2 GetWireOriginAnchor(int wireIndex)
         {
             Rectangle wRect = _wireOrigins[wireIndex];
-            return new Vector2(wRect.Right, wRect.Center.Y);
+            return new Vector2(wRect.Right - S(1.5f), wRect.Center.Y);
         }
 
         private Vector2 GetDanglingTipPosition(int wireIndex, Vector2 anchorPos, Rectangle boxRect)
@@ -969,49 +1074,86 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             return new Vector2(tipX, tipY);
         }
 
-        private void UpdateLayout(Rectangle canvas, out Rectangle scopeRect, out Rectangle busPanelRect, out Rectangle termSwitchRect, out Rectangle testBtn)
+        private void UpdateLayout(Rectangle canvas)
         {
+            if (canvas == Rectangle.Empty || canvas == _lastCanvasRect)
+            {
+                return;
+            }
+            _lastCanvasRect = canvas;
+
             int padX = Si(6);
             int topPad = Si(5);
-            scopeRect = new Rectangle(canvas.X + padX, canvas.Y + topPad, canvas.Width - padX * 2, Si(36));
+            _scopeRect = new Rectangle(canvas.X + padX, canvas.Y + topPad, canvas.Width - padX * 2, Si(36));
 
             int btnH = Si(38);
             int bottomY = canvas.Bottom - btnH - Si(5);
-            int panelTop = scopeRect.Bottom + Si(4);
-            busPanelRect = new Rectangle(canvas.X + padX, panelTop, canvas.Width - padX * 2, Math.Max(Si(58), bottomY - panelTop - Si(6)));
+            int panelTop = _scopeRect.Bottom + Si(4);
+            _busPanelRect = new Rectangle(canvas.X + padX, panelTop, canvas.Width - padX * 2, Math.Max(Si(58), bottomY - panelTop - Si(6)));
 
-            int innerTop = busPanelRect.Y + Si(5);
-            int innerBottom = busPanelRect.Bottom - Si(5);
+            int innerTop = _busPanelRect.Y + Si(5);
+            int innerBottom = _busPanelRect.Bottom - Si(5);
             int usableH = Math.Max(Si(54), innerBottom - innerTop);
             float rowSpan = usableH / (float)PinCount;
 
             int rowH = Math.Max(Si(16), Math.Min(Si(24), (int)(rowSpan - Si(2))));
-            int maxBoxesW = Math.Max(Si(110), busPanelRect.Width - Si(68));
-            int leftW = Math.Min(Si(56), (int)(maxBoxesW * 0.37f));
+            int maxBoxesW = Math.Max(Si(114), _busPanelRect.Width - Si(64));
+            int leftW = Math.Min(Si(56), (int)(maxBoxesW * 0.36f));
             int rightW = Math.Min(Si(96), maxBoxesW - leftW);
             int sideInset = Si(14);
 
             for (int i = 0; i < PinCount; i++)
             {
                 int cy = (int)MathF.Round(innerTop + rowSpan * (i + 0.5f));
-                _wireOrigins[i] = new Rectangle(busPanelRect.X + sideInset, cy - rowH / 2, leftW, rowH);
-                _termRects[i] = new Rectangle(busPanelRect.Right - sideInset - rightW, cy - rowH / 2, rightW, rowH);
+                _wireOrigins[i] = new Rectangle(_busPanelRect.X + sideInset, cy - rowH / 2, leftW, rowH);
+
+                var termRect = new Rectangle(_busPanelRect.Right - sideInset - rightW, cy - rowH / 2, rightW, rowH);
+                _termRects[i] = termRect;
+
+                // Parafuso ancorado na borda esquerda do borne (avançando levemente, como no vanilla).
+                float baseScrewSize = Math.Clamp(rowH - S(3f), S(13f), S(17f));
+                float screwX = termRect.X + S(4.5f);
+                _screwBaseSizes[i] = baseScrewSize;
+                _screwCenters[i] = new Vector2(screwX, cy);
+
+                // LED deslocado para a esquerda, logo ao lado do parafuso.
+                float ledSize = Math.Clamp(rowH - S(6f), S(10.5f), S(14f));
+                float ledX = screwX + baseScrewSize * 0.5f + S(3.2f) + ledSize * 0.5f;
+                _ledSizes[i] = ledSize;
+                _ledCenters[i] = new Vector2(ledX, cy);
+
+                // Rótulo alinhado à esquerda logo após o LED.
+                float labelStartX = ledX + ledSize * 0.5f + S(3.5f);
+                _labelStartXs[i] = labelStartX;
+                _labelMaxWidths[i] = Math.Max(S(18f), (termRect.Right - S(7f)) - labelStartX);
             }
 
             int switchW = Si(70);
-            termSwitchRect = new Rectangle(canvas.X + padX, bottomY, switchW, btnH);
+            _termSwitchRect = new Rectangle(canvas.X + padX, bottomY, switchW, btnH);
 
-            string testLabel = T("rte.ui.mon_cab.test", "TEST BUS");
-            int testBtnSize = Math.Max(Si(42), btnH + Si(6));
-            float textScale = 0.70f * Scale;
-            float labelW = MinigameRenderHelpers.MeasureSmallText(testLabel, textScale).X;
-            if (labelW <= 1f) labelW = S(90f);
+            _testBtnSize = Math.Max(Si(42), btnH + Si(6));
+            float baseTextScale = 0.70f * Scale;
+            Vector2 rawSize = MinigameRenderHelpers.MeasureSmallText(_txtTestBus, baseTextScale);
+            float rawW = rawSize.X > 1f ? rawSize.X : S(90f);
+            float gap = S(4f);
 
-            int testGroupW = testBtnSize + (int)MathF.Ceiling(S(4f) + labelW);
-            int testX = Math.Max(termSwitchRect.Right + Si(8), canvas.Right - padX - testGroupW);
+            int testGroupW = _testBtnSize + (int)MathF.Ceiling(gap + rawW);
+            int testX = Math.Max(_termSwitchRect.Right + Si(8), canvas.Right - padX - testGroupW);
             int testCenterY = bottomY + btnH / 2;
 
-            testBtn = new Rectangle(testX, testCenterY - testBtnSize / 2, Math.Max(Si(60), canvas.Right - padX - testX), testBtnSize);
+            _testBtn = new Rectangle(testX, testCenterY - _testBtnSize / 2, Math.Max(Si(60), canvas.Right - padX - testX), _testBtnSize);
+
+            float availForLabel = _testBtn.Width - _testBtnSize - gap;
+            if (availForLabel < rawW && rawW > 1f)
+            {
+                _testLabelScale = baseTextScale * Math.Clamp(availForLabel / rawW, 0.70f, 1f);
+                _testLabelSize = MinigameRenderHelpers.MeasureSmallText(_txtTestBus, _testLabelScale);
+            }
+            else
+            {
+                _testLabelScale = baseTextScale;
+                _testLabelSize = rawSize;
+            }
         }
 
         private static Rectangle OffsetRect(Rectangle rect, Point offset) =>

@@ -19,8 +19,8 @@ namespace RepairTasksEvolved.Client.UI
             public Color Color;
         }
 
-        private const int DefaultCurveSegments = 40;
-        private const int MaxCurveSegments = 48;
+        private const int DefaultCurveSegments = 48;
+        private const int MaxCurveSegments = 64;
 
         private static readonly float[] CornerBoltAngles = { 0.18f, -0.78f, 1.12f, -0.34f };
 
@@ -64,12 +64,14 @@ namespace RepairTasksEvolved.Client.UI
 
             if (deviceChanged || _pixelTex == null || _pixelTex.IsDisposed)
             {
+                SafeDispose(_pixelTex);
                 _pixelTex = new Texture2D(gd, 1, 1);
                 _pixelTex.SetData(new[] { Color.White });
             }
 
             if (deviceChanged || _circleTex == null || _circleTex.IsDisposed)
             {
+                SafeDispose(_circleTex);
                 const int size = 32;
                 _circleTex = new Texture2D(gd, size, size);
                 var data = new Color[size * size];
@@ -91,6 +93,18 @@ namespace RepairTasksEvolved.Client.UI
             }
         }
 
+        private static void SafeDispose(Texture2D? tex)
+        {
+            if (tex == null || tex.IsDisposed) return;
+            try
+            {
+                tex.Dispose();
+            }
+            catch
+            {
+            }
+        }
+
         public static Vector2 EvaluateCubicBezier(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3, float t)
         {
             float u = 1f - t;
@@ -103,6 +117,32 @@ namespace RepairTasksEvolved.Client.UI
                  + (3f * uu * t * p1)
                  + (3f * u * tt * p2)
                  + (ttt * p3);
+        }
+
+        /// <summary>
+        /// Vetor unitário apontando da ponta final do cabo em direção ao ponto de chegada (p3).
+        /// </summary>
+        public static Vector2 ComputeEndTangent(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3)
+        {
+            Vector2 tangent = p3 - EvaluateCubicBezier(p0, p1, p2, p3, 0.90f);
+            if (tangent.LengthSquared() < 0.0001f) tangent = p3 - p2;
+            if (tangent.LengthSquared() < 0.0001f) tangent = p3 - p0;
+            if (tangent.LengthSquared() < 0.0001f) return Vector2.UnitX;
+            tangent.Normalize();
+            return tangent;
+        }
+
+        /// <summary>
+        /// Vetor unitário apontando para fora da saída inicial (p0) ao longo da curva.
+        /// </summary>
+        public static Vector2 ComputeStartTangent(Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3)
+        {
+            Vector2 tangent = EvaluateCubicBezier(p0, p1, p2, p3, 0.10f) - p0;
+            if (tangent.LengthSquared() < 0.0001f) tangent = p1 - p0;
+            if (tangent.LengthSquared() < 0.0001f) tangent = p3 - p0;
+            if (tangent.LengthSquared() < 0.0001f) return Vector2.UnitX;
+            tangent.Normalize();
+            return tangent;
         }
 
         public static void DrawContinuousCable(
@@ -132,9 +172,9 @@ namespace RepairTasksEvolved.Client.UI
                 Vector2.Distance(p2, p3)) / safeScale;
 
             int maxSegs = Math.Clamp(segments, 14, MaxCurveSegments);
-            int adaptiveSegments = Math.Clamp((int)MathF.Ceiling(approxLengthUnscaled / 3.4f), 10, maxSegs);
+            int adaptiveSegments = Math.Clamp((int)MathF.Ceiling(approxLengthUnscaled / 3.2f), 10, maxSegs);
 
-            // Amostra a curva Bézier uma única vez para reutilizar em todas as passadas
+            // Amostra a curva Bézier uma única vez para reutilizar em todas as passadas.
             Span<Vector2> points = stackalloc Vector2[adaptiveSegments + 1];
             Span<float> segLengths = stackalloc float[adaptiveSegments];
             Span<float> segAngles = stackalloc float[adaptiveSegments];
@@ -156,7 +196,7 @@ namespace RepairTasksEvolved.Client.UI
                 cumDistUnscaled[i] = cumDistUnscaled[i - 1] + segLen / safeScale;
             }
 
-            // Envelhece levemente a cor base da borracha para integrar à iluminação do submarino
+            // Envelhece levemente a cor base da borracha para integrar à iluminação do submarino.
             Color agedJacket = Color.Lerp(jacketColor, new Color(46, 44, 40, 255), 0.14f);
 
             float outerThickness = thickness + Math.Max(1.8f, 2.0f * scale);
@@ -166,22 +206,26 @@ namespace RepairTasksEvolved.Client.UI
             Color casingColor = isSelected ? new Color(186, 212, 222, 255) : new Color(12, 14, 16, 255);
             Vector2 shadowOffset = new Vector2(0f, 2.1f * scale);
 
-            // Passo 1: Sombra projetada no chassi
+            // Passo 1: Sombra projetada no chassi.
             DrawSampledPass(sb, points, segLengths, segAngles, shadowOffset, shadowThickness, shadowColor);
 
-            // Passo 2: Borda escura / contorno de seleção
+            // Passo 2: Borda escura / contorno de seleção.
             DrawSampledPass(sb, points, segLengths, segAngles, Vector2.Zero, outerThickness, casingColor);
 
-            // Passo 3: Corpo principal da capa isolante dessaturada
+            // Passo 3: Corpo principal da capa isolante dessaturada.
             DrawSampledPass(sb, points, segLengths, segAngles, Vector2.Zero, thickness, agedJacket);
 
-            // Passo 4: Brilho fosco, desgaste de atrito e manchas orgânicas de graxa
+            // Passo 4: Brilho fosco, desgaste de atrito e manchas orgânicas de graxa.
             DrawCableWeatheringPass(sb, points, segLengths, segAngles, cumDistUnscaled, agedJacket, thickness, wearSeed);
 
-            // Ponteira metálica oxidada + núcleo de cobre envelhecido quando o fio está solto
+            // Ponteira metálica oxidada + núcleo de cobre envelhecido quando o fio está solto.
             if (drawLooseFerrule)
             {
-                Vector2 tangent = p3 - EvaluateCubicBezier(p0, p1, p2, p3, 0.88f);
+                Vector2 tangent = points[adaptiveSegments] - points[Math.Max(0, adaptiveSegments - 2)];
+                if (tangent.LengthSquared() < 0.0001f)
+                {
+                    tangent = p3 - p2;
+                }
                 if (tangent.LengthSquared() < 0.0001f)
                 {
                     tangent = Vector2.UnitX;
@@ -195,7 +239,7 @@ namespace RepairTasksEvolved.Client.UI
                 float ferruleLen = 5.8f * scale;
                 float copperLen = 3.5f * scale;
 
-                // Filamento de cobre levemente oxidado na ponta
+                // Filamento de cobre levemente oxidado na ponta.
                 Vector2 copperStart = p3 + tangent * (ferruleLen * 0.75f);
                 sb.Draw(
                     _pixelTex,
@@ -208,7 +252,7 @@ namespace RepairTasksEvolved.Client.UI
                     SpriteEffects.None,
                     0f);
 
-                // Luva metálica estanhada fosca (ferrule)
+                // Luva metálica estanhada fosca (ferrule).
                 sb.Draw(
                     _pixelTex,
                     p3,
@@ -220,7 +264,7 @@ namespace RepairTasksEvolved.Client.UI
                     SpriteEffects.None,
                     0f);
 
-                // Marca escura de crimpagem no meio da luva
+                // Marca escura de crimpagem no meio da luva.
                 Vector2 crimpPos = p3 + tangent * (ferruleLen * 0.44f);
                 sb.Draw(
                     _pixelTex,
@@ -237,6 +281,163 @@ namespace RepairTasksEvolved.Client.UI
                 {
                     DrawFilledCircle(sb, p3, thickness * 1.25f, new Color(88, 185, 205) * (65f / 255f));
                 }
+            }
+        }
+
+        /// <summary>
+        /// Soquete metálico circular embutido sob o parafuso (lembra os bornes vazios do painel vanilla).
+        /// </summary>
+        public static void DrawTerminalSocketRing(SpriteBatch sb, Vector2 center, float screwDiameter, float scale)
+        {
+            EnsureTextures();
+            float outerR = screwDiameter * 0.56f;
+            float bezelR = screwDiameter * 0.48f;
+            float holeR = screwDiameter * 0.34f;
+
+            DrawFilledCircle(sb, center + new Vector2(0f, 0.8f * scale), outerR, Color.Black * 0.52f);
+            DrawFilledCircle(sb, center, outerR, new Color(18, 22, 24, 255));
+            DrawFilledCircle(sb, center, bezelR, new Color(92, 98, 100, 255));
+            DrawFilledCircle(sb, center, holeR, new Color(10, 12, 14, 255));
+        }
+
+        /// <summary>
+        /// Bota/luva nervurada de alívio de tensão e anel olhal sob a cabeça do parafuso, no estilo do painel vanilla.
+        /// Desenhe logo após o cabo conectado e antes de DrawVanillaScrew.
+        /// </summary>
+        public static void DrawTerminalBoot(
+            SpriteBatch sb,
+            Vector2 screwCenter,
+            Vector2 approachDir,
+            float screwDiameter,
+            float wireThickness,
+            float scale,
+            Color? tintOverride = null)
+        {
+            EnsureTextures();
+            if (_pixelTex == null)
+            {
+                return;
+            }
+
+            Vector2 dir = approachDir;
+            if (dir.LengthSquared() < 0.0001f) dir = Vector2.UnitX;
+            else dir.Normalize();
+
+            float angle = MathF.Atan2(dir.Y, dir.X);
+            float screwRadius = screwDiameter * 0.5f;
+            float startBack = screwRadius * 0.32f;
+            float bootLen = Math.Max(wireThickness * 1.95f, 9.0f * scale);
+            float ribThick = Math.Max(1.4f, 1.75f * scale);
+            Vector2 centerOrigin = new Vector2(0.5f, 0.5f);
+
+            Color bodyOutline = new Color(14, 17, 19, 255);
+            Color bodyCore = new Color(40, 44, 48, 255);
+            Color ribBase = new Color(108, 114, 118, 255);
+            Color ribHighlight = new Color(152, 160, 166, 200);
+            Color ribGroove = new Color(16, 19, 22, 240);
+
+            if (tintOverride.HasValue)
+            {
+                ribBase = Color.Lerp(ribBase, tintOverride.Value, 0.38f);
+                bodyCore = Color.Lerp(bodyCore, tintOverride.Value, 0.22f);
+            }
+
+            // 1. Olhal / arruela escura assentada diretamente abaixo do parafuso.
+            DrawFilledCircle(sb, screwCenter + new Vector2(0f, 0.7f * scale), screwRadius * 0.98f, new Color(12, 15, 18, 245));
+            DrawFilledCircle(sb, screwCenter, screwRadius * 0.88f, ribBase);
+
+            // 2. Corpo da luva alinhado exatamente à tangente de chegada do cabo.
+            Vector2 bootMid = screwCenter - dir * (startBack + bootLen * 0.5f);
+            float baseW = wireThickness * 1.24f;
+            sb.Draw(_pixelTex, bootMid + new Vector2(0f, 1.2f * scale), null, Color.Black * 0.48f, angle, centerOrigin, new Vector2(bootLen + 1.5f * scale, baseW + 1.4f * scale), SpriteEffects.None, 0f);
+            sb.Draw(_pixelTex, bootMid, null, bodyOutline, angle, centerOrigin, new Vector2(bootLen + 1.2f * scale, baseW + 1.2f * scale), SpriteEffects.None, 0f);
+            sb.Draw(_pixelTex, bootMid, null, bodyCore, angle, centerOrigin, new Vector2(bootLen, wireThickness * 1.00f), SpriteEffects.None, 0f);
+
+            // 3. Três nervuras metálicas/borracha em relevo decrescendo na direção do cabo.
+            float[] fracPositions = { 0.22f, 0.52f, 0.80f };
+            float[] widthFactors = { 1.52f, 1.38f, 1.24f };
+            for (int i = 0; i < fracPositions.Length; i++)
+            {
+                float d = startBack + bootLen * fracPositions[i];
+                Vector2 ribPos = screwCenter - dir * d;
+                float ribW = wireThickness * widthFactors[i];
+
+                // Ranhura escura atrás da nervura.
+                Vector2 groovePos = ribPos - dir * (ribThick * 0.75f);
+                sb.Draw(_pixelTex, groovePos, null, ribGroove, angle, centerOrigin, new Vector2(Math.Max(0.9f, ribThick * 0.6f), ribW * 0.90f), SpriteEffects.None, 0f);
+
+                // Nervura principal.
+                sb.Draw(_pixelTex, ribPos, null, bodyOutline, angle, centerOrigin, new Vector2(ribThick + 1.0f * scale, ribW + 0.9f * scale), SpriteEffects.None, 0f);
+                sb.Draw(_pixelTex, ribPos, null, ribBase, angle, centerOrigin, new Vector2(ribThick, ribW), SpriteEffects.None, 0f);
+
+                // Filete de luz na borda voltada ao parafuso.
+                Vector2 hiPos = ribPos + dir * (ribThick * 0.24f);
+                sb.Draw(_pixelTex, hiPos, null, ribHighlight, angle, centerOrigin, new Vector2(Math.Max(0.8f, ribThick * 0.30f), ribW * 0.88f), SpriteEffects.None, 0f);
+            }
+
+            // 4. Colar final abraçando a capa do fio.
+            Vector2 collarPos = screwCenter - dir * (startBack + bootLen);
+            sb.Draw(_pixelTex, collarPos, null, bodyOutline, angle, centerOrigin, new Vector2(Math.Max(1.6f, 2.0f * scale), wireThickness * 1.22f), SpriteEffects.None, 0f);
+            sb.Draw(_pixelTex, collarPos, null, new Color(76, 82, 86, 255), angle, centerOrigin, new Vector2(Math.Max(1.0f, 1.2f * scale), wireThickness * 1.08f), SpriteEffects.None, 0f);
+        }
+
+        /// <summary>
+        /// Pequeno prensa-cabo / colar escuro no ponto de saída do fio à esquerda.
+        /// </summary>
+        public static void DrawWireEntryCollar(
+            SpriteBatch sb,
+            Vector2 exitPos,
+            Vector2 exitDir,
+            float wireThickness,
+            float scale)
+        {
+            EnsureTextures();
+            if (_pixelTex == null) return;
+
+            Vector2 dir = exitDir;
+            if (dir.LengthSquared() < 0.0001f) dir = Vector2.UnitX;
+            else dir.Normalize();
+
+            float angle = MathF.Atan2(dir.Y, dir.X);
+            Vector2 centerOrigin = new Vector2(0.5f, 0.5f);
+            float collarLen = Math.Max(2.8f, 3.6f * scale);
+            Vector2 pos = exitPos + dir * (collarLen * 0.35f);
+
+            sb.Draw(_pixelTex, pos, null, new Color(12, 15, 18, 255), angle, centerOrigin, new Vector2(collarLen + 1.2f * scale, wireThickness * 1.48f), SpriteEffects.None, 0f);
+            sb.Draw(_pixelTex, pos, null, new Color(78, 86, 92, 255), angle, centerOrigin, new Vector2(collarLen, wireThickness * 1.24f), SpriteEffects.None, 0f);
+            sb.Draw(_pixelTex, pos + dir * (collarLen * 0.25f), null, new Color(128, 138, 144, 190), angle, centerOrigin, new Vector2(Math.Max(0.8f, 1.0f * scale), wireThickness * 1.12f), SpriteEffects.None, 0f);
+        }
+
+        /// <summary>
+        /// Contorno circular leve (útil para anel de alvo ao arrastar cabo sobre um parafuso livre).
+        /// </summary>
+        public static void DrawRingOutline(
+            SpriteBatch sb,
+            Vector2 center,
+            float radius,
+            Color color,
+            int segments = 24,
+            float width = 1.5f)
+        {
+            if (radius <= 0.5f || segments < 6) return;
+            EnsureTextures();
+            if (_pixelTex == null) return;
+
+            Vector2 origin = new Vector2(0f, 0.5f);
+            float step = MathHelper.TwoPi / segments;
+            Vector2 prev = center + new Vector2(radius, 0f);
+
+            for (int i = 1; i <= segments; i++)
+            {
+                float a = i * step;
+                Vector2 curr = center + new Vector2(MathF.Cos(a) * radius, MathF.Sin(a) * radius);
+                Vector2 delta = curr - prev;
+                float len = delta.Length();
+                if (len > 0.05f)
+                {
+                    sb.Draw(_pixelTex, prev, null, color, MathF.Atan2(delta.Y, delta.X), origin, new Vector2(len + 0.5f, width), SpriteEffects.None, 0f);
+                }
+                prev = curr;
             }
         }
 
@@ -342,7 +543,7 @@ namespace RepairTasksEvolved.Client.UI
 
                 float greaseIntensity = Math.Clamp(bodyGrease + endGrease, 0f, 1f);
 
-                // 1. Brilho fosco contínuo da borracha
+                // 1. Brilho fosco contínuo da borracha.
                 float sheenFade = 1f - greaseIntensity * 0.75f;
                 if (sheenFade > 0.08f)
                 {
@@ -353,12 +554,12 @@ namespace RepairTasksEvolved.Client.UI
                         baseSheenColor * (0.34f * sheenFade),
                         angle,
                         origin,
-                        new Vector2(segLenPx + 0.12f, sheenThickness),
+                        new Vector2(segLenPx + 0.35f, sheenThickness),
                         SpriteEffects.None,
                         0f);
                 }
 
-                // 2. Desgaste leve de atrito em trechos secos
+                // 2. Desgaste leve de atrito em trechos secos.
                 float scuffSignal = SampleSmoothNoise1D(distFromStart * 0.045f, wearSeed + 193);
                 float scuffIntensity = SmoothStep(0.58f, 0.84f, scuffSignal) * (1f - greaseIntensity * 0.85f);
                 if (scuffIntensity > 0.05f)
@@ -370,12 +571,12 @@ namespace RepairTasksEvolved.Client.UI
                         baseScuffColor * (0.30f * scuffIntensity),
                         angle,
                         origin,
-                        new Vector2(segLenPx + 0.12f, thickness * 0.42f),
+                        new Vector2(segLenPx + 0.35f, thickness * 0.42f),
                         SpriteEffects.None,
                         0f);
                 }
 
-                // 3. Filme orgânico de graxa/óleo (alpha pré-multiplicado)
+                // 3. Filme orgânico de graxa/óleo (alpha pré-multiplicado).
                 if (greaseIntensity > 0.03f)
                 {
                     float lateralDrift = (SampleSmoothNoise1D(distFromStart * 0.052f, wearSeed + 311) - 0.5f) * thickness * 0.34f * (1f - endGrease);
@@ -389,7 +590,7 @@ namespace RepairTasksEvolved.Client.UI
                         baseGreaseRgb * greaseAlpha,
                         angle,
                         origin,
-                        new Vector2(segLenPx + 0.12f, greaseThickness),
+                        new Vector2(segLenPx + 0.35f, greaseThickness),
                         SpriteEffects.None,
                         0f);
                 }
@@ -535,7 +736,7 @@ namespace RepairTasksEvolved.Client.UI
                 return;
             }
 
-            // Fallback discreto caso o estilo vanilla não esteja carregado
+            // Fallback discreto caso o estilo vanilla não esteja carregado.
             EnsureTextures();
             float r = diameter * 0.5f;
             DrawFilledCircle(sb, center, r + 0.6f, new Color(12, 15, 18, 255));
@@ -590,6 +791,9 @@ namespace RepairTasksEvolved.Client.UI
                 (int)MathF.Round(center.Y - d * 0.5f),
                 d,
                 d);
+
+            // Base embutida discreta para assentar melhor o bezel do LED no chassi escuro.
+            DrawFilledCircle(sb, center, d * 0.52f, Color.Black * 0.40f);
 
             if (lit && glowAlpha > 0.02f)
             {
@@ -731,6 +935,14 @@ namespace RepairTasksEvolved.Client.UI
                 _screwdriverTex2 != null && !_screwdriverTex2.IsDisposed)
             {
                 return;
+            }
+
+            if (_cursorDevice != gd)
+            {
+                SafeDispose(_screwdriverTex1);
+                SafeDispose(_screwdriverTex2);
+                _screwdriverTex1 = null;
+                _screwdriverTex2 = null;
             }
 
             _cursorDevice = gd;
@@ -1017,7 +1229,7 @@ namespace RepairTasksEvolved.Client.UI
 
         public static void UpdateSparks(SparkParticle[] sparks, float deltaTime)
         {
-            float dt = Math.Clamp(deltaTime, 0f, 0.05f);
+            float dt = float.IsFinite(deltaTime) ? Math.Clamp(deltaTime, 0f, 0.05f) : 0f;
             float drag = MathF.Pow(0.96f, dt * 60f);
 
             for (int i = 0; i < sparks.Length; i++)

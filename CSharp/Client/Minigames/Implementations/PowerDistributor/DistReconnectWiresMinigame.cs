@@ -27,11 +27,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         // Paleta dessaturada e terrosa alinhada aos fios industriais do Barotrauma.
         private static readonly Color[] WireJacketColors =
         {
-            new Color(156, 62, 58, 255),   // L1 - Phase 1 (Oxidized Brick Red)
-            new Color(168, 132, 56, 255),  // L2 - Phase 2 (Tarnished Ochre)
-            new Color(128, 78, 146, 255),  // L3 - Phase 3 (Faded Dusty Plum)
-            new Color(62, 128, 148, 255),  // N  - Neutral (Weathered Slate Blue)
-            new Color(68, 136, 88, 255)    // PE - Ground (Industrial Olive Green)
+            new Color(158, 66, 60, 255),   // L1 - Phase 1 (Oxidized Brick Red)
+            new Color(174, 138, 60, 255),  // L2 - Phase 2 (Tarnished Ochre)
+            new Color(134, 84, 154, 255),  // L3 - Phase 3 (Faded Dusty Plum)
+            new Color(66, 134, 156, 255),  // N  - Neutral (Weathered Slate Blue)
+            new Color(74, 144, 92, 255)    // PE - Ground (Industrial Olive Green)
         };
 
         private static readonly string[] TerminalCodes = { "L1", "L2", "L3", "N", "PE" };
@@ -118,7 +118,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             _txtTerminalBlock = T("rte.ui.dist_wire.out_bus", "TERMINAL BLOCK");
             _txtShortCircuit = T("rte.ui.dist_wire.short", "SHORT CIRCUIT!");
 
-            // Corrige textos localizados antigos que ainda usavam "/3" em vez de "/{1}".
             string pattern = T("rte.ui.dist_wire.status", "WIRES: {0}/{1}");
             if (!pattern.Contains("{1}", StringComparison.Ordinal) && pattern.Contains("{0}/3", StringComparison.Ordinal))
             {
@@ -126,11 +125,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             }
             _txtStatusPattern = pattern;
 
-            // Embaralha a ordem das fases na entrada esquerda e nos bornes da direita.
             int[] leftPhases = CreateShuffledIndices(WireCount);
             int[] rightPhases = CreateShuffledIndices(WireCount);
 
-            // Garante que pelo menos 3 cabos precisem cruzar (evita configuração trivial reta).
             int alignedCount = 0;
             for (int i = 0; i < WireCount; i++)
             {
@@ -179,7 +176,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 };
             }
 
-            // Em perícia alta, 1 fio já vem pré-conectado no borne correspondente.
             if (Context.EffectiveSkillFactor >= 0.75f)
             {
                 int preWire = Rng.Next(WireCount);
@@ -260,7 +256,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 }
             }
 
-            // Anima o aperto dos parafusos nos bornes conectados.
             int connectedCount = 0;
             for (int i = 0; i < WireCount; i++)
             {
@@ -300,7 +295,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
             UpdateLayout(canvasRect);
 
-            // 1. Se já há um fio selecionado, verifica clique direto em um borne/parafuso.
             if (_activeWireIndex >= 0 && !_wires[_activeWireIndex].IsConnected)
             {
                 int clickedTerminal = FindTerminalAt(mousePos);
@@ -313,7 +307,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 }
             }
 
-            // 2. Seleciona o fio solto mais próximo do clique (ponteira, meio do cabo ou prensa-cabo).
             int bestWire = -1;
             float bestDist = S(16f);
 
@@ -324,13 +317,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     continue;
                 }
 
-                ComputeDanglingCurve(w, _leftGlandAnchors[w], _boxRect, out Vector2 p0, out Vector2 p1, out Vector2 p2, out Vector2 p3);
-                Vector2 mid = CableRenderHelpers.EvaluateCubicBezier(p0, p1, p2, p3, 0.5f);
+                if (_leftGlandRects[w].Contains(mousePos))
+                {
+                    bestWire = w;
+                    break;
+                }
 
-                float distTip = Vector2.Distance(mousePos, p3);
-                float distMid = Vector2.Distance(mousePos, mid);
+                ComputeDanglingCurve(w, _leftGlandAnchors[w], _boxRect, out Vector2 p0, out Vector2 p1, out Vector2 p2, out Vector2 p3);
+                float dist = MinDistanceToLooseCurve(mousePos, p0, p1, p2, p3);
                 float distGland = Vector2.Distance(mousePos, _leftGlandRects[w].Center.ToVector2());
-                float dist = Math.Min(distTip, Math.Min(distMid, distGland));
+                dist = Math.Min(dist, distGland);
 
                 if (dist <= bestDist)
                 {
@@ -375,7 +371,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         private int FindTerminalAt(Vector2 mousePos)
         {
             float maxVerticalOffset = Math.Max(S(6f), _rowSpan * 0.45f);
-            float leftPad = S(16f); // Cobre totalmente o parafuso que avança sobre a borda e a bota nervurada.
+            float leftPad = S(16f);
             float rightPad = S(6f);
 
             int bestIndex = -1;
@@ -462,29 +458,24 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             float failNorm = _isFailing ? Math.Clamp(_failureTimer / FailureAnimDuration, 0f, 1f) : 0f;
             bool failStrobe = _isFailing && MathF.Cos(failNorm * MathF.PI * 5f) >= 0f;
 
-            // Chassi interno da caixa de junção.
             Color chassisBorder = _isFailing && failStrobe
                 ? MinigameRenderHelpers.CriticalRed
-                : (_isCompletingSuccess ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.BorderSteel);
-            MinigameRenderHelpers.DrawPanelBox(sb, shakenBox, MinigameRenderHelpers.RecessBg, chassisBorder, 1);
+                : (_isCompletingSuccess ? MinigameRenderHelpers.NominalGreen : CableRenderHelpers.TerminalBevelBorder);
+            CableRenderHelpers.DrawBulkheadChassis(sb, shakenBox, chassisBorder, Scale);
 
-            // Trilhos DIN metálicos horizontais atrás das réguas superior e inferior.
-            int railHeight = Math.Max(3, Si(4));
-            Color railColor = new Color(24, 34, 40) * (220f / 255f);
-            GUI.DrawRectangle(sb, new Rectangle(shakenBox.X + Si(14), _topRailY + shakePt.Y, shakenBox.Width - Si(28), railHeight), railColor, isFilled: true);
-            GUI.DrawRectangle(sb, new Rectangle(shakenBox.X + Si(14), _bottomRailY + shakePt.Y, shakenBox.Width - Si(28), railHeight), railColor, isFilled: true);
+            // Trilhos DIN metálicos embutidos atrás das réguas superior e inferior.
+            DrawDinRail(sb, shakenBox.X + Si(14), _topRailY + shakePt.Y, shakenBox.Width - Si(28), Math.Max(3, Si(4)));
+            DrawDinRail(sb, shakenBox.X + Si(14), _bottomRailY + shakePt.Y, shakenBox.Width - Si(28), Math.Max(3, Si(4)));
 
-            // Parafusos vanilla de fixação do chassi nos 4 cantos.
             CableRenderHelpers.DrawChassisCornerBolts(sb, shakenBox, Scale);
 
-            // Cabeçalho esquerdo deslocado além do parafuso superior esquerdo (sem sobrepor "E").
             float headerLeftX = shakenBox.X + Math.Max(S(18f), 15.5f * Scale);
             float headerScale = 0.56f * Scale;
             MinigameRenderHelpers.DrawLeftText(
                 sb,
                 _txtFeed,
                 new Vector2(headerLeftX, shakenBox.Y + S(4.5f)),
-                MinigameRenderHelpers.TextMuted,
+                CableRenderHelpers.HeaderCreamMuted,
                 headerScale);
 
             float rightHeaderMaxCenter = shakenBox.Right - Math.Max(S(26f), 24f * Scale);
@@ -493,25 +484,25 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 sb,
                 _txtTerminalBlock,
                 new Vector2(outHeaderX, shakenBox.Y + S(8.5f)),
-                MinigameRenderHelpers.TextMuted,
+                CableRenderHelpers.HeaderCreamMuted,
                 headerScale);
 
             int hoveredTerminal = _isFailing ? -1 : FindTerminalAt(mousePos);
             float wireThickness = Math.Max(4.0f, S(4.8f));
 
-            // 1. Base dos bornes à direita (moldura, faixa lateral, LED deslocado à esquerda, rótulo e soquete do parafuso).
+            // 1. Base dos bornes à direita.
             for (int t = 0; t < WireCount; t++)
             {
                 DrawTerminalBase(sb, t, shake, shakePt, t == hoveredTerminal, failStrobe);
             }
 
-            // 2. Prensa-cabos de entrada à esquerda (faixa colorida sempre visível).
+            // 2. Caixas dos prensa-cabos à esquerda.
             for (int w = 0; w < WireCount; w++)
             {
-                DrawLeftGland(sb, w, shakePt, w == _activeWireIndex);
+                DrawLeftGlandBox(sb, w, shakePt, w == _activeWireIndex);
             }
 
-            // 3. Cabos conectados indo exatamente até o centro do parafuso, com bota nervurada estilo vanilla.
+            // 3. Cabos conectados saindo reto do prensa-cabo horizontal até o centro do parafuso.
             for (int w = 0; w < WireCount; w++)
             {
                 if (!_wires[w].IsConnected)
@@ -537,11 +528,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 Vector2 endDir = CableRenderHelpers.ComputeEndTangent(p0, p1, p2, p3);
                 CableRenderHelpers.DrawTerminalBoot(sb, p3, endDir, _screwBaseSizes[tIdx], wireThickness, Scale);
 
-                Vector2 startDir = CableRenderHelpers.ComputeStartTangent(p0, p1, p2, p3);
-                CableRenderHelpers.DrawWireEntryCollar(sb, p0, startDir, wireThickness, Scale);
+                CableRenderHelpers.DrawWireEntryGland(
+                    sb,
+                    _leftGlandRects[w].Right + shake.X,
+                    _leftGlandAnchors[w].Y + shake.Y,
+                    wireThickness,
+                    Scale,
+                    isActive: false);
             }
 
-            // Durante falha, mantém o cabo errado conectado sob o parafuso incorreto com bota avermelhada.
             if (_isFailing && _failedWireIndex >= 0 && _failedTerminalIndex >= 0)
             {
                 int w = _failedWireIndex;
@@ -571,17 +566,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     Scale,
                     failStrobe ? MinigameRenderHelpers.CriticalRed : MinigameRenderHelpers.AmberAlert);
 
-                Vector2 startDir = CableRenderHelpers.ComputeStartTangent(p0, p1, p2, p3);
-                CableRenderHelpers.DrawWireEntryCollar(sb, p0, startDir, wireThickness, Scale);
+                CableRenderHelpers.DrawWireEntryGland(
+                    sb,
+                    _leftGlandRects[w].Right + shake.X,
+                    _leftGlandAnchors[w].Y + shake.Y,
+                    wireThickness,
+                    Scale,
+                    isActive: failStrobe);
             }
 
-            // 4. Cabeça do parafuso desenhada POR CIMA dos cabos conectados e das botas nervuradas.
+            // 4. Cabeça dos parafusos desenhada por cima dos cabos conectados.
             for (int t = 0; t < WireCount; t++)
             {
                 DrawTerminalScrew(sb, t, shake, t == hoveredTerminal, failStrobe);
             }
 
-            // 5. Cabos soltos pendurados (desenhados à frente dos parafusos).
+            // 5. Cabos soltos pendurados com saída horizontal natural e caimento flexível.
             for (int w = 0; w < WireCount; w++)
             {
                 if (_wires[w].IsConnected ||
@@ -593,9 +593,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
                 int phaseIdx = _wires[w].PhaseIndex;
                 ComputeDanglingCurve(w, _leftGlandAnchors[w] + shake, shakenBox, out Vector2 p0, out Vector2 p1, out Vector2 p2, out Vector2 p3);
-                Vector2 mid = CableRenderHelpers.EvaluateCubicBezier(p0, p1, p2, p3, 0.5f);
 
-                bool hovered = !_isFailing && (Vector2.Distance(mousePos, p3) <= S(14f) || Vector2.Distance(mousePos, mid) <= S(14f) || w == _activeWireIndex);
+                bool hovered = !_isFailing &&
+                               (OffsetRect(_leftGlandRects[w], shakePt).Contains(mousePos) ||
+                                MinDistanceToLooseCurve(mousePos, p0, p1, p2, p3) <= S(14f) ||
+                                w == _activeWireIndex);
+
                 CableRenderHelpers.DrawContinuousCable(
                     sb, p0, p1, p2, p3,
                     WireJacketColors[phaseIdx],
@@ -605,8 +608,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     drawLooseFerrule: true,
                     wearSeed: phaseIdx * 31 + w * 7 + 11);
 
-                Vector2 startDir = CableRenderHelpers.ComputeStartTangent(p0, p1, p2, p3);
-                CableRenderHelpers.DrawWireEntryCollar(sb, p0, startDir, wireThickness, Scale);
+                CableRenderHelpers.DrawWireEntryGland(
+                    sb,
+                    _leftGlandRects[w].Right + shake.X,
+                    _leftGlandAnchors[w].Y + shake.Y,
+                    wireThickness,
+                    Scale,
+                    isActive: hovered);
             }
 
             // 6. Cabo sendo arrastado pelo jogador.
@@ -616,10 +624,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 int phaseIdx = _wires[w].PhaseIndex;
                 Vector2 p0 = _leftGlandAnchors[w] + shake;
                 Vector2 p3 = _dragTipPosition;
-                float spanX = Math.Max(S(28f), MathF.Abs(p3.X - p0.X) * 0.45f);
-                float sag = S(11f);
-                Vector2 p1 = p0 + new Vector2(spanX, sag);
-                Vector2 p2 = p3 + new Vector2(-spanX * 0.72f, sag * 0.45f);
+                float dx = p3.X - p0.X;
+                float spanX = Math.Max(S(24f), MathF.Abs(dx) * 0.44f);
+                float sag = S(8f);
+                Vector2 p1 = p0 + new Vector2(dx >= 0f ? spanX : S(24f), 0f);
+                Vector2 p2 = p3 + new Vector2(-spanX * 0.56f, sag * 0.35f);
 
                 CableRenderHelpers.DrawContinuousCable(
                     sb, p0, p1, p2, p3,
@@ -630,11 +639,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     drawLooseFerrule: true,
                     wearSeed: phaseIdx * 31 + w * 7 + 11);
 
-                Vector2 startDir = CableRenderHelpers.ComputeStartTangent(p0, p1, p2, p3);
-                CableRenderHelpers.DrawWireEntryCollar(sb, p0, startDir, wireThickness, Scale);
+                CableRenderHelpers.DrawWireEntryGland(
+                    sb,
+                    _leftGlandRects[w].Right + shake.X,
+                    _leftGlandAnchors[w].Y + shake.Y,
+                    wireThickness,
+                    Scale,
+                    isActive: true);
             }
 
-            // 7. Arcos elétricos saindo diretamente do parafuso em falha.
+            // 7. Arcos elétricos saindo do parafuso em curto.
             if (_isFailing && _failedWireIndex >= 0 && _failedTerminalIndex >= 0)
             {
                 int w = _failedWireIndex;
@@ -656,57 +670,68 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     S(4.5f));
             }
 
-            // 8. Faíscas elétricas.
             CableRenderHelpers.DrawSparks(sb, _sparks, Scale);
 
-            // 9. Flash breve de curto-circuito.
             if (_isFailing)
             {
                 CableRenderHelpers.DrawFailureFlashOverlay(sb, shakenBox, failNorm, Scale);
             }
 
-            // 10. Cursor customizado da chave de fenda por cima de tudo.
             if (!_isFailing && !_isCompletingSuccess)
             {
                 CableRenderHelpers.DrawScrewdriverCursor(sb, canvasRect, mousePos, Scale, _screwAnimTimer);
             }
         }
 
+        private static void DrawDinRail(SpriteBatch sb, int x, int y, int width, int height)
+        {
+            if (width <= 4 || height <= 2) return;
+            GUI.DrawRectangle(sb, new Rectangle(x, y, width, height), new Color(11, 16, 15, 225), isFilled: true);
+            GUI.DrawRectangle(sb, new Rectangle(x, y, width, 1), new Color(46, 62, 58, 125), isFilled: true);
+            GUI.DrawRectangle(sb, new Rectangle(x, y + height - 1, width, 1), new Color(6, 9, 9, 210), isFilled: true);
+        }
+
+        private static float MinDistanceToLooseCurve(Vector2 pt, Vector2 p0, Vector2 p1, Vector2 p2, Vector2 p3)
+        {
+            float d = Vector2.Distance(pt, p3);
+            d = Math.Min(d, Vector2.Distance(pt, CableRenderHelpers.EvaluateCubicBezier(p0, p1, p2, p3, 0.75f)));
+            d = Math.Min(d, Vector2.Distance(pt, CableRenderHelpers.EvaluateCubicBezier(p0, p1, p2, p3, 0.50f)));
+            d = Math.Min(d, Vector2.Distance(pt, CableRenderHelpers.EvaluateCubicBezier(p0, p1, p2, p3, 0.25f)));
+            return d;
+        }
+
         private void ComputeConnectedCurve(int wireIndex, Vector2 p0, Vector2 p3, out Vector2 p1, out Vector2 p2)
         {
-            float sag = S(10f) + (wireIndex % 2) * S(4.5f);
-            float span = Math.Max(S(32f), (p3.X - p0.X) * 0.44f);
-            p1 = p0 + new Vector2(span, sag);
-            p2 = p3 + new Vector2(-span, sag * 0.65f);
+            float span = Math.Max(S(28f), (p3.X - p0.X) * 0.44f);
+            float sag = S(6.5f) + (wireIndex % 2) * S(3.5f);
+            // Saída estritamente horizontal pela bucha do prensa-cabo antes de iniciar a curva.
+            p1 = p0 + new Vector2(span, 0f);
+            p2 = p3 + new Vector2(-span, sag * 0.45f);
         }
 
         private void ComputeDanglingCurve(int wireIndex, Vector2 p0, Rectangle boxRect, out Vector2 p0Out, out Vector2 p1, out Vector2 p2, out Vector2 p3)
         {
             p0Out = p0;
             p3 = GetDanglingTipPosition(wireIndex, p0, boxRect);
-            p1 = p0 + new Vector2(S(10f), S(2f));
-            p2 = p3 + new Vector2(-S(4f), -S(5f));
+            // Trecho inicial reto saindo do prensa-cabo seguido de queda suave por gravidade.
+            p1 = p0 + new Vector2(S(15f), 0f);
+            p2 = p3 + new Vector2(-S(8f), -S(6f));
         }
 
-        private void DrawLeftGland(SpriteBatch sb, int wireIndex, Point shakePt, bool isActive)
+        private void DrawLeftGlandBox(SpriteBatch sb, int wireIndex, Point shakePt, bool isActive)
         {
             Rectangle glandRect = OffsetRect(_leftGlandRects[wireIndex], shakePt);
-            Color wireColor = WireJacketColors[_wires[wireIndex].PhaseIndex];
+            Color wireColor = CableRenderHelpers.GetPhaseStripColor(WireJacketColors[_wires[wireIndex].PhaseIndex]);
 
-            MinigameRenderHelpers.DrawPanelBox(
+            CableRenderHelpers.DrawTerminalPlate(
                 sb,
                 glandRect,
-                new Color(28, 34, 38, 255),
-                isActive ? MinigameRenderHelpers.CyanTelemetry : MinigameRenderHelpers.BorderSteel,
-                1);
+                isActive ? MinigameRenderHelpers.CyanTelemetry : Color.Lerp(CableRenderHelpers.TerminalBevelBorder, wireColor, 0.30f),
+                Scale);
 
-            // Faixa de identificação da fase no lado esquerdo para nunca ficar encoberta pelo cabo.
-            var bandRect = new Rectangle(glandRect.X + Si(2), glandRect.Y + Si(2), Si(3), glandRect.Height - Si(4));
+            int stripW = Math.Max(3, Si(3.5f));
+            var bandRect = new Rectangle(glandRect.X + Si(2), glandRect.Y + Si(2), stripW, glandRect.Height - Si(4));
             GUI.DrawRectangle(sb, bandRect, wireColor, isFilled: true);
-
-            // Pequeno rebaixo metálico no lado de saída do fio.
-            var nozzleRect = new Rectangle(glandRect.Right - Si(3), glandRect.Y + Si(3), Si(2), glandRect.Height - Si(6));
-            GUI.DrawRectangle(sb, nozzleRect, new Color(72, 82, 88, 255), isFilled: true);
         }
 
         private void DrawTerminalBase(SpriteBatch sb, int terminalIndex, Vector2 shake, Point shakePt, bool isHovered, bool failStrobe)
@@ -718,10 +743,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             bool acceptingWire = !isOccupied && !_isFailing && (_isDraggingWire || _activeWireIndex >= 0);
 
             int phaseIdx = _terminalPhase[terminalIndex];
-            Color phaseColor = WireJacketColors[phaseIdx];
+            Color rawPhaseColor = WireJacketColors[phaseIdx];
+            Color stripColor = CableRenderHelpers.GetPhaseStripColor(rawPhaseColor);
             Color labelColor = isFailedTerm && failStrobe
                 ? MinigameRenderHelpers.CriticalRed
-                : Color.Lerp(phaseColor, new Color(212, 216, 218, 255), 0.28f);
+                : CableRenderHelpers.GetPhaseLabelColor(rawPhaseColor);
 
             Color borderColor = isFailedTerm
                 ? (failStrobe ? MinigameRenderHelpers.CriticalRed : MinigameRenderHelpers.AmberAlert)
@@ -729,17 +755,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     ? MinigameRenderHelpers.NominalGreen
                     : (acceptingWire && isHovered
                         ? MinigameRenderHelpers.CyanTelemetry
-                        : (acceptingWire ? MinigameRenderHelpers.BorderHighlight : MinigameRenderHelpers.BorderSteel)));
+                        : (acceptingWire ? MinigameRenderHelpers.BorderHighlight : Color.Lerp(CableRenderHelpers.TerminalBevelBorder, rawPhaseColor, 0.30f))));
 
-            MinigameRenderHelpers.DrawPanelBox(sb, termRect, MinigameRenderHelpers.ChassisHeader, borderColor, 1);
+            CableRenderHelpers.DrawTerminalPlate(sb, termRect, borderColor, Scale);
 
-            var colorStrip = new Rectangle(termRect.Right - Si(5), termRect.Y + Si(2), Si(3), termRect.Height - Si(4));
-            GUI.DrawRectangle(sb, colorStrip, phaseColor, isFilled: true);
+            int stripW = Math.Max(3, Si(3.5f));
+            var colorStrip = new Rectangle(termRect.Right - stripW - Si(2), termRect.Y + Si(2), stripW, termRect.Height - Si(4));
+            GUI.DrawRectangle(sb, colorStrip, stripColor, isFilled: true);
 
-            // Soquete circular sob o parafuso (fica atrás do cabo e do parafuso).
             CableRenderHelpers.DrawTerminalSocketRing(sb, _screwCenters[terminalIndex] + shake, _screwBaseSizes[terminalIndex], Scale);
 
-            // LED vanilla posicionado logo ao lado do parafuso (bem mais à esquerda).
             Vector2 ledPos = _ledCenters[terminalIndex] + shake;
             float ledSize = _ledSizes[terminalIndex];
 
@@ -752,25 +777,24 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 {
                     ledLit = true;
                     ledColor = MinigameRenderHelpers.CriticalRed;
-                    ledGlow = failStrobe ? 0.42f : 0.20f;
+                    ledGlow = failStrobe ? 0.44f : 0.22f;
                 }
                 else
                 {
                     ledLit = failStrobe;
                     ledColor = MinigameRenderHelpers.CriticalRed;
-                    ledGlow = failStrobe ? 0.18f : 0f;
+                    ledGlow = failStrobe ? 0.20f : 0f;
                 }
             }
             else
             {
                 ledLit = isOccupied;
                 ledColor = MinigameRenderHelpers.NominalGreen;
-                ledGlow = isOccupied ? (_isCompletingSuccess ? 0.30f : 0.16f) : 0f;
+                ledGlow = isOccupied ? (_isCompletingSuccess ? 0.34f : 0.20f) : 0f;
             }
 
             CableRenderHelpers.DrawIndicatorLed(sb, ledPos, ledSize, ledColor, ledLit, ledGlow);
 
-            // Rótulo de fase centralizado no espaço entre o LED e a faixa lateral direita.
             string code = TerminalCodes[phaseIdx];
             float textScale = 0.58f * Scale;
             float maxLabelW = _labelMaxWidths[terminalIndex];
@@ -802,7 +826,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 ? Color.Lerp(Color.White, MinigameRenderHelpers.CriticalRed, 0.45f)
                 : (isOccupied
                     ? Color.Lerp(Color.White, MinigameRenderHelpers.NominalGreen, 0.16f)
-                    : new Color(196, 204, 210, 255));
+                    : new Color(202, 208, 206, 255));
 
             if (acceptingWire && isHovered)
             {
@@ -820,7 +844,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         private Vector2 GetDanglingTipPosition(int wireIndex, Vector2 anchorPos, Rectangle boxRect)
         {
-            float sway = MathF.Sin(_animTime * 1.2f + _wires[wireIndex].SwayPhase) * S(0.85f);
+            float sway = MathF.Sin(_animTime * 1.2f + _wires[wireIndex].SwayPhase) * S(0.95f);
             Vector2 jitter = Vector2.Zero;
             if (Context.SubmarineInstability > 0.35f)
             {
@@ -831,8 +855,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     Math.Clamp(rawJitter.Y, -maxJit, maxJit));
             }
 
-            float tipX = anchorPos.X + S(16f) + (wireIndex % 2) * S(4f) + sway + jitter.X;
-            float tipY = Math.Min(boxRect.Bottom - S(8f), anchorPos.Y + S(8f) + jitter.Y);
+            float tipX = anchorPos.X + S(28f) + (wireIndex % 2) * S(5f) + sway + jitter.X;
+            float tipY = Math.Min(boxRect.Bottom - S(9f), anchorPos.Y + S(11f) + jitter.Y);
             return new Vector2(tipX, tipY);
         }
 
@@ -879,12 +903,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             _topRailY = topArea + Si(2);
             _bottomRailY = bottomArea - Si(6);
 
-            int termW = Math.Clamp(_boxRect.Width - Si(96), Si(58), Si(68));
+            int termW = Math.Clamp(_boxRect.Width - Si(98), Si(60), Si(76));
             int termH = Math.Max(Si(17), Math.Min(Si(25), (int)(_rowSpan - Si(3))));
             int termX = _boxRect.Right - termW - Si(10);
 
             int glandW = Si(14);
-            int glandH = Math.Clamp(termH - Si(6), Si(13), Si(18));
+            int glandH = Math.Clamp(termH - Si(4), Si(15), Si(20));
             int glandX = _boxRect.X + Si(10);
 
             for (int i = 0; i < WireCount; i++)
@@ -893,26 +917,31 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
                 var glandRect = new Rectangle(glandX, cy - glandH / 2, glandW, glandH);
                 _leftGlandRects[i] = glandRect;
-                _leftGlandAnchors[i] = new Vector2(glandRect.Right - S(1.5f), cy);
+                // O início do cabo fica oculto dentro da porca sextavada do prensa-cabo.
+                _leftGlandAnchors[i] = new Vector2(glandRect.Right + S(1.0f), cy);
 
                 var termRect = new Rectangle(termX, cy - termH / 2, termW, termH);
                 _rightTerminals[i] = termRect;
 
-                // Parafuso ancorado na borda esquerda do borne (avançando levemente, como no vanilla).
                 float baseScrewSize = Math.Clamp(termH - S(3f), S(13.5f), S(18f));
                 float screwX = termRect.X + S(4.5f);
                 _screwBaseSizes[i] = baseScrewSize;
                 _screwCenters[i] = new Vector2(screwX, cy);
 
-                // LED deslocado para a esquerda, logo ao lado do parafuso.
+                // LED e texto levemente mais à direita com margem dinâmica segura antes da faixa lateral.
                 float ledSize = Math.Clamp(termH - S(6f), S(11f), S(14.5f));
-                float ledX = screwX + baseScrewSize * 0.5f + S(3.5f) + ledSize * 0.5f;
+                float screwRight = screwX + baseScrewSize * 0.5f;
+                float stripInset = S(7.5f);
+                float minLabelRoom = S(24f);
+                float minLedX = screwRight + S(3.5f) + ledSize * 0.5f;
+                float maxLedX = termRect.Right - stripInset - minLabelRoom - ledSize * 0.5f;
+                float idealLedX = screwRight + S(7.5f) + ledSize * 0.5f;
+                float ledX = Math.Clamp(idealLedX, minLedX, Math.Max(minLedX, maxLedX));
                 _ledSizes[i] = ledSize;
                 _ledCenters[i] = new Vector2(ledX, cy);
 
-                // Rótulo centralizado entre o LED e a faixa lateral direita.
-                float labelLeft = ledX + ledSize * 0.5f + S(3f);
-                float labelRight = termRect.Right - S(7f);
+                float labelLeft = ledX + ledSize * 0.5f + S(4.5f);
+                float labelRight = termRect.Right - stripInset;
                 _labelMaxWidths[i] = Math.Max(S(14f), labelRight - labelLeft);
                 _labelCenters[i] = new Vector2((labelLeft + labelRight) * 0.5f, cy);
             }

@@ -1,8 +1,10 @@
 #if CLIENT
 using System;
+using System.IO;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.UI
 {
@@ -18,9 +20,20 @@ namespace RepairTasksEvolved.Client.UI
         }
 
         private const int DefaultCurveSegments = 40;
+        private const int MaxCurveSegments = 48;
 
+        private static readonly float[] CornerBoltAngles = { 0.18f, -0.78f, 1.12f, -0.34f };
+
+        private static GraphicsDevice? _cachedDevice;
         private static Texture2D? _pixelTex;
         private static Texture2D? _circleTex;
+
+        private static GraphicsDevice? _cursorDevice;
+        private static Texture2D? _screwdriverTex1;
+        private static Texture2D? _screwdriverTex2;
+        private static Vector2 _screwdriverOrigin1;
+        private static Vector2 _screwdriverOrigin2;
+        private static bool _cursorTexturesAttempted;
 
         public static Texture2D? PixelTexture
         {
@@ -31,21 +44,31 @@ namespace RepairTasksEvolved.Client.UI
             }
         }
 
+        public static bool HasScrewdriverCursorTextures()
+        {
+            EnsureScrewdriverCursorLoaded();
+            return (_screwdriverTex1 != null && !_screwdriverTex1.IsDisposed) ||
+                   (_screwdriverTex2 != null && !_screwdriverTex2.IsDisposed);
+        }
+
         public static void EnsureTextures()
         {
             GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd == null)
+            if (gd == null || gd.IsDisposed)
             {
                 return;
             }
 
-            if (_pixelTex == null || _pixelTex.IsDisposed)
+            bool deviceChanged = _cachedDevice != gd;
+            _cachedDevice = gd;
+
+            if (deviceChanged || _pixelTex == null || _pixelTex.IsDisposed)
             {
                 _pixelTex = new Texture2D(gd, 1, 1);
                 _pixelTex.SetData(new[] { Color.White });
             }
 
-            if (_circleTex == null || _circleTex.IsDisposed)
+            if (deviceChanged || _circleTex == null || _circleTex.IsDisposed)
             {
                 const int size = 32;
                 _circleTex = new Texture2D(gd, size, size);
@@ -59,7 +82,8 @@ namespace RepairTasksEvolved.Client.UI
                     {
                         float dist = Vector2.Distance(new Vector2(x, y), new Vector2(center, center));
                         float alpha = Math.Clamp(maxR - dist + 0.5f, 0f, 1f);
-                        data[y * size + x] = new Color((byte)255, (byte)255, (byte)255, (byte)(alpha * 255f));
+                        byte a = (byte)MathF.Round(alpha * 255f);
+                        data[y * size + x] = new Color(a, a, a, a);
                     }
                 }
 
@@ -107,7 +131,30 @@ namespace RepairTasksEvolved.Client.UI
                 Vector2.Distance(p1, p2) +
                 Vector2.Distance(p2, p3)) / safeScale;
 
-            int adaptiveSegments = Math.Clamp((int)MathF.Ceiling(approxLengthUnscaled / 3.4f), 10, Math.Max(14, segments));
+            int maxSegs = Math.Clamp(segments, 14, MaxCurveSegments);
+            int adaptiveSegments = Math.Clamp((int)MathF.Ceiling(approxLengthUnscaled / 3.4f), 10, maxSegs);
+
+            // Amostra a curva Bézier uma única vez para reutilizar em todas as passadas
+            Span<Vector2> points = stackalloc Vector2[adaptiveSegments + 1];
+            Span<float> segLengths = stackalloc float[adaptiveSegments];
+            Span<float> segAngles = stackalloc float[adaptiveSegments];
+            Span<float> cumDistUnscaled = stackalloc float[adaptiveSegments + 1];
+
+            points[0] = p0;
+            cumDistUnscaled[0] = 0f;
+
+            for (int i = 1; i <= adaptiveSegments; i++)
+            {
+                float t = i / (float)adaptiveSegments;
+                Vector2 pt = EvaluateCubicBezier(p0, p1, p2, p3, t);
+                Vector2 delta = pt - points[i - 1];
+                float segLen = delta.Length();
+
+                points[i] = pt;
+                segLengths[i - 1] = segLen;
+                segAngles[i - 1] = segLen > 0.05f ? MathF.Atan2(delta.Y, delta.X) : 0f;
+                cumDistUnscaled[i] = cumDistUnscaled[i - 1] + segLen / safeScale;
+            }
 
             // Envelhece levemente a cor base da borracha para integrar à iluminação do submarino
             Color agedJacket = Color.Lerp(jacketColor, new Color(46, 44, 40, 255), 0.14f);
@@ -115,21 +162,21 @@ namespace RepairTasksEvolved.Client.UI
             float outerThickness = thickness + Math.Max(1.8f, 2.0f * scale);
             float shadowThickness = outerThickness + Math.Max(1.4f, 1.5f * scale);
 
-            Color shadowColor = new Color(4, 6, 9, 155);
+            Color shadowColor = new Color(4, 6, 9) * (155f / 255f);
             Color casingColor = isSelected ? new Color(186, 212, 222, 255) : new Color(12, 14, 16, 255);
             Vector2 shadowOffset = new Vector2(0f, 2.1f * scale);
 
             // Passo 1: Sombra projetada no chassi
-            DrawBezierPass(sb, p0 + shadowOffset, p1 + shadowOffset, p2 + shadowOffset, p3 + shadowOffset, shadowThickness, shadowColor, adaptiveSegments);
+            DrawSampledPass(sb, points, segLengths, segAngles, shadowOffset, shadowThickness, shadowColor);
 
             // Passo 2: Borda escura / contorno de seleção
-            DrawBezierPass(sb, p0, p1, p2, p3, outerThickness, casingColor, adaptiveSegments);
+            DrawSampledPass(sb, points, segLengths, segAngles, Vector2.Zero, outerThickness, casingColor);
 
             // Passo 3: Corpo principal da capa isolante dessaturada
-            DrawBezierPass(sb, p0, p1, p2, p3, thickness, agedJacket, adaptiveSegments);
+            DrawSampledPass(sb, points, segLengths, segAngles, Vector2.Zero, thickness, agedJacket);
 
             // Passo 4: Brilho fosco, desgaste de atrito e manchas orgânicas de graxa
-            DrawCableWeatheringPass(sb, p0, p1, p2, p3, agedJacket, thickness, safeScale, adaptiveSegments, wearSeed);
+            DrawCableWeatheringPass(sb, points, segLengths, segAngles, cumDistUnscaled, agedJacket, thickness, wearSeed);
 
             // Ponteira metálica oxidada + núcleo de cobre envelhecido quando o fio está solto
             if (drawLooseFerrule)
@@ -179,7 +226,7 @@ namespace RepairTasksEvolved.Client.UI
                     _pixelTex,
                     crimpPos,
                     null,
-                    new Color(34, 38, 42, 210),
+                    new Color(34, 38, 42) * (210f / 255f),
                     angle,
                     new Vector2(0f, 0.5f),
                     new Vector2(Math.Max(1.1f, 1.3f * scale), thickness * 0.88f),
@@ -188,44 +235,69 @@ namespace RepairTasksEvolved.Client.UI
 
                 if (isSelected)
                 {
-                    DrawFilledCircle(sb, p3, thickness * 1.25f, new Color(88, 185, 205, 65));
+                    DrawFilledCircle(sb, p3, thickness * 1.25f, new Color(88, 185, 205) * (65f / 255f));
                 }
+            }
+        }
+
+        private static void DrawSampledPass(
+            SpriteBatch sb,
+            ReadOnlySpan<Vector2> points,
+            ReadOnlySpan<float> segLengths,
+            ReadOnlySpan<float> segAngles,
+            Vector2 offset,
+            float thickness,
+            Color color)
+        {
+            if (_pixelTex == null || _circleTex == null || points.Length < 2)
+            {
+                return;
+            }
+
+            float capRadius = thickness * 0.5f;
+            Vector2 origin = new Vector2(0f, 0.5f);
+
+            DrawFilledCircle(sb, points[0] + offset, capRadius, color);
+
+            for (int i = 0; i < segLengths.Length; i++)
+            {
+                float len = segLengths[i];
+                if (len <= 0.05f)
+                {
+                    continue;
+                }
+
+                sb.Draw(
+                    _pixelTex,
+                    points[i] + offset,
+                    null,
+                    color,
+                    segAngles[i],
+                    origin,
+                    new Vector2(len + 0.35f, thickness),
+                    SpriteEffects.None,
+                    0f);
+
+                DrawFilledCircle(sb, points[i + 1] + offset, capRadius, color);
             }
         }
 
         private static void DrawCableWeatheringPass(
             SpriteBatch sb,
-            Vector2 p0,
-            Vector2 p1,
-            Vector2 p2,
-            Vector2 p3,
+            ReadOnlySpan<Vector2> points,
+            ReadOnlySpan<float> segLengths,
+            ReadOnlySpan<float> segAngles,
+            ReadOnlySpan<float> cumDistUnscaled,
             Color agedJacket,
             float thickness,
-            float safeScale,
-            int segments,
             int wearSeed)
         {
-            if (_pixelTex == null)
+            if (_pixelTex == null || segLengths.Length == 0)
             {
                 return;
             }
 
-            int clampedSegments = Math.Clamp(segments, 4, 48);
-            Span<Vector2> points = stackalloc Vector2[clampedSegments + 1];
-            Span<float> cumDistUnscaled = stackalloc float[clampedSegments + 1];
-
-            points[0] = p0;
-            cumDistUnscaled[0] = 0f;
-
-            for (int i = 1; i <= clampedSegments; i++)
-            {
-                float t = i / (float)clampedSegments;
-                Vector2 pt = EvaluateCubicBezier(p0, p1, p2, p3, t);
-                points[i] = pt;
-                cumDistUnscaled[i] = cumDistUnscaled[i - 1] + Vector2.Distance(points[i - 1], pt) / safeScale;
-            }
-
-            float totalLengthUnscaled = cumDistUnscaled[clampedSegments];
+            float totalLengthUnscaled = cumDistUnscaled[segLengths.Length];
             if (totalLengthUnscaled <= 0.5f)
             {
                 return;
@@ -235,27 +307,27 @@ namespace RepairTasksEvolved.Client.UI
 
             Color baseSheenColor = Color.Lerp(agedJacket, new Color(204, 198, 188, 255), 0.22f);
             Color baseScuffColor = Color.Lerp(agedJacket, new Color(164, 158, 148, 255), 0.25f);
+            Color baseGreaseRgb = new Color(20, 17, 14);
             float sheenThickness = Math.Max(1.0f, thickness * 0.20f);
             Vector2 sheenOffset = new Vector2(0f, -thickness * 0.20f);
+            Vector2 origin = new Vector2(0f, 0.5f);
 
-            for (int i = 0; i < clampedSegments; i++)
+            for (int i = 0; i < segLengths.Length; i++)
             {
-                Vector2 a = points[i];
-                Vector2 b = points[i + 1];
-                Vector2 delta = b - a;
-                float segLenPx = delta.Length();
+                float segLenPx = segLengths[i];
                 if (segLenPx <= 0.05f)
                 {
                     continue;
                 }
 
-                float angle = MathF.Atan2(delta.Y, delta.X);
+                Vector2 a = points[i];
+                Vector2 delta = points[i + 1] - a;
+                float angle = segAngles[i];
                 Vector2 normal = new Vector2(-delta.Y, delta.X) / segLenPx;
 
                 float distFromStart = (cumDistUnscaled[i] + cumDistUnscaled[i + 1]) * 0.5f;
                 float distFromEnd = Math.Max(0f, totalLengthUnscaled - distFromStart);
 
-                // Ruído de 3 oitavas + envelope para alternar trechos limpos e manchas de manuseio
                 float nLong = SampleSmoothNoise1D(distFromStart * 0.021f, wearSeed);
                 float nMed = SampleSmoothNoise1D(distFromStart * 0.066f, wearSeed + 71);
                 float nFine = SampleSmoothNoise1D(distFromStart * 0.160f, wearSeed + 149);
@@ -264,14 +336,13 @@ namespace RepairTasksEvolved.Client.UI
                 float zoneMask = SmoothStep(0.30f, 0.64f, SampleSmoothNoise1D(distFromStart * 0.011f, wearSeed + 503));
                 float bodyGrease = SmoothStep(0.51f, 0.78f, smearSignal) * zoneMask * MathHelper.Lerp(0.55f, 1.0f, shortWireFactor);
 
-                // Acúmulo discreto próximo aos prensa-cabos e bornes
                 float nearStart = 1f - Math.Clamp(distFromStart / 9.0f, 0f, 1f);
                 float nearEnd = 1f - Math.Clamp(distFromEnd / 9.0f, 0f, 1f);
                 float endGrease = Math.Max(nearStart * nearStart, nearEnd * nearEnd) * 0.30f * shortWireFactor;
 
                 float greaseIntensity = Math.Clamp(bodyGrease + endGrease, 0f, 1f);
 
-                // 1. Brilho fosco contínuo da borracha (atenuado onde há graxa)
+                // 1. Brilho fosco contínuo da borracha
                 float sheenFade = 1f - greaseIntensity * 0.75f;
                 if (sheenFade > 0.08f)
                 {
@@ -281,13 +352,13 @@ namespace RepairTasksEvolved.Client.UI
                         null,
                         baseSheenColor * (0.34f * sheenFade),
                         angle,
-                        new Vector2(0f, 0.5f),
+                        origin,
                         new Vector2(segLenPx + 0.12f, sheenThickness),
                         SpriteEffects.None,
                         0f);
                 }
 
-                // 2. Desgaste leve de atrito na borracha em trechos secos
+                // 2. Desgaste leve de atrito em trechos secos
                 float scuffSignal = SampleSmoothNoise1D(distFromStart * 0.045f, wearSeed + 193);
                 float scuffIntensity = SmoothStep(0.58f, 0.84f, scuffSignal) * (1f - greaseIntensity * 0.85f);
                 if (scuffIntensity > 0.05f)
@@ -298,27 +369,26 @@ namespace RepairTasksEvolved.Client.UI
                         null,
                         baseScuffColor * (0.30f * scuffIntensity),
                         angle,
-                        new Vector2(0f, 0.5f),
+                        origin,
                         new Vector2(segLenPx + 0.12f, thickness * 0.42f),
                         SpriteEffects.None,
                         0f);
                 }
 
-                // 3. Filme orgânico de graxa/óleo (assimétrico e sem escurecer o fio em excesso)
+                // 3. Filme orgânico de graxa/óleo (alpha pré-multiplicado)
                 if (greaseIntensity > 0.03f)
                 {
                     float lateralDrift = (SampleSmoothNoise1D(distFromStart * 0.052f, wearSeed + 311) - 0.5f) * thickness * 0.34f * (1f - endGrease);
                     float greaseThickness = thickness * MathHelper.Lerp(0.46f, 0.86f, greaseIntensity);
-                    byte greaseAlpha = (byte)MathF.Round(greaseIntensity * 72f);
-                    Color greaseColor = new Color((byte)20, (byte)17, (byte)14, greaseAlpha);
+                    float greaseAlpha = greaseIntensity * (72f / 255f);
 
                     sb.Draw(
                         _pixelTex,
                         a + normal * lateralDrift,
                         null,
-                        greaseColor,
+                        baseGreaseRgb * greaseAlpha,
                         angle,
-                        new Vector2(0f, 0.5f),
+                        origin,
                         new Vector2(segLenPx + 0.12f, greaseThickness),
                         SpriteEffects.None,
                         0f);
@@ -421,17 +491,504 @@ namespace RepairTasksEvolved.Client.UI
                 0f);
         }
 
+        /// <summary>
+        /// Desenha o parafuso vanilla ConnectionPanelScrew (45x45) do style.xml com escala, rotação e sombra opcional.
+        /// </summary>
+        public static void DrawVanillaScrew(
+            SpriteBatch sb,
+            Vector2 center,
+            float diameter,
+            float rotation,
+            Color tint,
+            float shadowOffsetPx = 0f)
+        {
+            if (diameter <= 1f)
+            {
+                return;
+            }
+
+            Sprite? screwSprite = MinigameRenderHelpers.GetStyleSprite("ConnectionPanelScrew");
+            if (screwSprite != null)
+            {
+                float maxDim = Math.Max(1f, Math.Max(screwSprite.size.X, screwSprite.size.Y));
+                float spriteScale = diameter / maxDim;
+                Vector2 origin = screwSprite.Origin;
+
+                if (shadowOffsetPx > 0.05f)
+                {
+                    screwSprite.Draw(
+                        sb,
+                        center + new Vector2(shadowOffsetPx * 0.72f, shadowOffsetPx),
+                        Color.Black * 0.55f,
+                        origin,
+                        rotate: rotation,
+                        scale: spriteScale);
+                }
+
+                screwSprite.Draw(
+                    sb,
+                    center,
+                    tint,
+                    origin,
+                    rotate: rotation,
+                    scale: spriteScale);
+                return;
+            }
+
+            // Fallback discreto caso o estilo vanilla não esteja carregado
+            EnsureTextures();
+            float r = diameter * 0.5f;
+            DrawFilledCircle(sb, center, r + 0.6f, new Color(12, 15, 18, 255));
+            DrawFilledCircle(sb, center, r, tint);
+            if (_pixelTex != null)
+            {
+                Color slotCol = new Color(22, 26, 30, 255);
+                float slotLen = r * 1.4f;
+                float slotThick = Math.Max(1.1f, r * 0.25f);
+                sb.Draw(_pixelTex, center, null, slotCol, rotation, new Vector2(0.5f, 0.5f), new Vector2(slotLen, slotThick), SpriteEffects.None, 0f);
+                sb.Draw(_pixelTex, center, null, slotCol, rotation + MathHelper.PiOver2, new Vector2(0.5f, 0.5f), new Vector2(slotLen, slotThick), SpriteEffects.None, 0f);
+            }
+        }
+
         public static void DrawChassisCornerBolts(SpriteBatch sb, Rectangle boxRect, float scale)
         {
-            EnsureTextures();
-            int inset = Math.Max(4, (int)MathF.Round(6f * scale));
-            float r = 2.2f * scale;
-            Color boltCol = new Color(64, 78, 88, 255);
+            DrawChassisCornerBolts(sb, boxRect, scale, Math.Max(9.5f, 11.2f * scale), Math.Max(6f, 7.5f * scale));
+        }
 
-            DrawFilledCircle(sb, new Vector2(boxRect.Left + inset, boxRect.Top + inset), r, boltCol);
-            DrawFilledCircle(sb, new Vector2(boxRect.Right - inset, boxRect.Top + inset), r, boltCol);
-            DrawFilledCircle(sb, new Vector2(boxRect.Left + inset, boxRect.Bottom - inset), r, boltCol);
-            DrawFilledCircle(sb, new Vector2(boxRect.Right - inset, boxRect.Bottom - inset), r, boltCol);
+        public static void DrawChassisCornerBolts(
+            SpriteBatch sb,
+            Rectangle boxRect,
+            float scale,
+            float diameterPx,
+            float insetPx)
+        {
+            float clampedInset = Math.Min(insetPx, Math.Min(boxRect.Width, boxRect.Height) * 0.25f);
+            Color tint = new Color(205, 212, 216, 255);
+            float shadow = Math.Max(0.8f, 1.0f * scale);
+
+            DrawVanillaScrew(sb, new Vector2(boxRect.Left + clampedInset, boxRect.Top + clampedInset), diameterPx, CornerBoltAngles[0], tint, shadow);
+            DrawVanillaScrew(sb, new Vector2(boxRect.Right - clampedInset, boxRect.Top + clampedInset), diameterPx, CornerBoltAngles[1], tint, shadow);
+            DrawVanillaScrew(sb, new Vector2(boxRect.Left + clampedInset, boxRect.Bottom - clampedInset), diameterPx, CornerBoltAngles[2], tint, shadow);
+            DrawVanillaScrew(sb, new Vector2(boxRect.Right - clampedInset, boxRect.Bottom - clampedInset), diameterPx, CornerBoltAngles[3], tint, shadow);
+        }
+
+        /// <summary>
+        /// Desenha os LEDs vanilla IndicatorLight* do style.xml em tamanho exato e com brilho suave opcional.
+        /// </summary>
+        public static void DrawIndicatorLed(
+            SpriteBatch sb,
+            Vector2 center,
+            float diameter,
+            Color color,
+            bool lit,
+            float glowAlpha = 0f)
+        {
+            EnsureTextures();
+            int d = Math.Max(10, (int)MathF.Round(diameter));
+            var box = new Rectangle(
+                (int)MathF.Round(center.X - d * 0.5f),
+                (int)MathF.Round(center.Y - d * 0.5f),
+                d,
+                d);
+
+            if (lit && glowAlpha > 0.02f)
+            {
+                DrawFilledCircle(sb, center, d * 0.72f, color * glowAlpha);
+            }
+
+            string styleName;
+            Color litTint = Color.White;
+            if (color == MinigameRenderHelpers.CriticalRed)
+            {
+                styleName = "IndicatorLightRed";
+            }
+            else if (color == MinigameRenderHelpers.AmberAlert)
+            {
+                styleName = "IndicatorLightYellow";
+            }
+            else if (color == MinigameRenderHelpers.NominalGreen)
+            {
+                styleName = "IndicatorLightGreen";
+            }
+            else
+            {
+                styleName = "IndicatorLightGreen";
+                litTint = Color.Lerp(Color.White, color, 0.55f);
+            }
+
+            GUIComponent.ComponentState state = lit
+                ? GUIComponent.ComponentState.Selected
+                : GUIComponent.ComponentState.None;
+
+            if (!MinigameRenderHelpers.DrawStyleSpriteFit(sb, styleName, box, state, lit ? litTint : Color.White))
+            {
+                MinigameRenderHelpers.DrawStatusLed(sb, center, d * 0.38f, color, lit);
+            }
+        }
+
+        public static Vector2 ComputeFailureShake(float elapsed, float duration, float scale, int seed = 0)
+        {
+            if (duration <= 0.001f || elapsed <= 0f || elapsed >= duration)
+            {
+                return Vector2.Zero;
+            }
+
+            float p = elapsed / duration;
+            float env = MathF.Exp(-p * 5.6f) * (1f - p * 0.35f);
+            float amp = 4.6f * scale * env;
+
+            float x = MathF.Sin(elapsed * 98f + seed * 1.7f) + 0.45f * MathF.Cos(elapsed * 163f + seed * 3.1f);
+            float y = MathF.Cos(elapsed * 87f + seed * 2.3f) + 0.35f * MathF.Sin(elapsed * 149f + seed * 0.9f);
+            return new Vector2(x * amp * 0.7f, y * amp * 0.55f);
+        }
+
+        public static void DrawFailureFlashOverlay(SpriteBatch sb, Rectangle rect, float normalizedProgress, float scale)
+        {
+            float p = Math.Clamp(normalizedProgress, 0f, 1f);
+            float strobe = 0.52f + 0.48f * MathF.Cos(p * MathF.PI * 5f);
+            float decay = 1f - p * 0.78f;
+
+            float fillAlpha = 0.24f * decay * strobe;
+            GUI.DrawRectangle(sb, rect, MinigameRenderHelpers.CriticalRed * fillAlpha, isFilled: true);
+
+            float borderAlpha = Math.Clamp(0.92f * decay * (0.45f + 0.55f * strobe), 0f, 1f);
+            Color borderCol = Color.Lerp(MinigameRenderHelpers.CriticalRed, MinigameRenderHelpers.AmberAlert, strobe * 0.35f) * borderAlpha;
+
+            int thickness = Math.Max(2, (int)MathF.Round(2f * scale));
+            for (int i = 0; i < thickness; i++)
+            {
+                var r = new Rectangle(rect.X + i, rect.Y + i, Math.Max(1, rect.Width - i * 2), Math.Max(1, rect.Height - i * 2));
+                GUI.DrawRectangle(sb, r, borderCol, isFilled: false);
+            }
+        }
+
+        public static void DrawElectricArc(
+            SpriteBatch sb,
+            Vector2 start,
+            Vector2 end,
+            float thickness,
+            Color color,
+            int segments,
+            int seed,
+            float jitterAmount)
+        {
+            EnsureTextures();
+            if (_pixelTex == null)
+            {
+                return;
+            }
+
+            Vector2 dir = end - start;
+            float dist = dir.Length();
+            if (dist < 1f)
+            {
+                return;
+            }
+
+            int clampedSegs = Math.Clamp(segments, 3, 16);
+            Vector2 normal = new Vector2(-dir.Y, dir.X) / dist;
+            Color glowColor = color * 0.38f;
+            Color coreColor = Color.Lerp(color, Color.White, 0.72f);
+            Vector2 origin = new Vector2(0f, 0.5f);
+
+            Vector2 prev = start;
+            for (int i = 1; i <= clampedSegs; i++)
+            {
+                float t = i / (float)clampedSegs;
+                Vector2 curr = Vector2.Lerp(start, end, t);
+
+                if (i < clampedSegs)
+                {
+                    float envelope = MathF.Sin(t * MathF.PI);
+                    float offset = (Hash01(seed, i * 17 + 3) - 0.5f) * 2f * jitterAmount * envelope;
+                    curr += normal * offset;
+                }
+
+                Vector2 seg = curr - prev;
+                float len = seg.Length();
+                if (len > 0.1f)
+                {
+                    float angle = MathF.Atan2(seg.Y, seg.X);
+                    sb.Draw(_pixelTex, prev, null, glowColor, angle, origin, new Vector2(len + 0.8f, thickness * 2.6f), SpriteEffects.None, 0f);
+                    sb.Draw(_pixelTex, prev, null, coreColor, angle, origin, new Vector2(len + 0.5f, thickness), SpriteEffects.None, 0f);
+                }
+
+                prev = curr;
+            }
+        }
+
+        public static void EnsureScrewdriverCursorLoaded()
+        {
+            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
+            if (gd == null || gd.IsDisposed)
+            {
+                return;
+            }
+
+            if (_cursorTexturesAttempted &&
+                _cursorDevice == gd &&
+                _screwdriverTex1 != null && !_screwdriverTex1.IsDisposed &&
+                _screwdriverTex2 != null && !_screwdriverTex2.IsDisposed)
+            {
+                return;
+            }
+
+            _cursorDevice = gd;
+            _cursorTexturesAttempted = true;
+
+            string modRoot = PluginEntry.GetModRootDirectory();
+            string? path1 = FindModFile(modRoot, "Screwdriver.png", "Screwdriver_2.png");
+            string? path2 = FindModFile(modRoot, "Screwdriver2.png", "Screwdriver2_2.png");
+
+            _screwdriverTex1 = LoadSpriteWithTopLeftTip(gd, path1, out _screwdriverOrigin1);
+            _screwdriverTex2 = LoadSpriteWithTopLeftTip(gd, path2, out _screwdriverOrigin2);
+
+            if (_screwdriverTex1 == null || _screwdriverTex2 == null)
+            {
+                _screwdriverTex1 ??= CreateProceduralScrewdriverTexture(gd, rotatedSlot: false);
+                _screwdriverTex2 ??= CreateProceduralScrewdriverTexture(gd, rotatedSlot: true);
+                _screwdriverOrigin1 = new Vector2(2f, 2f);
+                _screwdriverOrigin2 = new Vector2(2f, 2f);
+            }
+        }
+
+        public static void DrawScrewdriverCursor(
+            SpriteBatch sb,
+            Rectangle canvasRect,
+            Vector2 mousePos,
+            float scale,
+            float screwAnimTimer)
+        {
+            if (!canvasRect.Contains(mousePos))
+            {
+                return;
+            }
+
+            EnsureScrewdriverCursorLoaded();
+
+            bool useSecondFrame = screwAnimTimer > 0f && (((int)(screwAnimTimer / 0.065f)) % 2 == 1);
+            Texture2D? tex = useSecondFrame
+                ? (_screwdriverTex2 ?? _screwdriverTex1)
+                : (_screwdriverTex1 ?? _screwdriverTex2);
+
+            if (tex == null || tex.IsDisposed)
+            {
+                return;
+            }
+
+            Vector2 origin = useSecondFrame && _screwdriverTex2 != null
+                ? _screwdriverOrigin2
+                : _screwdriverOrigin1;
+
+            Vector2 shaftDir = new Vector2(-0.82f, -0.57f);
+            Vector2 animOffset = Vector2.Zero;
+            float animRot = 0f;
+
+            if (screwAnimTimer > 0f)
+            {
+                float thrust = useSecondFrame ? 2.2f * scale : -0.8f * scale;
+                animOffset = shaftDir * thrust;
+                animRot = useSecondFrame ? -0.04f : 0.03f;
+            }
+
+            float spriteScale = (54f * scale) / Math.Max(1, tex.Width);
+
+            sb.Draw(
+                tex,
+                mousePos + animOffset + new Vector2(2f * scale, 3.5f * scale),
+                null,
+                Color.Black * (115f / 255f),
+                animRot,
+                origin,
+                spriteScale,
+                SpriteEffects.None,
+                0f);
+
+            sb.Draw(
+                tex,
+                mousePos + animOffset,
+                null,
+                Color.White,
+                animRot,
+                origin,
+                spriteScale,
+                SpriteEffects.None,
+                0f);
+        }
+
+        private static string? FindModFile(string modRoot, params string[] fileNames)
+        {
+            if (string.IsNullOrEmpty(modRoot) || !Directory.Exists(modRoot))
+            {
+                return null;
+            }
+
+            foreach (string fileName in fileNames)
+            {
+                string preferred = Path.Combine(modRoot, "Sprites", "PowerDistributor", fileName);
+                if (File.Exists(preferred)) return preferred;
+
+                string secondary = Path.Combine(modRoot, "Sprites", fileName);
+                if (File.Exists(secondary)) return secondary;
+            }
+
+            foreach (string fileName in fileNames)
+            {
+                try
+                {
+                    foreach (string found in Directory.EnumerateFiles(modRoot, fileName, SearchOption.AllDirectories))
+                    {
+                        return found;
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            return null;
+        }
+
+        private static Texture2D? LoadSpriteWithTopLeftTip(GraphicsDevice gd, string? path, out Vector2 topLeftTipOrigin)
+        {
+            topLeftTipOrigin = Vector2.Zero;
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+            {
+                return null;
+            }
+
+            try
+            {
+                using FileStream fs = File.OpenRead(path);
+                Texture2D tex = Texture2D.FromStream(gd, fs);
+
+                int width = tex.Width;
+                int height = tex.Height;
+                int pixelCount = width * height;
+                var pixels = new Color[pixelCount];
+                tex.GetData(pixels);
+
+                bool alreadyHasAlpha = false;
+                for (int i = 0; i < pixelCount; i++)
+                {
+                    if (pixels[i].A < 250)
+                    {
+                        alreadyHasAlpha = true;
+                        break;
+                    }
+                }
+
+                if (!alreadyHasAlpha)
+                {
+                    for (int i = 0; i < pixelCount; i++)
+                    {
+                        Color c = pixels[i];
+                        int minChannel = Math.Min(c.R, Math.Min(c.G, c.B));
+                        if (minChannel >= 244)
+                        {
+                            pixels[i] = Color.Transparent;
+                        }
+                        else if (minChannel >= 224)
+                        {
+                            float alpha = 1f - ((minChannel - 224f) / 20f);
+                            pixels[i] = new Color(
+                                (byte)(c.R * alpha),
+                                (byte)(c.G * alpha),
+                                (byte)(c.B * alpha),
+                                (byte)(alpha * 255f));
+                        }
+                    }
+                    tex.SetData(pixels);
+                }
+
+                int minDiag = int.MaxValue;
+                for (int y = 0; y < height; y++)
+                {
+                    int rowOffset = y * width;
+                    for (int x = 0; x < width; x++)
+                    {
+                        if (pixels[rowOffset + x].A > 90 && (x + y) < minDiag)
+                        {
+                            minDiag = x + y;
+                        }
+                    }
+                }
+
+                if (minDiag < int.MaxValue)
+                {
+                    double sumX = 0.0;
+                    double sumY = 0.0;
+                    int count = 0;
+
+                    for (int y = 0; y < height; y++)
+                    {
+                        int rowOffset = y * width;
+                        for (int x = 0; x < width; x++)
+                        {
+                            if (pixels[rowOffset + x].A > 90 && (x + y) <= minDiag + 3)
+                            {
+                                sumX += x;
+                                sumY += y;
+                                count++;
+                            }
+                        }
+                    }
+
+                    topLeftTipOrigin = count > 0
+                        ? new Vector2((float)(sumX / count), (float)(sumY / count))
+                        : new Vector2(width * 0.112f, height * 0.175f);
+                }
+                else
+                {
+                    topLeftTipOrigin = new Vector2(width * 0.112f, height * 0.175f);
+                }
+
+                return tex;
+            }
+            catch (Exception ex)
+            {
+                DebugConsole.ThrowError($"[RepairTasksEvolved] Failed to load cursor sprite '{path}': {ex.Message}");
+                return null;
+            }
+        }
+
+        private static Texture2D CreateProceduralScrewdriverTexture(GraphicsDevice gd, bool rotatedSlot)
+        {
+            const int size = 64;
+            var tex = new Texture2D(gd, size, size);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float t = (x + y) / (float)(2 * (size - 1));
+                    float perp = MathF.Abs((x - y) * 0.5f);
+
+                    Color col = Color.Transparent;
+                    if (t >= 0.04f && t <= 0.48f)
+                    {
+                        float maxW = t < 0.14f ? t * 26f + 0.8f : 2.1f;
+                        if (perp <= maxW)
+                        {
+                            col = perp > maxW - 0.8f ? new Color(95, 106, 114, 255) : new Color(198, 210, 218, 255);
+                        }
+                    }
+                    else if (t > 0.48f && t <= 0.56f && perp <= 6.2f)
+                    {
+                        col = rotatedSlot ? new Color(150, 162, 172, 255) : new Color(195, 206, 214, 255);
+                    }
+                    else if (t > 0.56f && t <= 0.92f && perp <= 5.2f)
+                    {
+                        col = perp > 3.8f ? new Color(110, 62, 18, 255) : new Color(224, 152, 42, 255);
+                    }
+
+                    pixels[y * size + x] = col;
+                }
+            }
+
+            tex.SetData(pixels);
+            return tex;
         }
 
         public static void SpawnSparks(SparkParticle[] sparks, Random rng, Vector2 origin, Color baseColor, int count, float scale)
@@ -460,14 +1017,17 @@ namespace RepairTasksEvolved.Client.UI
 
         public static void UpdateSparks(SparkParticle[] sparks, float deltaTime)
         {
+            float dt = Math.Clamp(deltaTime, 0f, 0.05f);
+            float drag = MathF.Pow(0.96f, dt * 60f);
+
             for (int i = 0; i < sparks.Length; i++)
             {
                 if (sparks[i].Life > 0f)
                 {
-                    sparks[i].Life -= deltaTime;
-                    sparks[i].Position += sparks[i].Velocity * deltaTime;
-                    sparks[i].Velocity.Y += 210f * deltaTime;
-                    sparks[i].Velocity *= 0.96f;
+                    sparks[i].Life -= dt;
+                    sparks[i].Position += sparks[i].Velocity * dt;
+                    sparks[i].Velocity.Y += 210f * dt;
+                    sparks[i].Velocity *= drag;
                 }
             }
         }
@@ -483,7 +1043,13 @@ namespace RepairTasksEvolved.Client.UI
                 }
 
                 float alpha = Math.Clamp(sparks[i].Life / Math.Max(0.01f, sparks[i].MaxLife), 0f, 1f);
-                DrawFilledCircle(sb, sparks[i].Position, 2.0f * scale * alpha + 0.8f, sparks[i].Color * alpha);
+                float radius = 2.0f * scale * alpha + 0.8f;
+                DrawFilledCircle(sb, sparks[i].Position, radius, sparks[i].Color * alpha);
+
+                if (alpha > 0.4f)
+                {
+                    DrawFilledCircle(sb, sparks[i].Position, radius * 0.48f, Color.White * (alpha * 0.72f));
+                }
             }
         }
     }

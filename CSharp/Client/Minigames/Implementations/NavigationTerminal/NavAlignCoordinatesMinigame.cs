@@ -18,6 +18,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private const float SoundSpeedMs = 1500f;
         private const float RangeMatchToleranceMeters = 15f;
         private const float PingCycleSeconds = 2.6f;
+        private const int ScopeSampleCount = 104;
+
+        // No style.xml vanilla, <BeaconIcon texture="Content/UI/UIPositionIndicators.png" sourcerect="0,256,128,128" origin="0.5,0.5"/>
+        // é carregado diretamente em GUIStyle.BeaconIcon (GUISprite). Mantido como fallback caso um style.xml customizado defina GUIComponentStyle.
+        private const string VanillaBeaconStylePath = "BeaconIcon";
 
         private enum PendingVisualState : byte
         {
@@ -39,7 +44,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private static Texture2D? _glowTex;
         private static Texture2D? _sonarBgTex;
         private static Texture2D? _sweepFanTex;
-        private static Color? _cachedVanillaTextColor;
+
+        private static Sprite? _vanillaBeaconSprite;
+        private static Rectangle _vanillaBeaconTrimRect;
+        private static bool _vanillaBeaconLookupDone;
 
         private static readonly Color AbyssBg = new Color(10, 14, 16, 255);
         private static readonly Color CardBg = new Color(16, 20, 22, 248);
@@ -54,6 +62,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private static readonly Color BorderNeutral = new Color(78, 84, 80, 255);
 
         private readonly CableRenderHelpers.SparkParticle[] _sparks = new CableRenderHelpers.SparkParticle[24];
+        private readonly Vector2[] _scopePoints = new Vector2[ScopeSampleCount];
+        private readonly float[] _scopeEnergy = new float[ScopeSampleCount];
 
         private Vector2 _beacon1Meters;
         private Vector2 _beacon2Meters;
@@ -103,6 +113,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         protected override void OnInitialize()
         {
             EnsureRenderTextures();
+            EnsureVanillaBeaconSprite();
 
             bool validGeometry = false;
             for (int attempt = 0; attempt < 40; attempt++)
@@ -278,30 +289,161 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         private static Color GetVanillaTextColor()
         {
-            if (_cachedVanillaTextColor.HasValue)
+            Color fallback = new Color(228, 217, 167, 255);
+            Color resolved = GUIStyle.TextColorNormal.Value;
+            return resolved == default ? fallback : resolved;
+        }
+
+        private static void EnsureVanillaBeaconSprite()
+        {
+            Sprite? direct = GUIStyle.BeaconIcon?.Value?.Sprite;
+            if (_vanillaBeaconLookupDone &&
+                IsSpriteValid(_vanillaBeaconSprite) &&
+                _vanillaBeaconTrimRect.Width > 0 &&
+                _vanillaBeaconTrimRect.Height > 0 &&
+                (direct == null || ReferenceEquals(direct, _vanillaBeaconSprite)))
             {
-                return _cachedVanillaTextColor.Value;
+                return;
             }
 
-            Color fallback = new Color(228, 217, 167, 255);
-            Color resolved = fallback;
-            object? raw = GUIStyle.TextColorNormal;
-            if (raw is Color c)
+            Sprite? resolved = IsSpriteValid(direct) ? direct : LoadStyleSprite(VanillaBeaconStylePath);
+            if (!IsSpriteValid(resolved))
             {
-                resolved = c == default ? fallback : c;
+                _vanillaBeaconSprite = null;
+                _vanillaBeaconTrimRect = Rectangle.Empty;
+                _vanillaBeaconLookupDone = true;
+                return;
             }
-            else if (raw != null)
+
+            if (!ReferenceEquals(resolved, _vanillaBeaconSprite) || _vanillaBeaconTrimRect.Width <= 0 || _vanillaBeaconTrimRect.Height <= 0)
             {
-                var prop = raw.GetType().GetProperty("Color") ?? raw.GetType().GetProperty("Value");
-                if (prop?.GetValue(raw) is Color extracted)
+                _vanillaBeaconSprite = resolved;
+                _vanillaBeaconTrimRect = ComputeVisibleTrimRect(resolved!);
+            }
+
+            _vanillaBeaconLookupDone = true;
+        }
+
+        private static Rectangle ComputeVisibleTrimRect(Sprite sprite)
+        {
+            Rectangle src = sprite.SourceRect;
+            Texture2D? tex = sprite.Texture;
+            if (tex == null || tex.IsDisposed || tex.Format != SurfaceFormat.Color ||
+                src.Width <= 0 || src.Height <= 0 ||
+                src.X < 0 || src.Y < 0 || src.Right > tex.Width || src.Bottom > tex.Height)
+            {
+                return src;
+            }
+
+            try
+            {
+                var pixels = new Color[src.Width * src.Height];
+                tex.GetData(0, src, pixels, 0, pixels.Length);
+
+                int minX = src.Width;
+                int minY = src.Height;
+                int maxX = -1;
+                int maxY = -1;
+
+                for (int y = 0; y < src.Height; y++)
                 {
-                    resolved = extracted == default ? fallback : extracted;
+                    int rowOffset = y * src.Width;
+                    for (int x = 0; x < src.Width; x++)
+                    {
+                        if (pixels[rowOffset + x].A > 8)
+                        {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+                }
+
+                if (maxX >= minX && maxY >= minY)
+                {
+                    return new Rectangle(src.X + minX, src.Y + minY, maxX - minX + 1, maxY - minY + 1);
+                }
+            }
+            catch
+            {
+                // Se o driver ou formato impedir leitura do atlas, usa o SourceRect completo.
+            }
+
+            return src;
+        }
+
+        private static Sprite? LoadStyleSprite(string stylePath)
+        {
+            if (string.IsNullOrWhiteSpace(stylePath))
+            {
+                return null;
+            }
+
+            string[] parts = stylePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length == 0)
+            {
+                return null;
+            }
+
+            string rootName = parts[0].Trim();
+            if (rootName.Length == 0)
+            {
+                return null;
+            }
+
+            GUIComponentStyle? style = GUIStyle.GetComponentStyle(rootName);
+            for (int i = 1; i < parts.Length && style != null; i++)
+            {
+                string childName = parts[i].Trim();
+                if (childName.Length == 0
+                    || style.ChildStyles == null
+                    || !style.ChildStyles.TryGetValue(new Identifier(childName), out style))
+                {
+                    return null;
                 }
             }
 
-            _cachedVanillaTextColor = resolved;
-            return resolved;
+            return TryGetStyleSprite(style);
         }
+
+        private static Sprite? TryGetStyleSprite(
+            GUIComponentStyle? style,
+            GUIComponent.ComponentState state = GUIComponent.ComponentState.None)
+        {
+            if (style == null)
+            {
+                return null;
+            }
+
+            if (style.Sprites != null
+                && style.Sprites.TryGetValue(state, out var list)
+                && list != null
+                && list.Count > 0)
+            {
+                Sprite? stateSprite = UnwrapSprite(list[0]);
+                if (IsSpriteValid(stateSprite))
+                {
+                    return stateSprite;
+                }
+            }
+
+            Sprite? fallback = UnwrapSprite(style.GetDefaultSprite());
+            return IsSpriteValid(fallback) ? fallback : null;
+        }
+
+        private static Sprite? UnwrapSprite(object? candidate)
+        {
+            if (candidate is Sprite direct) return direct;
+            if (candidate is UISprite uiSprite) return uiSprite.Sprite;
+            return null;
+        }
+
+        private static bool IsSpriteValid(Sprite? sprite)
+            => sprite?.Texture != null
+               && !sprite.Texture.IsDisposed
+               && sprite.SourceRect.Width > 0
+               && sprite.SourceRect.Height > 0;
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
@@ -522,7 +664,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 if (AreBothAligned && _hasFixCache)
                 {
                     Vector2 fixScreen = MetersToGridScreen(_trueFixMeters, layout.ChartInner);
-                    float captureRadius = MathHelper.Lerp(S(13f), S(21f), Context.EffectiveSkillFactor);
+                    float captureRadius = MathHelper.Lerp(S(14f), S(22f), Context.EffectiveSkillFactor);
                     if (Vector2.Distance(mousePos, fixScreen) <= captureRadius)
                     {
                         TrySubmitFix(layout.ChartInner);
@@ -754,6 +896,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 displayMeters: _displayR1Meters,
                 accentColor: Beacon1Color,
                 aligned: IsR1Aligned,
+                pingNorm: _pingPhase1 / PingCycleSeconds,
                 pingFlash: _ringFlash1,
                 mousePos: mousePos,
                 vanillaText: vanillaText);
@@ -771,6 +914,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 displayMeters: _displayR2Meters,
                 accentColor: Beacon2Color,
                 aligned: IsR2Aligned,
+                pingNorm: _pingPhase2 / PingCycleSeconds,
                 pingFlash: _ringFlash2,
                 mousePos: mousePos,
                 vanillaText: vanillaText);
@@ -785,17 +929,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             Rectangle outer = layout.GridRect;
             Rectangle inner = layout.ChartInner;
 
-            Color bezelBorder = _visualState == PendingVisualState.FailureFlash ? CriticalRed : BorderNeutral;
-            MinigameRenderHelpers.DrawPanelBox(sb, outer, AbyssBg, bezelBorder, 1);
+            bool isFailure = _visualState == PendingVisualState.FailureFlash;
+            Color bezelBorder = isFailure ? CriticalRed : BorderNeutral;
+            DrawPanelFrame(sb, outer, AbyssBg, bezelBorder, drawAccentBorder: isFailure);
 
             if (inner.Width <= 4 || inner.Height <= 4)
             {
                 return;
             }
 
-            Rectangle prevScissor = sb.GraphicsDevice.ScissorRectangle;
-            RasterizerState prevRasterizer = sb.GraphicsDevice.RasterizerState;
-            Rectangle viewportBounds = sb.GraphicsDevice.Viewport.Bounds;
+            GraphicsDevice gd = sb.GraphicsDevice;
+            Rectangle prevScissor = gd.ScissorRectangle;
+            RasterizerState prevRasterizer = gd.RasterizerState;
+            BlendState prevBlend = gd.BlendState;
+            DepthStencilState prevDepth = gd.DepthStencilState;
+            SamplerState? prevSampler = gd.SamplerStates[0];
+            Rectangle viewportBounds = gd.Viewport.Bounds;
 
             Rectangle clipped = Rectangle.Intersect(inner, viewportBounds);
             if (prevScissor.Width > 0 && prevScissor.Height > 0)
@@ -811,8 +960,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             if (useScissor)
             {
                 sb.End();
-                sb.GraphicsDevice.ScissorRectangle = clipped;
-                sb.Begin(SpriteSortMode.Deferred, samplerState: GUI.SamplerState, rasterizerState: GameMain.ScissorTestEnable);
+                gd.ScissorRectangle = clipped;
+                sb.Begin(
+                    SpriteSortMode.Deferred,
+                    blendState: prevBlend,
+                    samplerState: GUI.SamplerState,
+                    depthStencilState: prevDepth,
+                    rasterizerState: GameMain.ScissorTestEnable);
             }
 
             try
@@ -824,8 +978,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 if (useScissor)
                 {
                     sb.End();
-                    sb.GraphicsDevice.ScissorRectangle = prevScissor;
-                    sb.Begin(SpriteSortMode.Deferred, samplerState: GUI.SamplerState, rasterizerState: prevRasterizer);
+                    gd.ScissorRectangle = prevScissor;
+                    sb.Begin(
+                        SpriteSortMode.Deferred,
+                        blendState: prevBlend,
+                        samplerState: prevSampler ?? GUI.SamplerState,
+                        depthStencilState: prevDepth,
+                        rasterizerState: prevRasterizer);
                 }
             }
         }
@@ -945,11 +1104,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 DrawOutcomeShockwave(sb, inner, jitter);
             }
 
-            // Antena branca desenhada por último, acima de todas as linhas e efeitos
+            // Ícone oficial de beacon (GUIStyle.BeaconIcon -> UIPositionIndicators.png) exibido após a triangulação.
             if (_hasFixCache && AreBothAligned)
             {
                 Vector2 fixScreen = MetersToGridScreen(_currentFixCacheMeters, inner) + jitter;
-                DrawAntennaGlyph(sb, fixScreen, S(8.5f), Color.White);
+                DrawTriangulationMarker(sb, fixScreen, S(26f), Color.White);
             }
         }
 
@@ -966,25 +1125,24 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             Rectangle chartInner,
             Color vanillaText)
         {
-            Color drawCol = aligned ? Color.Lerp(baseColor, NominalGreen, 0.55f) : baseColor;
+            Color drawCol = aligned ? Color.Lerp(baseColor, NominalGreen, 0.40f) : baseColor;
             int segments = Math.Clamp((int)(radiusPx * 1.45f), 40, 96);
 
-            float glowAlpha = (focused ? 0.16f : 0.07f) + pingFlash * 0.15f + (aligned ? 0.08f : 0f);
+            float glowAlpha = (focused ? 0.16f : 0.07f) + pingFlash * 0.15f + (aligned ? 0.05f : 0f);
             DrawCircleArc(sb, beaconPos, radiusPx, 0f, MathHelper.TwoPi, Premul(drawCol, glowAlpha), S(focused ? 4.0f : 2.6f), segments);
 
-            float strokeW = Math.Max(1.0f, S(focused ? 1.9f : (aligned ? 1.7f : 1.3f)));
+            float strokeW = Math.Max(1.0f, S(focused ? 1.9f : (aligned ? 1.6f : 1.3f)));
             float coreAlpha = (focused ? 0.94f : 0.76f) + pingFlash * 0.18f;
             DrawCircleArc(sb, beaconPos, radiusPx, 0f, MathHelper.TwoPi, Premul(drawCol, Math.Min(1f, coreAlpha)), strokeW, segments);
 
             if (focused)
             {
-                Vector2 dir = chartInner.Contains(mousePos) && _draggingScope == 0
-                    ? Vector2.Normalize(mousePos - beaconPos)
-                    : Vector2.Normalize(chartInner.Center.ToVector2() - beaconPos);
-                if (float.IsNaN(dir.X) || float.IsNaN(dir.Y))
-                {
-                    dir = new Vector2(0.707f, -0.707f);
-                }
+                Vector2 delta = (chartInner.Contains(mousePos) && _draggingScope == 0)
+                    ? (mousePos - beaconPos)
+                    : (chartInner.Center.ToVector2() - beaconPos);
+                Vector2 dir = delta.LengthSquared() > 1f
+                    ? delta / delta.Length()
+                    : new Vector2(0.7071f, -0.7071f);
 
                 Vector2 rimPt = beaconPos + dir * radiusPx;
                 DrawDashedLineAA(sb, beaconPos, rimPt, Premul(drawCol, 0.40f), S(3.5f), S(3f), Math.Max(0.9f, S(1f)));
@@ -993,7 +1151,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 Vector2 tagPos = Vector2.Lerp(beaconPos, rimPt, 0.58f) + new Vector2(-S(14), -S(10));
                 tagPos.X = Math.Clamp(tagPos.X, chartInner.X + S(4), chartInner.Right - S(34));
                 tagPos.Y = Math.Clamp(tagPos.Y, chartInner.Y + S(12), chartInner.Bottom - S(16));
-                DrawSolidRect(sb, new Rectangle((int)tagPos.X - 2, (int)tagPos.Y - 1, Si(30), Si(11)), Premul(AbyssBg, 0.85f));
+                DrawSolidRect(sb, new Rectangle((int)MathF.Round(tagPos.X) - 2, (int)MathF.Round(tagPos.Y) - 1, Si(30), Si(11)), Premul(AbyssBg, 0.85f));
                 DrawMicroLabel(sb, $"{meters:0}m", tagPos, vanillaText);
             }
         }
@@ -1023,11 +1181,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             float pulse = 0.5f + 0.5f * MathF.Sin(_animTime * (locked ? 6.5f : 3.5f));
             Color col = locked ? Color.White : Beacon2Color;
 
-            bool hovered = Vector2.Distance(mousePos, fixPos) <= MathHelper.Lerp(S(13f), S(21f), Context.EffectiveSkillFactor);
+            bool hovered = Vector2.Distance(mousePos, fixPos) <= MathHelper.Lerp(S(14f), S(22f), Context.EffectiveSkillFactor);
 
-            DrawGlow(sb, fixPos, locked ? S(16f + pulse * 3f) : S(11f), col, locked ? 0.18f : 0.12f);
+            DrawGlow(sb, fixPos, locked ? S(25f + pulse * 3f) : S(11f), col, locked ? 0.17f : 0.12f);
 
-            float bracketR = MathHelper.Lerp(S(12f), S(9.5f), _lockAnim) + (hovered && locked ? S(1.5f) : 0f);
+            float bracketR = MathHelper.Lerp(S(12f), S(18.5f), _lockAnim) + (hovered && locked ? S(1.5f) : 0f);
             float spin = locked ? _animTime * 0.5f : _animTime * 1.2f;
 
             for (int i = 0; i < 4; i++)
@@ -1042,11 +1200,51 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
         }
 
+        private void DrawTriangulationMarker(SpriteBatch sb, Vector2 center, float targetSize, Color color)
+        {
+            EnsureVanillaBeaconSprite();
+            if (IsSpriteValid(_vanillaBeaconSprite) && _vanillaBeaconSprite != null)
+            {
+                Rectangle src = (_vanillaBeaconTrimRect.Width > 0 && _vanillaBeaconTrimRect.Height > 0)
+                    ? _vanillaBeaconTrimRect
+                    : _vanillaBeaconSprite.SourceRect;
+                float maxDim = MathF.Max(1f, MathF.Max(src.Width, src.Height));
+                float drawScale = targetSize / maxDim;
+                Vector2 origin = new Vector2(src.Width * 0.5f, src.Height * 0.5f);
+                Vector2 snapped = new Vector2(MathF.Round(center.X), MathF.Round(center.Y));
+
+                sb.Draw(
+                    _vanillaBeaconSprite.Texture,
+                    snapped + new Vector2(0f, Math.Max(1f, S(1f))),
+                    src,
+                    Premul(Color.Black, 0.72f),
+                    0f,
+                    origin,
+                    drawScale,
+                    SpriteEffects.None,
+                    0f);
+
+                sb.Draw(
+                    _vanillaBeaconSprite.Texture,
+                    snapped,
+                    src,
+                    color,
+                    0f,
+                    origin,
+                    drawScale,
+                    SpriteEffects.None,
+                    0f);
+                return;
+            }
+
+            // Fallback caso GUIStyle.BeaconIcon não esteja disponível.
+            DrawAntennaGlyph(sb, center, targetSize * 0.46f, color);
+        }
+
         private void DrawAntennaGlyph(SpriteBatch sb, Vector2 center, float size, Color color)
         {
             float stroke = Math.Max(1.4f, S(1.8f));
 
-            // Base de apoio
             Vector2 baseLeft = center + new Vector2(-size * 0.55f, size * 0.85f);
             Vector2 baseRight = center + new Vector2(size * 0.35f, size * 0.85f);
             Vector2 mountTop = center + new Vector2(-size * 0.12f, size * 0.42f);
@@ -1054,17 +1252,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             DrawLineAA(sb, baseLeft + new Vector2(size * 0.16f, 0f), mountTop, color, stroke);
             DrawLineAA(sb, baseRight - new Vector2(size * 0.12f, 0f), mountTop, color, stroke);
 
-            // Prato parabólico voltado para cima/direita
             Vector2 dishCenter = center + new Vector2(size * 0.25f, -size * 0.25f);
             DrawCircleArc(sb, dishCenter, size * 0.72f, MathF.PI * 0.58f, MathF.PI * 0.84f, color, stroke * 1.25f, 18);
 
-            // Haste central + receptor
             Vector2 feedRoot = dishCenter + new Vector2(-size * 0.24f, size * 0.24f);
             Vector2 feedTip = dishCenter + new Vector2(size * 0.16f, -size * 0.16f);
             DrawLineAA(sb, feedRoot, feedTip, color, stroke);
             DrawFilledCircleAA(sb, feedTip, Math.Max(1.8f, S(2.1f)), color);
 
-            // Arcos de sinal no quadrante superior direito
             Vector2 waveOrigin = center + new Vector2(size * 0.05f, -size * 0.05f);
             DrawCircleArc(sb, waveOrigin, size * 0.52f, -1.15f, 0.95f, color, stroke * 0.9f, 12);
             DrawCircleArc(sb, waveOrigin, size * 0.82f, -1.15f, 0.95f, Premul(color, 0.85f), stroke * 0.85f, 14);
@@ -1074,10 +1269,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private void DrawBeaconGlyph(SpriteBatch sb, Vector2 pos, string name, Color accent, Rectangle inner, bool aligned, bool isActive)
         {
             float pulse = 0.5f + 0.5f * MathF.Sin(_animTime * 5f + (name == "B2" ? 1.5f : 0f));
-            Color glyphColor = aligned ? Color.Lerp(accent, NominalGreen, 0.55f) : accent;
+            Color glyphColor = aligned ? Color.Lerp(accent, NominalGreen, 0.45f) : accent;
 
             DrawGlow(sb, pos, S(isActive ? 11f : 8f), glyphColor, isActive ? 0.22f : 0.12f);
-            DrawCircleArc(sb, pos, S(6.0f + pulse * 1.0f), 0f, MathHelper.TwoPi, Premul(glyphColor, aligned ? 0.62f : 0.42f), 1f, 20);
+            DrawCircleArc(sb, pos, S(6.0f + pulse * 1.0f), 0f, MathHelper.TwoPi, Premul(glyphColor, aligned ? 0.55f : 0.42f), 1f, 20);
             DrawDiamond(sb, pos, S(4.0f), Premul(glyphColor, 0.96f), new Color(12, 16, 18, 255), Math.Max(1f, S(1.1f)));
 
             Vector2 labelOffset = new Vector2(S(6f), -S(7f));
@@ -1124,21 +1319,39 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             float displayMeters,
             Color accentColor,
             bool aligned,
+            float pingNorm,
             float pingFlash,
             Vector2 mousePos,
             Color vanillaText)
         {
             bool active = _activeBeacon == beaconIndex || _hoveredBeacon == beaconIndex || _draggingBeacon == beaconIndex || _draggingScope == beaconIndex;
-            Color border = active ? accentColor : BorderNeutral;
+            Color border = active ? Premul(accentColor, 0.78f) : BorderNeutral;
+            DrawPanelFrame(sb, cardRect, CardBg, border, drawAccentBorder: active);
 
-            MinigameRenderHelpers.DrawPanelBox(sb, cardRect, CardBg, border, 1);
+            float headerCenterY = cardRect.Y + S(9.5f);
 
-            Vector2 ledPos = new Vector2(cardRect.X + S(9), cardRect.Y + S(8.5f));
-            MinigameRenderHelpers.DrawStatusLed(sb, ledPos, S(2.6f), accentColor, lit: aligned || pingFlash > 0.25f || active);
-            DrawCrispLeftText(sb, label, new Vector2(cardRect.X + S(16), cardRect.Y + S(2)), accentColor, 0.62f * Scale);
-            DrawCrispRightText(sb, $"Δt:{echoTimeMs}ms", new Vector2(cardRect.Right - S(4), cardRect.Y + S(2.5f)), vanillaText, 0.56f * Scale);
+            // LED maior e aceso exclusivamente quando o beacon está calibrado corretamente.
+            // Usa o sprite nativo IndicatorLightGreen em Color.White para não escurecer o brilho original do atlas.
+            Vector2 ledPos = new Vector2(cardRect.X + S(11f), headerCenterY);
+            float ledRadius = S(4.6f);
+            int ledSize = Math.Max(10, (int)MathF.Round(ledRadius * 2.6f));
+            var ledBox = new Rectangle(
+                (int)MathF.Round(ledPos.X - ledSize * 0.5f),
+                (int)MathF.Round(ledPos.Y - ledSize * 0.5f),
+                ledSize,
+                ledSize);
+            GUIComponent.ComponentState ledState = aligned
+                ? GUIComponent.ComponentState.Selected
+                : GUIComponent.ComponentState.None;
+            if (!MinigameRenderHelpers.DrawStyleSpriteFit(sb, "IndicatorLightGreen", ledBox, ledState, Color.White))
+            {
+                MinigameRenderHelpers.DrawStatusLed(sb, ledPos, ledRadius, aligned ? NominalGreen : accentColor, lit: aligned);
+            }
 
-            DrawEchoOscilloscope(sb, scopeRect, echoTimeMs, displayMeters, accentColor, aligned, mousePos);
+            DrawCrispLeftCenteredY(sb, label, cardRect.X + S(20f), headerCenterY, accentColor, 0.62f * Scale);
+            DrawCrispRightCenteredY(sb, $"Δt:{echoTimeMs}ms", cardRect.Right - S(4.5f), headerCenterY, vanillaText, 0.54f * Scale);
+
+            DrawEchoOscilloscope(sb, scopeRect, echoTimeMs, displayMeters, accentColor, aligned, pingNorm, pingFlash, mousePos);
 
             Color minusCol = selectedMeters > MinRadiusMeters ? vanillaText : vanillaText * 0.45f;
             Color plusCol = selectedMeters < MaxRadiusMeters ? vanillaText : vanillaText * 0.45f;
@@ -1156,69 +1369,218 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             float displayMeters,
             Color baseColor,
             bool aligned,
+            float pingNorm,
+            float pingFlash,
             Vector2 mousePos)
         {
-            Color activeCol = aligned ? NominalGreen : baseColor;
-            MinigameRenderHelpers.DrawPanelBox(sb, scopeRect, ScopeBg, aligned ? NominalGreen : BorderNeutral, 1);
+            bool scopeHover = scopeRect.Contains(mousePos);
+            float gateMs = (2f * displayMeters / SoundSpeedMs) * 1000f;
+            float gateErrNorm = Math.Clamp(MathF.Abs(gateMs - echoTimeMs) / 140f, 0f, 1f);
+            Color activeCol = aligned
+                ? Color.Lerp(baseColor, NominalGreen, 0.52f)
+                : Color.Lerp(baseColor, NominalGreen, (1f - gateErrNorm) * 0.14f);
+
+            MinigameRenderHelpers.DrawPanelBox(sb, scopeRect, ScopeBg, BorderNeutral, 1);
+
+            if (scopeRect.Width <= 8 || scopeRect.Height <= 8)
+            {
+                return;
+            }
+
+            Rectangle innerScope = new Rectangle(
+                scopeRect.X + 1,
+                scopeRect.Y + 1,
+                scopeRect.Width - 2,
+                scopeRect.Height - 2);
 
             float padX = S(5f);
             float usableW = Math.Max(4f, scopeRect.Width - padX * 2f);
-            float baseLineY = scopeRect.Bottom - S(5.5f);
-            float maxAmp = Math.Max(S(6f), scopeRect.Height - S(10f));
+            float glowWidth = Math.Max(2.2f, S(2.9f));
+            float baseLineY = scopeRect.Bottom - S(5.0f);
+            float topClampY = scopeRect.Y + S(2.2f) + glowWidth * 0.5f;
+            float botClampY = scopeRect.Bottom - S(2.0f);
+            float maxAmp = Math.Max(S(6f), baseLineY - topClampY - S(1.2f));
 
-            for (int ms = 200; ms < 800; ms += 200)
+            // 1. Scanlines CRT sutis e vinheta interna nas bordas superior/inferior.
+            int scanStep = Math.Max(2, Si(2));
+            for (int sy = innerScope.Y + 1; sy < innerScope.Bottom; sy += scanStep)
+            {
+                DrawSolidRect(sb, new Rectangle(innerScope.X, sy, innerScope.Width, 1), Premul(Color.Black, 0.12f));
+            }
+            int vigH = Math.Max(2, Math.Min(Si(4), innerScope.Height / 4));
+            DrawSolidRect(sb, new Rectangle(innerScope.X, innerScope.Y, innerScope.Width, vigH), Premul(Color.Black, 0.18f));
+            DrawSolidRect(sb, new Rectangle(innerScope.X, innerScope.Bottom - vigH, innerScope.Width, vigH), Premul(Color.Black, 0.18f));
+
+            // 2. Grade horizontal (33% / 66%) e vertical (200/400/600ms + ticks em 100ms).
+            float hGrid1 = baseLineY - maxAmp * 0.33f;
+            float hGrid2 = baseLineY - maxAmp * 0.66f;
+            DrawLineAA(sb, new Vector2(innerScope.X, hGrid1), new Vector2(innerScope.Right, hGrid1), Premul(GridLineColor, 0.08f), 1f);
+            DrawLineAA(sb, new Vector2(innerScope.X, hGrid2), new Vector2(innerScope.Right, hGrid2), Premul(GridLineColor, 0.08f), 1f);
+
+            for (int ms = 100; ms < 800; ms += 100)
             {
                 float gx = scopeRect.X + padX + (ms / MaxEchoTimeMs) * usableW;
-                DrawLineAA(sb, new Vector2(gx, scopeRect.Y + 2), new Vector2(gx, scopeRect.Bottom - 2), Premul(GridLineColor, 0.40f), 1f);
+                if (ms % 200 == 0)
+                {
+                    DrawLineAA(sb, new Vector2(gx, innerScope.Y + 1), new Vector2(gx, innerScope.Bottom - 1), Premul(GridLineColor, 0.14f), 1f);
+                }
+                else
+                {
+                    DrawLineAA(sb, new Vector2(gx, baseLineY - S(2.2f)), new Vector2(gx, baseLineY + S(1.4f)), Premul(GridLineColor, 0.18f), 1f);
+                }
             }
 
-            DrawLineAA(sb, new Vector2(scopeRect.X + 2, baseLineY), new Vector2(scopeRect.Right - 2, baseLineY), Premul(GridLineColor, 0.60f), 1f);
+            // Linha de base discreta (sem camada colorida extra).
+            DrawLineAA(sb, new Vector2(innerScope.X, baseLineY), new Vector2(innerScope.Right, baseLineY), Premul(GridLineColor, 0.28f), 1f);
 
-            const int sampleCount = 46;
+            // 3. Feixe de varredura sincronizado com o ciclo de ping do beacon.
+            float clampedPing = Math.Clamp(pingNorm, 0f, 1f);
+            float sweepX = scopeRect.X + padX + clampedPing * usableW;
+            const float trailFrac = 0.25f;
+            const int trailSlices = 12;
+            float trailPx = usableW * trailFrac;
+            float sliceW = trailPx / trailSlices;
+
+            for (int s = 0; s < trailSlices; s++)
+            {
+                float xRight = sweepX - s * sliceW;
+                float xLeft = xRight - sliceW;
+                int rx0 = Math.Max(innerScope.X, (int)MathF.Round(xLeft));
+                int rx1 = Math.Min(innerScope.Right, (int)MathF.Round(xRight));
+                if (rx1 <= rx0) continue;
+
+                float tFade = 1f - (s + 0.5f) / trailSlices;
+                float alpha = tFade * tFade * (0.14f + pingFlash * 0.06f);
+                DrawSolidRect(sb, new Rectangle(rx0, innerScope.Y, rx1 - rx0, innerScope.Height), Premul(activeCol, alpha));
+            }
+
+            // Excitação quando a varredura cruza o eco real.
+            float echoNorm = Math.Clamp(echoTimeMs / MaxEchoTimeMs, 0f, 1f);
+            float sinceSweep = clampedPing - echoNorm;
+            if (sinceSweep < 0f) sinceSweep += 1f;
+            float echoExcite = MathF.Exp(-sinceSweep * 6.5f);
+
             float instability = Context.SubmarineInstability;
-            float gateMs = (2f * displayMeters / SoundSpeedMs) * 1000f;
-            float echoX = scopeRect.X + padX + (echoTimeMs / MaxEchoTimeMs) * usableW;
+            float transientSpike = _visualState == PendingVisualState.FailureFlash
+                ? 0.22f
+                : (_noFixFlashTimer > 0f ? 0.12f * (_noFixFlashTimer / 0.55f) : 0f);
+            float echoX = scopeRect.X + padX + echoNorm * usableW;
             float gateX = scopeRect.X + padX + Math.Clamp(gateMs / MaxEchoTimeMs, 0f, 1f) * usableW;
 
-            Vector2 prev = Vector2.Zero;
-            for (int i = 0; i < sampleCount; i++)
+            // 4. Forma de onda independente da resolução amostral (baseada em tMs), com pulso TX, eco e reverberação.
+            float echoBoost = 1f + echoExcite * 0.22f + (aligned ? 0.10f : 0f) + pingFlash * 0.08f;
+            for (int i = 0; i < ScopeSampleCount; i++)
             {
-                float u = i / (float)(sampleCount - 1);
+                float u = i / (float)(ScopeSampleCount - 1);
                 float tMs = u * MaxEchoTimeMs;
                 float x = scopeRect.X + padX + u * usableW;
 
-                float txEnv = MathF.Exp(-(tMs * tMs) / 700f);
+                float txEnv = MathF.Exp(-(tMs * tMs) / 560f) * (0.86f + 0.14f * MathF.Cos(tMs * 0.26f));
                 float dtEcho = tMs - echoTimeMs;
-                float echoEnv = MathF.Exp(-(dtEcho * dtEcho) / 950f);
-                float echoCarrier = 0.65f + 0.35f * MathF.Cos(dtEcho * 0.14f - _animTime * 8f);
-                float noise = (MathF.Sin(i * 3.7f + _animTime * 19f) * 0.5f + MathF.Cos(i * 7.1f - _animTime * 14f) * 0.5f)
-                    * (0.04f + instability * 0.12f);
+                float echoEnv = MathF.Exp(-(dtEcho * dtEcho) / 860f);
+                float echoCarrier = 0.64f + 0.36f * MathF.Cos(dtEcho * 0.22f - _animTime * 9.5f);
+                float reverbTail = dtEcho > 0f
+                    ? MathF.Exp(-dtEcho / 60f) * 0.16f * (0.55f + 0.45f * MathF.Cos(dtEcho * 0.17f - _animTime * 5f))
+                    : 0f;
+                float noise = (MathF.Sin(tMs * 0.29f + _animTime * 21f) * 0.55f + MathF.Cos(tMs * 0.57f - _animTime * 16f) * 0.45f)
+                    * (0.022f + instability * 0.080f + transientSpike);
 
-                float amp = Math.Clamp(txEnv * 0.78f + echoEnv * echoCarrier * 0.92f + noise, -0.1f, 1.0f);
-                Vector2 pt = new Vector2(x, baseLineY - amp * maxAmp);
+                float echoComponent = echoEnv * echoCarrier * 0.78f * echoBoost;
+                float amp = Math.Clamp(txEnv * 0.78f + echoComponent + reverbTail + noise, -0.06f, 1.0f);
+                float y = Math.Clamp(baseLineY - amp * maxAmp, topClampY, botClampY);
 
-                if (i > 0)
-                {
-                    DrawLineAA(sb, prev, pt, Premul(activeCol, 0.92f), Math.Max(1f, S(1.25f)));
-                }
-                prev = pt;
+                float behind = clampedPing - u;
+                if (behind < 0f) behind += 1f;
+                float sweepHere = behind <= trailFrac ? MathF.Pow(1f - behind / trailFrac, 1.8f) : 0f;
+
+                _scopePoints[i] = new Vector2(x, y);
+                _scopeEnergy[i] = Math.Clamp(amp * 0.68f + sweepHere * 0.48f + echoEnv * echoExcite * 0.38f, 0f, 1f);
             }
 
+            // Camada A: preenchimento fosforescente translúcido sob a curva.
+            int fillX0 = (int)MathF.Round(scopeRect.X + padX);
+            int baseLineInt = (int)MathF.Round(baseLineY);
+            for (int i = 0; i < ScopeSampleCount; i++)
+            {
+                int nextX = i == ScopeSampleCount - 1
+                    ? (int)MathF.Round(scopeRect.Right - padX)
+                    : (int)MathF.Round((_scopePoints[i].X + _scopePoints[i + 1].X) * 0.5f);
+                int colW = nextX - fillX0;
+                int topY = (int)MathF.Round(_scopePoints[i].Y);
+                int colH = baseLineInt - topY;
+                if (colW > 0 && colH > 0)
+                {
+                    float e = _scopeEnergy[i];
+                    float fillAlpha = 0.04f + e * 0.16f + (aligned ? 0.04f : 0f);
+                    DrawSolidRect(sb, new Rectangle(fillX0, topY, colW, colH), Premul(activeCol, fillAlpha));
+                }
+                fillX0 = nextX;
+            }
+
+            // Linha principal do feixe de varredura.
+            if (sweepX >= innerScope.X && sweepX <= innerScope.Right)
+            {
+                DrawLineAA(
+                    sb,
+                    new Vector2(sweepX, innerScope.Y),
+                    new Vector2(sweepX, innerScope.Bottom),
+                    Premul(Color.Lerp(activeCol, Color.White, 0.35f), 0.34f + pingFlash * 0.16f),
+                    1f);
+            }
+
+            // Camada B: halo difuso de fósforo atrás do traço.
+            for (int i = 1; i < ScopeSampleCount; i++)
+            {
+                float e = 0.5f * (_scopeEnergy[i - 1] + _scopeEnergy[i]);
+                float glowAlpha = 0.14f + e * 0.20f + (aligned ? 0.05f : 0f);
+                DrawLineAA(sb, _scopePoints[i - 1], _scopePoints[i], Premul(activeCol, glowAlpha), glowWidth);
+            }
+
+            // Camada C: núcleo nítido do traço (clareia nos picos e sob a varredura).
+            float coreWidth = Math.Max(1.0f, S(1.30f));
+            for (int i = 1; i < ScopeSampleCount; i++)
+            {
+                float e = 0.5f * (_scopeEnergy[i - 1] + _scopeEnergy[i]);
+                Color segCol = Color.Lerp(activeCol, Color.White, e * (aligned ? 0.40f : 0.36f));
+                DrawLineAA(sb, _scopePoints[i - 1], _scopePoints[i], Premul(segCol, 0.88f + e * 0.12f), coreWidth);
+            }
+
+            // Bloom ressonante no pico de eco quando excitado pela varredura.
+            if (echoExcite > 0.08f)
+            {
+                int echoIdx = Math.Clamp((int)MathF.Round(echoNorm * (ScopeSampleCount - 1)), 0, ScopeSampleCount - 1);
+                DrawGlow(sb, _scopePoints[echoIdx], S(8.5f), activeCol, echoExcite * 0.26f);
+            }
+
+            // Ponto luminoso CRT seguindo o traço exatamente em sweepX.
+            float fIdx = clampedPing * (ScopeSampleCount - 1);
+            int idx0 = Math.Clamp((int)MathF.Floor(fIdx), 0, ScopeSampleCount - 2);
+            Vector2 beamSpot = Vector2.Lerp(_scopePoints[idx0], _scopePoints[idx0 + 1], fIdx - idx0);
+            DrawGlow(sb, beamSpot, S(7.0f + pingFlash * 2.0f), Color.Lerp(activeCol, Color.White, 0.45f), 0.28f + pingFlash * 0.14f);
+            DrawFilledCircleAA(sb, beamSpot, Math.Max(1.1f, S(1.6f)), Premul(Color.Lerp(activeCol, Color.White, 0.72f), 0.92f));
+
+            // 5. Faixa sutil de travamento quando alinhado (sem excesso de verde).
+            float toleranceMs = (2f * RangeMatchToleranceMeters / SoundSpeedMs) * 1000f;
+            float halfW = Math.Clamp((toleranceMs / MaxEchoTimeMs) * usableW, S(3.8f), S(6.5f));
             if (aligned)
             {
-                DrawSolidRect(sb, new Rectangle((int)(echoX - S(4)), scopeRect.Y + 2, Math.Max(2, Si(8)), Math.Max(2, scopeRect.Height - 4)), Premul(NominalGreen, 0.22f));
+                float lockPulse = 0.10f + 0.05f * MathF.Sin(_animTime * 6.0f);
+                int lx0 = Math.Max(innerScope.X, (int)MathF.Round(echoX - halfW));
+                int lx1 = Math.Min(innerScope.Right, (int)MathF.Round(echoX + halfW));
+                if (lx1 > lx0)
+                {
+                    DrawSolidRect(sb, new Rectangle(lx0, innerScope.Y, lx1 - lx0, innerScope.Height), Premul(NominalGreen, lockPulse));
+                }
             }
 
-            bool scopeHover = scopeRect.Contains(mousePos);
-            Color gateCol = aligned ? NominalGreen : (scopeHover ? Color.White : baseColor);
-
+            // 6. Colchetes da janela de eco (gate) proporcionais à tolerância física.
+            Color gateCol = aligned ? Color.Lerp(baseColor, NominalGreen, 0.72f) : (scopeHover ? Color.White : baseColor);
             float gTop = scopeRect.Y + S(2);
             float gBot = scopeRect.Bottom - S(2);
-            float halfW = S(4.0f);
             float cap = S(2.2f);
             float gw = Math.Max(1f, S(1.2f));
 
-            DrawLineAA(sb, new Vector2(gateX, gTop), new Vector2(gateX, gBot), Premul(gateCol, 0.80f), 1f);
+            DrawLineAA(sb, new Vector2(gateX, gTop), new Vector2(gateX, gBot), Premul(gateCol, aligned ? 0.85f : 0.72f), 1f);
             DrawLineAA(sb, new Vector2(gateX - halfW, gTop), new Vector2(gateX - halfW + cap, gTop), gateCol, gw);
             DrawLineAA(sb, new Vector2(gateX - halfW, gTop), new Vector2(gateX - halfW, gBot), gateCol, gw);
             DrawLineAA(sb, new Vector2(gateX - halfW, gBot), new Vector2(gateX - halfW + cap, gBot), gateCol, gw);
@@ -1236,6 +1598,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 : vanillaText;
 
             MinigameRenderHelpers.DrawActionButton(sb, layout.ConfirmBtn, btnLabel, mousePos, btnColor);
+
+            if (!_hasFixCache && _noFixFlashTimer > 0f)
+            {
+                DrawOutlineRect(sb, layout.ConfirmBtn, Premul(CriticalRed, 0.85f), 1);
+            }
+            else if (AreBothAligned && _hasFixCache)
+            {
+                float readyPulse = 0.25f + 0.22f * MathF.Sin(_animTime * 5.0f);
+                DrawOutlineRect(sb, layout.ConfirmBtn, Premul(vanillaText, readyPulse), 1);
+            }
         }
 
         private void DrawMicroLabel(SpriteBatch sb, string text, Vector2 topLeft, Color color)
@@ -1254,7 +1626,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             font.DrawString(sb, text, pos, color, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
         }
 
-        private void DrawCrispRightText(SpriteBatch sb, string text, Vector2 topRight, Color color, float smallFontEquivalentScale)
+        private void DrawCrispLeftCenteredY(SpriteBatch sb, string text, float leftX, float centerY, Color color, float smallFontEquivalentScale)
         {
             if (string.IsNullOrEmpty(text)) return;
 
@@ -1266,7 +1638,24 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             if (font == null) return;
 
             Vector2 size = font.MeasureString(text) * drawScale;
-            Vector2 pos = new Vector2(MathF.Round(topRight.X - size.X), MathF.Round(topRight.Y));
+            Vector2 pos = new Vector2(MathF.Round(leftX), MathF.Round(centerY - size.Y * 0.5f));
+            font.DrawString(sb, text, pos + new Vector2(1f, 1f), Premul(Color.Black, 0.78f), 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
+            font.DrawString(sb, text, pos, color, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
+        }
+
+        private void DrawCrispRightCenteredY(SpriteBatch sb, string text, float rightX, float centerY, Color color, float smallFontEquivalentScale)
+        {
+            if (string.IsNullOrEmpty(text)) return;
+
+            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (refFont == null) return;
+
+            float desiredH = refFont.MeasureString("Ag").Y * smallFontEquivalentScale;
+            GUIFont? font = MinigameRenderHelpers.SelectCrispFont(desiredH, out float drawScale);
+            if (font == null) return;
+
+            Vector2 size = font.MeasureString(text) * drawScale;
+            Vector2 pos = new Vector2(MathF.Round(rightX - size.X), MathF.Round(centerY - size.Y * 0.5f));
             font.DrawString(sb, text, pos + new Vector2(1f, 1f), Premul(Color.Black, 0.78f), 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
             font.DrawString(sb, text, pos, color, 0f, Vector2.Zero, drawScale, SpriteEffects.None, 0f);
         }
@@ -1278,6 +1667,29 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         }
 
         private static float Frac(float v) => v - MathF.Floor(v);
+
+        private static void DrawPanelFrame(SpriteBatch sb, Rectangle rect, Color fill, Color border, bool drawAccentBorder)
+        {
+            MinigameRenderHelpers.DrawPanelBox(sb, rect, fill, border, 1);
+            if (drawAccentBorder && rect.Width >= 2 && rect.Height >= 2)
+            {
+                DrawOutlineRect(sb, rect, border, 1);
+            }
+        }
+
+        private static void DrawOutlineRect(SpriteBatch sb, Rectangle rect, Color color, int thickness)
+        {
+            if (_pixelTex == null || rect.Width <= 0 || rect.Height <= 0 || thickness <= 0)
+            {
+                return;
+            }
+
+            int t = Math.Min(thickness, Math.Min(rect.Width, rect.Height));
+            sb.Draw(_pixelTex, new Rectangle(rect.X, rect.Y, rect.Width, t), color);
+            sb.Draw(_pixelTex, new Rectangle(rect.X, rect.Bottom - t, rect.Width, t), color);
+            sb.Draw(_pixelTex, new Rectangle(rect.X, rect.Y + t, t, Math.Max(0, rect.Height - t * 2)), color);
+            sb.Draw(_pixelTex, new Rectangle(rect.Right - t, rect.Y + t, t, Math.Max(0, rect.Height - t * 2)), color);
+        }
 
         private static void DrawSolidRect(SpriteBatch sb, Rectangle rect, Color color)
         {
@@ -1607,7 +2019,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             minusBtn = new Rectangle(card.X + padX, btnY, btnSize, btnSize);
             plusBtn = new Rectangle(card.Right - padX - btnSize, btnY, btnSize, btnSize);
 
-            int scopeTop = card.Y + Si(15);
+            // Folga vertical aumentada para comportar o LED maior sem encostar no osciloscópio.
+            int scopeTop = card.Y + Si(19);
             int scopeBottom = btnY - Si(3);
             scope = new Rectangle(
                 card.X + padX,

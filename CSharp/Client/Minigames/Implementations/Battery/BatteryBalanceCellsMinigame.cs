@@ -185,7 +185,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
 
         public override void OnKeyDown(Keys key)
         {
-            if (key == Keys.Space || key == Keys.Enter)
+            if (key == Keys.Space)
             {
                 OnConfirmShortcut();
             }

@@ -180,7 +180,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public virtual void OnKeyDown(Keys key)
         {
-            if (key == Keys.Space || key == Keys.Enter)
+            if (key == Keys.Space)
             {
                 OnConfirmShortcut();
             }

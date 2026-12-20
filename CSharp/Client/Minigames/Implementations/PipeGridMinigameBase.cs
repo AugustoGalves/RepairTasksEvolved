@@ -26,6 +26,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         private bool _isConnected;
         private float _completeDelayTimer;
         private bool _completedTriggered;
+        private bool _testSucceeded;
 
         protected virtual int GridSize => 5;
         protected virtual int InletRow => 2;
@@ -57,6 +58,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             _isConnected = false;
             _completeDelayTimer = 0f;
             _completedTriggered = false;
+            _testSucceeded = false;
 
             GenerateSolvableGrid();
             _isConnected = RecomputeHydraulicState();
@@ -284,28 +286,62 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             return reachedOutlet;
         }
 
-        public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
+        private void TriggerPressureTest()
         {
             if (_completedTriggered)
             {
                 return;
             }
 
-            if (_isConnected)
+            _isConnected = RecomputeHydraulicState();
+            _completedTriggered = true;
+            _completeDelayTimer = 0f;
+            _testSucceeded = _isConnected;
+
+            if (_testSucceeded)
             {
-                _completeDelayTimer += deltaTime;
-                if (_completeDelayTimer >= 0.40f)
+                Context.Audio.PlayBeepSuccess();
+            }
+            else
+            {
+                Context.Audio.PlayBuzzError();
+            }
+
+            UpdateStatusReadout();
+        }
+
+        public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
+        {
+            if (!_completedTriggered)
+            {
+                return;
+            }
+
+            _completeDelayTimer += deltaTime;
+            if (_completeDelayTimer >= 0.35f)
+            {
+                if (_testSucceeded)
                 {
-                    _completedTriggered = true;
                     CompleteSuccess();
+                }
+                else
+                {
+                    CompleteFailure();
                 }
             }
         }
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_completedTriggered || _isConnected || button != MinigameMouseButton.Left)
+            if (_completedTriggered || button != MinigameMouseButton.Left)
             {
+                return;
+            }
+
+            GetLayout(canvasRect, out _, out _, out Rectangle testBtn);
+            if (testBtn.Contains(mousePos))
+            {
+                TriggerPressureTest();
                 return;
             }
 
@@ -314,7 +350,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public override void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_completedTriggered || _isConnected || scrollDelta == 0)
+            if (_completedTriggered || scrollDelta == 0)
             {
                 return;
             }
@@ -326,7 +362,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         private void TryRotateCellAt(Vector2 mousePos, Rectangle canvasRect, int step)
         {
             Vector2 jitter = GetJitterOffset();
-            GetLayout(canvasRect, out Rectangle[,] cells, out _);
+            GetLayout(canvasRect, out Rectangle[,] cells, out _, out _);
 
             int size = GridSize;
             for (int r = 0; r < size; r++)
@@ -351,15 +387,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            GetLayout(canvasRect, out Rectangle[,] cells, out Rectangle gridBounds);
+            GetLayout(canvasRect, out Rectangle[,] cells, out Rectangle gridBounds, out Rectangle testBtn);
             Vector2 jitter = GetJitterOffset();
+
+            Color frameBorder = (_completedTriggered && !_testSucceeded)
+                ? MinigameRenderHelpers.CriticalRed
+                : MinigameRenderHelpers.BorderSteel;
 
             var frameRect = new Rectangle(
                 gridBounds.X - Si(3) + (int)jitter.X,
                 gridBounds.Y - Si(3) + (int)jitter.Y,
                 gridBounds.Width + Si(6),
                 gridBounds.Height + Si(6));
-            MinigameRenderHelpers.DrawPanelBox(sb, frameRect, MinigameRenderHelpers.RecessBg, MinigameRenderHelpers.BorderSteel, 1);
+            MinigameRenderHelpers.DrawPanelBox(sb, frameRect, MinigameRenderHelpers.RecessBg, frameBorder, 1);
 
             int pipeThick = Math.Max(6, Si(BasePipeThickness));
             int casingThick = pipeThick + Math.Max(2, Si(2));
@@ -401,7 +441,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                     Rectangle rect = OffsetRect(cells[r, c], jitter);
                     bool locked = _locked[r, c];
                     bool filled = _waterFilled[r, c];
-                    bool hovered = !locked && !_isConnected && rect.Contains(mousePos);
+                    bool hovered = !locked && !_completedTriggered && rect.Contains(mousePos);
 
                     Color border = _isConnected && filled
                         ? MinigameRenderHelpers.NominalGreen
@@ -436,6 +476,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                     }
                 }
             }
+
+            string testLabel = T("rte.ui.pipe.test_btn", "TEST / PRESSURIZE");
+            Color btnAccent = _completedTriggered && !_testSucceeded
+                ? MinigameRenderHelpers.CriticalRed
+                : (_isConnected ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert);
+
+            MinigameRenderHelpers.DrawActionButton(
+                sb,
+                testBtn,
+                testLabel,
+                mousePos,
+                btnAccent,
+                enabled: !_completedTriggered,
+                styleName: "GUIButton");
         }
 
         private static void DrawHorizontalStub(SpriteBatch sb, int xStart, int xEnd, int centerY, int thickness, Color color)
@@ -495,6 +549,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         private void UpdateStatusReadout()
         {
+            if (_completedTriggered && !_testSucceeded)
+            {
+                StatusReadout = T("rte.ui.pipe.test_failed", "PRESSURE LOSS - OPEN CIRCUIT");
+                return;
+            }
+
             string fallback = _isConnected ? "FLOW: CONNECTED" : "CONNECT: IN -> OUT";
             string key = _isConnected ? ConnectedLocalizationKey : ConnectLocalizationKey;
             LocalizedString loc = TextManager.Get(key);
@@ -505,24 +565,28 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             StatusReadout = loc.Loaded ? loc.Value : fallback;
         }
 
-        private void GetLayout(Rectangle canvas, out Rectangle[,] cells, out Rectangle gridBounds)
+        private void GetLayout(Rectangle canvas, out Rectangle[,] cells, out Rectangle gridBounds, out Rectangle testBtn)
         {
             int size = GridSize;
             cells = new Rectangle[size, size];
 
             int sideMargin = Si(58);
-            int vertMargin = Si(12);
+            int topPad = Si(6);
+            int bottomPad = Si(4);
+            int btnH = Math.Max(Si(20), Si(22));
+            int btnGap = Si(6);
+
             int minAvail = Si(84);
             int availW = Math.Max(minAvail, canvas.Width - sideMargin);
-            int availH = Math.Max(minAvail, canvas.Height - vertMargin);
+            int gridAreaH = Math.Max(minAvail, canvas.Height - topPad - bottomPad - btnH - btnGap);
 
-            int maxGridSide = Math.Min(availW, availH);
+            int maxGridSide = Math.Min(availW, gridAreaH);
             int gap = Math.Max(1, Si(2));
             int cellSize = Math.Max(Si(BaseMinCellSize), (maxGridSide - gap * (size - 1)) / size);
 
             int totalSide = cellSize * size + gap * (size - 1);
             int startX = canvas.Center.X - totalSide / 2;
-            int startY = canvas.Center.Y - totalSide / 2;
+            int startY = canvas.Y + topPad + (gridAreaH - totalSide) / 2;
 
             gridBounds = new Rectangle(startX, startY, totalSide, totalSide);
 
@@ -537,6 +601,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                         cellSize);
                 }
             }
+
+            int btnW = Math.Max(totalSide, Math.Min(canvas.Width - Si(16), Si(180)));
+            testBtn = new Rectangle(
+                canvas.Center.X - btnW / 2,
+                canvas.Bottom - bottomPad - btnH,
+                btnW,
+                btnH);
         }
     }
 }

@@ -17,6 +17,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 
         // Âncora normalizada da ponta do bico pulverizador em Sprayer.png (superior esquerdo)
         private static readonly Vector2 SprayerNozzleNormalized = new Vector2(0.11f, 0.17f);
+        private static readonly Color VanillaButtonTextDark = new Color(16, 34, 33, 255);
 
         private static bool _templateCached;
         private static Color[]? _cachedCleanPixels;
@@ -40,9 +41,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
         private float _brushRadiusTex;
         private bool _hasLastBrushPos;
         private Vector2 _lastBrushTexPos;
+        private bool _isReadyToFinish;
         private bool _completedTriggered;
+        private float _elapsed;
         private float _audioCooldown;
         private float _sprayAnimPhase;
+        private float _finishPressTimer;
+        private float _endTimer;
+
+        private Rectangle _bottomBarRect = Rectangle.Empty;
+        private Rectangle _progressBarRect = Rectangle.Empty;
+        private Rectangle _finishBtnRect = Rectangle.Empty;
+        private bool _hoverFinishBtn;
 
         private readonly List<DebrisParticle> _debrisParticles = new List<DebrisParticle>(56);
         private readonly List<WaterParticle> _waterParticles = new List<WaterParticle>(96);
@@ -70,6 +80,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 
         public override bool ShouldHideDefaultCursor(Rectangle canvasRect, Vector2 mousePos)
         {
+            UpdateBottomLayout(canvasRect);
+            if (_finishBtnRect.Contains(mousePos))
+            {
+                return false;
+            }
+
             return _cachedSprayerTexture != null &&
                    !_cachedSprayerTexture.IsDisposed &&
                    canvasRect.Contains(mousePos);
@@ -77,10 +93,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 
         protected override void OnInitialize()
         {
+            _isReadyToFinish = false;
             _completedTriggered = false;
             _hasLastBrushPos = false;
+            _hoverFinishBtn = false;
+            _elapsed = 0f;
             _audioCooldown = 0f;
             _sprayAnimPhase = 0f;
+            _finishPressTimer = 0f;
+            _endTimer = 0f;
+            _currentProgress = 0f;
             _debrisParticles.Clear();
             _waterParticles.Clear();
 
@@ -534,26 +556,49 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            if (_completedTriggered || _dirtyWorkingTexture == null)
+            float dt = Math.Clamp(deltaTime, 0f, 0.1f);
+            _elapsed += dt;
+
+            UpdateBottomLayout(canvasRect);
+
+            if (_finishPressTimer > 0f)
             {
-                return;
+                _finishPressTimer = MathF.Max(0f, _finishPressTimer - dt);
             }
 
             if (_audioCooldown > 0f)
             {
-                _audioCooldown -= deltaTime;
+                _audioCooldown -= dt;
             }
 
-            UpdateDebrisParticles(deltaTime);
-            UpdateWaterParticles(deltaTime);
+            UpdateDebrisParticles(dt);
+            UpdateWaterParticles(dt);
+
+            if (_completedTriggered)
+            {
+                _hoverFinishBtn = false;
+                _endTimer -= dt;
+                if (_endTimer <= 0f)
+                {
+                    CompleteSuccess();
+                }
+                return;
+            }
+
+            if (_dirtyWorkingTexture == null)
+            {
+                return;
+            }
+
+            _hoverFinishBtn = _finishBtnRect.Contains(mousePos);
 
             Rectangle filterRect = GetFilterScreenRect(canvasRect);
-            bool isDown = IsPrimaryMouseDown();
-            bool insideCanvas = canvasRect.Contains(mousePos);
+            bool isDown = IsPrimaryMouseDown() && !_hoverFinishBtn;
+            bool insideCanvas = canvasRect.Contains(mousePos) && !_hoverFinishBtn;
 
-            if (isDown && insideCanvas)
+            if (!_isReadyToFinish && isDown && insideCanvas)
             {
-                _sprayAnimPhase += deltaTime * 28f;
+                _sprayAnimPhase += dt * 28f;
                 Vector2 nozzlePos = GetSprayerNozzleScreenPos(mousePos, isSpraying: true);
                 bool hittingFilter = filterRect.Contains(mousePos);
                 SpawnWaterSprayParticles(nozzlePos, mousePos, hittingFilter);
@@ -563,7 +608,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 _sprayAnimPhase = 0f;
             }
 
-            if (isDown && filterRect.Contains(mousePos))
+            if (!_isReadyToFinish && isDown && filterRect.Contains(mousePos))
             {
                 Vector2 currentTexPos = ScreenToTexture(mousePos, filterRect);
 
@@ -584,17 +629,54 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 _hasLastBrushPos = false;
             }
 
-            _currentProgress = MathHelper.Clamp((float)_cleanedDirtyPixels / _totalDirtyPixels, 0f, 1f);
-            UpdateStatusReadout();
+            if (!_isReadyToFinish)
+            {
+                _currentProgress = MathHelper.Clamp((float)_cleanedDirtyPixels / _totalDirtyPixels, 0f, 1f);
+                if (_currentProgress >= TargetCleanRatio)
+                {
+                    _isReadyToFinish = true;
+                    Array.Fill(_dirtyPixels, Color.Transparent);
+                    _dirtyWorkingTexture.SetData(_dirtyPixels);
+                    _currentProgress = 1f;
+                    Context.Audio.PlayWireSnap();
+                }
+                UpdateStatusReadout();
+            }
+        }
 
-            if (_currentProgress >= TargetCleanRatio && !_completedTriggered)
+        public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
+        {
+            if (_completedTriggered || button != MinigameMouseButton.Left)
+            {
+                return;
+            }
+
+            UpdateBottomLayout(canvasRect);
+            if (_finishBtnRect.Contains(mousePos))
+            {
+                OnConfirmShortcut();
+            }
+        }
+
+        protected override void OnConfirmShortcut()
+        {
+            if (_completedTriggered)
+            {
+                return;
+            }
+
+            _finishPressTimer = 0.20f;
+
+            if (_isReadyToFinish)
             {
                 _completedTriggered = true;
-                Array.Fill(_dirtyPixels, Color.Transparent);
-                _dirtyWorkingTexture.SetData(_dirtyPixels);
-                _currentProgress = 1f;
+                _endTimer = 0.35f;
+                Context.Audio.PlayBeepSuccess();
                 UpdateStatusReadout();
-                CompleteSuccess();
+            }
+            else
+            {
+                Context.Audio.PlayDialTick();
             }
         }
 
@@ -744,6 +826,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 return;
             }
 
+            UpdateBottomLayout(canvasRect);
             Rectangle filterRect = GetFilterScreenRect(canvasRect);
 
             // Sprites do filtro BallardTankFilterClean.png + BallardTankFilterDirty.png como prioridade
@@ -753,10 +836,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             DrawDebrisParticles(sb);
             DrawWaterParticles(sb);
 
-            bool active = IsPrimaryMouseDown();
-            bool insideCanvas = canvasRect.Contains(mousePos);
+            bool overFinish = _finishBtnRect.Contains(mousePos);
+            bool active = !_isReadyToFinish && IsPrimaryMouseDown() && !overFinish;
+            bool insideCanvas = canvasRect.Contains(mousePos) && !overFinish;
 
-            if (filterRect.Contains(mousePos))
+            if (!_isReadyToFinish && filterRect.Contains(mousePos) && !overFinish)
             {
                 float screenRadius = _brushRadiusTex * ((float)filterRect.Width / WorkingTextureSize);
                 Color ringColor = active
@@ -765,7 +849,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 MinigameRenderHelpers.DrawCircleOutline(sb, mousePos, screenRadius, ringColor, segments: 32, width: 2);
             }
 
-            DrawCleanProgressBar(sb, canvasRect);
+            DrawCleanProgressBarAndButton(sb);
 
             if (insideCanvas)
             {
@@ -847,22 +931,337 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             GUI.DrawLine(sb, nozzlePos - perp * S(1.2f), impactPos - perp * spreadHalf, mistColor, Math.Max(1, Si(1.6f)));
         }
 
-        private void DrawCleanProgressBar(SpriteBatch sb, Rectangle canvasRect)
+        private void DrawCleanProgressBarAndButton(SpriteBatch sb)
         {
-            int barWidth = canvasRect.Width - Si(12);
-            int barHeight = Si(15);
-            var barRect = new Rectangle(canvasRect.X + Si(6), canvasRect.Bottom - Si(18), barWidth, barHeight);
+            float normalizedFill = _isReadyToFinish
+                ? 1f
+                : MathHelper.Clamp(_currentProgress / TargetCleanRatio, 0f, 1f);
 
-            float normalizedFill = MathHelper.Clamp(_currentProgress / TargetCleanRatio, 0f, 1f);
-            Color fillColor = _currentProgress >= TargetCleanRatio
-                ? MinigameRenderHelpers.NominalGreen
-                : Color.Lerp(MinigameRenderHelpers.AmberAlert, MinigameRenderHelpers.NominalGreen, normalizedFill);
+            Color fillColor = _isReadyToFinish
+                ? GUIStyle.Green
+                : Color.Lerp(GUIStyle.Orange, GUIStyle.Green, normalizedFill);
 
-            MinigameRenderHelpers.DrawLinearGauge(sb, barRect, normalizedFill, null, null, fillColor, vertical: false);
+            if (!DrawDeviceProgressBar(sb, _progressBarRect, normalizedFill, fillColor))
+            {
+                DrawFallbackGuiProgressBar(sb, _progressBarRect, normalizedFill, fillColor);
+            }
 
-            int pctDisplay = (int)MathF.Floor(_currentProgress * 100f);
-            string label = Tf("rte.ui.lpump_flt.progress", "CLEAN: {0}% / 85%", pctDisplay);
-            DrawCrispCenteredText(sb, label, barRect.Center.ToVector2(), MinigameRenderHelpers.TextPrimary, 0.62f * Scale);
+            int pctDisplay = _isReadyToFinish ? 100 : (int)MathF.Floor(_currentProgress * 100f);
+            int targetPct = (int)MathF.Round(TargetCleanRatio * 100f);
+            string progressLabel = _isReadyToFinish
+                ? T("rte.ui.lpump_flt.ready", "CLEAN: 100% [OK]")
+                : Tf("rte.ui.lpump_flt.progress", "CLEAN: {0}% / {1}%", pctDisplay, targetPct);
+
+            float lblScale = ComputeFittedScale(progressLabel, Math.Max(20f, _progressBarRect.Width - Si(18)), 0.62f * Scale, 0.42f * Scale);
+            DrawCrispCenteredText(sb, progressLabel, _progressBarRect.Center.ToVector2(), GUIStyle.TextColorBright, lblScale, shadow: true);
+
+            // Botão vanilla DeviceButton ao lado da barra para confirmar a conclusão
+            GUIComponent.ComponentState btnState = _finishPressTimer > 0f
+                ? GUIComponent.ComponentState.Pressed
+                : (_isReadyToFinish && _hoverFinishBtn ? GUIComponent.ComponentState.Hover : GUIComponent.ComponentState.None);
+
+            string btnStyleName = MinigameRenderHelpers.GetStyle("DeviceButton") != null ? "DeviceButton" : "GUIButton";
+            GUIComponentStyle? btnStyle = MinigameRenderHelpers.GetStyle(btnStyleName);
+            Color baseBtnCol = btnStyle != null ? MinigameRenderHelpers.GetStateColor(btnStyle, btnState) : Color.White;
+
+            if (_isReadyToFinish)
+            {
+                float pulseSlow = 0.55f + 0.45f * MathF.Sin(_elapsed * 5.8f);
+                baseBtnCol = Color.Lerp(baseBtnCol, GUIStyle.Green, 0.24f + 0.14f * pulseSlow);
+            }
+            else
+            {
+                baseBtnCol *= 0.55f;
+            }
+
+            if (!MinigameRenderHelpers.DrawComponentStyle(sb, btnStyleName, _finishBtnRect, btnState, baseBtnCol))
+            {
+                GUI.DrawRectangle(sb, _finishBtnRect, baseBtnCol, isFilled: true);
+                GUI.DrawRectangle(sb, _finishBtnRect, MinigameRenderHelpers.BorderSteel, isFilled: false);
+            }
+
+            string finishLabel = _isReadyToFinish
+                ? T("rte.ui.lpump_flt.finish_ok", "FINISH [OK]")
+                : T("rte.ui.lpump_flt.finish", "FINISH");
+
+            Color textCol = _isReadyToFinish ? VanillaButtonTextDark : VanillaButtonTextDark * 0.60f;
+            float btnScale = ComputeFittedScale(finishLabel, Math.Max(20f, _finishBtnRect.Width - Si(10)), Math.Clamp(_finishBtnRect.Height / 40f, 0.56f, 0.74f), 0.42f * Scale);
+            DrawCrispCenteredText(sb, finishLabel, _finishBtnRect.Center.ToVector2(), textCol, btnScale, shadow: false);
+        }
+
+        private static bool DrawDeviceProgressBar(
+            SpriteBatch sb,
+            Rectangle barRect,
+            float valueNorm,
+            Color fillColor)
+        {
+            if (barRect.Width <= 4 || barRect.Height <= 4) return true;
+
+            GUIComponentStyle? frameStyle = MinigameRenderHelpers.GetChildStyle("DeviceProgressBar", "GUIFrame");
+            GUIComponentStyle? sliderStyle = MinigameRenderHelpers.GetChildStyle("DeviceProgressBar", "Slider");
+
+            UISprite? frameUi = GetFirstSprite(frameStyle, GUIComponent.ComponentState.None);
+            UISprite? sliderUi = GetFirstSprite(sliderStyle, GUIComponent.ComponentState.None);
+
+            if (frameUi?.Sprite?.Texture == null || sliderUi?.Sprite?.Texture == null)
+            {
+                return false;
+            }
+
+            DrawHorizontalClippedBarSprite(sb, frameUi, barRect, barRect.X, barRect.Right, Color.White);
+
+            Rectangle fSrc = frameUi.Sprite.SourceRect;
+            int sliceL = fSrc.Width == 134 ? 30 : Math.Max(4, fSrc.Width / 5);
+            int sliceR = fSrc.Width == 134 ? 30 : Math.Max(4, fSrc.Width / 5);
+            float capScale = Math.Min(1f, Math.Min(barRect.Height / (float)Math.Max(1, fSrc.Height), barRect.Width / (float)Math.Max(1, sliceL + sliceR)));
+            int leftCapW = (int)MathF.Round(sliceL * capScale);
+            int rightCapW = (int)MathF.Round(sliceR * capScale);
+
+            int trackInsetL = Math.Max(4, (int)MathF.Round(leftCapW * 0.42f));
+            int trackInsetR = Math.Max(4, (int)MathF.Round(rightCapW * 0.42f));
+            Rectangle trackRect = new Rectangle(
+                barRect.X + trackInsetL,
+                barRect.Y,
+                Math.Max(4, barRect.Width - trackInsetL - trackInsetR),
+                barRect.Height);
+
+            float clampedVal = Math.Clamp(valueNorm, 0f, 1f);
+            if (clampedVal > 0.001f)
+            {
+                int needleX = Math.Clamp(trackRect.X + (int)MathF.Round(trackRect.Width * clampedVal), trackRect.X, trackRect.Right);
+                int clipFillEnd = clampedVal >= 0.999f ? barRect.Right : needleX;
+                DrawHorizontalClippedBarSprite(sb, sliderUi, barRect, barRect.X, clipFillEnd, fillColor);
+            }
+
+            return true;
+        }
+
+        private static void DrawHorizontalClippedBarSprite(
+            SpriteBatch sb,
+            UISprite uiSprite,
+            Rectangle destRect,
+            int clipX0,
+            int clipX1,
+            Color color)
+        {
+            Sprite? sprite = uiSprite.Sprite;
+            Texture2D? tex = sprite?.Texture;
+            if (sprite == null || tex == null || destRect.Width <= 0 || destRect.Height <= 0)
+            {
+                return;
+            }
+
+            int cx0 = Math.Clamp(clipX0, destRect.X, destRect.Right);
+            int cx1 = Math.Clamp(clipX1, destRect.X, destRect.Right);
+            if (cx1 <= cx0)
+            {
+                return;
+            }
+
+            Rectangle src = sprite.SourceRect;
+            if (src.Width <= 0 || src.Height <= 0)
+            {
+                return;
+            }
+
+            if (src.Width != 134 || src.Height != 67)
+            {
+                if (cx0 == destRect.X && cx1 == destRect.Right)
+                {
+                    uiSprite.Draw(sb, destRect, color);
+                }
+                else
+                {
+                    float u0 = (cx0 - destRect.X) / (float)destRect.Width;
+                    float u1 = (cx1 - destRect.X) / (float)destRect.Width;
+                    int sx0 = src.X + (int)MathF.Round(src.Width * u0);
+                    int sx1 = src.X + (int)MathF.Round(src.Width * u1);
+                    int sw = Math.Max(1, sx1 - sx0);
+                    if (sx0 + sw > src.Right) sw = Math.Max(1, src.Right - sx0);
+                    sb.Draw(tex, new Rectangle(cx0, destRect.Y, cx1 - cx0, destRect.Height), new Rectangle(sx0, src.Y, sw, src.Height), color);
+                }
+                return;
+            }
+
+            const int sL = 30;
+            const int sM = 74;
+            const int sR = 30;
+            const int sT = 32;
+            const int sMH = 3;
+            const int sB = 32;
+
+            float capScale = Math.Min(1f, Math.Min(destRect.Height / (float)src.Height, destRect.Width / (float)(sL + sR)));
+            int dL = Math.Max(1, (int)MathF.Round(sL * capScale));
+            int dR = Math.Max(1, (int)MathF.Round(sR * capScale));
+            if (dL + dR > destRect.Width)
+            {
+                dL = destRect.Width / 2;
+                dR = destRect.Width - dL;
+            }
+            int dM = destRect.Width - dL - dR;
+
+            float vScale = destRect.Height / (float)src.Height;
+            int dT = Math.Clamp((int)MathF.Round(sT * vScale), 1, Math.Max(1, destRect.Height / 2));
+            int dB = Math.Clamp((int)MathF.Round(sB * vScale), 1, Math.Max(1, destRect.Height - dT));
+            int dMH = Math.Max(0, destRect.Height - dT - dB);
+
+            int dx0 = destRect.X;
+            int dx1 = dx0 + dL;
+            int dx2 = dx1 + dM;
+
+            DrawClippedRowBand(sb, tex, dx0, dL, src.X, sL, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
+            if (dM > 0)
+            {
+                DrawClippedRowBand(sb, tex, dx1, dM, src.X + sL, sM, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
+            }
+            DrawClippedRowBand(sb, tex, dx2, dR, src.X + sL + sM, sR, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
+        }
+
+        private static void DrawClippedRowBand(
+            SpriteBatch sb,
+            Texture2D tex,
+            int bandDestX,
+            int bandDestW,
+            int bandSrcX,
+            int bandSrcW,
+            int destY,
+            int dT,
+            int dMH,
+            int dB,
+            int srcY,
+            int sT,
+            int sMH,
+            int sB,
+            int clipX0,
+            int clipX1,
+            Color color)
+        {
+            if (bandDestW <= 0) return;
+
+            int ov0 = Math.Max(bandDestX, clipX0);
+            int ov1 = Math.Min(bandDestX + bandDestW, clipX1);
+            if (ov1 <= ov0) return;
+
+            float u0 = (ov0 - bandDestX) / (float)bandDestW;
+            float u1 = (ov1 - bandDestX) / (float)bandDestW;
+            int maxSx = bandSrcX + bandSrcW;
+            int sx0 = Math.Clamp(bandSrcX + (int)MathF.Round(bandSrcW * u0), bandSrcX, maxSx - 1);
+            int sx1 = Math.Clamp(bandSrcX + (int)MathF.Round(bandSrcW * u1), sx0 + 1, maxSx);
+            int sw = sx1 - sx0;
+            int dw = ov1 - ov0;
+
+            if (dT > 0)
+            {
+                sb.Draw(tex, new Rectangle(ov0, destY, dw, dT), new Rectangle(sx0, srcY, sw, sT), color);
+            }
+            if (dMH > 0)
+            {
+                sb.Draw(tex, new Rectangle(ov0, destY + dT, dw, dMH), new Rectangle(sx0, srcY + sT, sw, sMH), color);
+            }
+            if (dB > 0)
+            {
+                sb.Draw(tex, new Rectangle(ov0, destY + dT + dMH, dw, dB), new Rectangle(sx0, srcY + sT + sMH, sw, sB), color);
+            }
+        }
+
+        private static void DrawFallbackGuiProgressBar(
+            SpriteBatch sb,
+            Rectangle barRect,
+            float valueNorm,
+            Color fillColor)
+        {
+            if (barRect.Width <= 4 || barRect.Height <= 4) return;
+
+            GUIComponentStyle? barStyle = MinigameRenderHelpers.GetStyle("GUIProgressBar");
+            GUIComponentStyle? frameStyle = MinigameRenderHelpers.GetChildStyle("GUIProgressBar", "GUIFrame");
+            GUIComponentStyle? sliderStyle = MinigameRenderHelpers.GetChildStyle("GUIProgressBar", "Slider");
+
+            if (!DrawStyleNode(sb, frameStyle, barRect, GUIComponent.ComponentState.None, Color.White))
+            {
+                MinigameRenderHelpers.DrawPanelBox(sb, barRect, new Color(14, 18, 20, 250), MinigameRenderHelpers.BorderSteel, 1);
+            }
+
+            Vector4 pad = barStyle?.Padding ?? new Vector4(3f, 3f, 3f, 3f);
+            int padL = Math.Clamp((int)MathF.Round(pad.X), 1, Math.Max(1, barRect.Width / 6));
+            int padT = Math.Clamp((int)MathF.Round(pad.Y), 1, Math.Max(1, barRect.Height / 4));
+            int padR = Math.Clamp((int)MathF.Round(pad.Z), 1, Math.Max(1, barRect.Width / 6));
+            int padB = Math.Clamp((int)MathF.Round(pad.W), 1, Math.Max(1, barRect.Height / 4));
+
+            Rectangle innerRect = new Rectangle(
+                barRect.X + padL,
+                barRect.Y + padT,
+                Math.Max(2, barRect.Width - padL - padR),
+                Math.Max(2, barRect.Height - padT - padB));
+
+            int fillW = (int)MathF.Round(innerRect.Width * Math.Clamp(valueNorm, 0f, 1f));
+            if (fillW > 0)
+            {
+                Rectangle fillRect = new Rectangle(innerRect.X, innerRect.Y, fillW, innerRect.Height);
+                if (!DrawStyleNode(sb, sliderStyle, fillRect, GUIComponent.ComponentState.None, fillColor))
+                {
+                    GUI.DrawRectangle(sb, fillRect, fillColor, isFilled: true);
+                }
+            }
+        }
+
+        private static UISprite? GetFirstSprite(GUIComponentStyle? style, GUIComponent.ComponentState state)
+        {
+            if (style?.Sprites == null) return null;
+
+            if (!style.Sprites.TryGetValue(state, out var spriteList) || spriteList == null || spriteList.Count == 0)
+            {
+                if (!style.Sprites.TryGetValue(GUIComponent.ComponentState.None, out spriteList) || spriteList == null || spriteList.Count == 0)
+                {
+                    return null;
+                }
+            }
+
+            return spriteList[0];
+        }
+
+        private static bool DrawStyleNode(
+            SpriteBatch sb,
+            GUIComponentStyle? style,
+            Rectangle rect,
+            GUIComponent.ComponentState state,
+            Color color)
+        {
+            if (style?.Sprites == null || rect.Width <= 0 || rect.Height <= 0)
+            {
+                return false;
+            }
+
+            if (!style.Sprites.TryGetValue(state, out var spriteList) || spriteList == null || spriteList.Count == 0)
+            {
+                if (!style.Sprites.TryGetValue(GUIComponent.ComponentState.None, out spriteList) || spriteList == null || spriteList.Count == 0)
+                {
+                    return false;
+                }
+            }
+
+            bool drew = false;
+            for (int i = 0; i < spriteList.Count; i++)
+            {
+                UISprite uiSprite = spriteList[i];
+                if (uiSprite?.Sprite != null)
+                {
+                    uiSprite.Draw(sb, rect, color);
+                    drew = true;
+                }
+            }
+            return drew;
+        }
+
+        private static float ComputeFittedScale(string text, float maxWidth, float desiredScale, float minScale)
+        {
+            if (string.IsNullOrEmpty(text) || maxWidth <= 8f) return desiredScale;
+            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (refFont == null) return desiredScale;
+
+            float widthAtDesired = refFont.MeasureString(text).X * desiredScale;
+            if (widthAtDesired <= maxWidth || widthAtDesired <= 1f) return desiredScale;
+
+            return Math.Clamp(desiredScale * (maxWidth / widthAtDesired), minScale, desiredScale);
         }
 
         private void SpawnWaterSprayParticles(Vector2 nozzlePos, Vector2 targetPos, bool hittingFilter)
@@ -1015,10 +1414,33 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             }
         }
 
+        private void UpdateBottomLayout(Rectangle canvasRect)
+        {
+            if (canvasRect == Rectangle.Empty) return;
+
+            int padX = Math.Max(4, Si(6));
+            int padBot = Math.Max(4, Si(5));
+            int barH = Math.Clamp((int)(canvasRect.Height * 0.11f), Si(22), Si(32));
+            int gap = Math.Max(6, Si(8));
+
+            _bottomBarRect = new Rectangle(
+                canvasRect.X + padX,
+                canvasRect.Bottom - padBot - barH,
+                Math.Max(80, canvasRect.Width - padX * 2),
+                barH);
+
+            int btnW = Math.Clamp((int)(_bottomBarRect.Width * 0.30f), Si(82), Si(155));
+            int progW = Math.Max(Si(60), _bottomBarRect.Width - btnW - gap);
+
+            _progressBarRect = new Rectangle(_bottomBarRect.X, _bottomBarRect.Y, progW, barH);
+            _finishBtnRect = new Rectangle(_progressBarRect.Right + gap, _bottomBarRect.Y, btnW, barH);
+        }
+
         private Rectangle GetFilterScreenRect(Rectangle canvasRect)
         {
             int maxW = Math.Max(Si(100), canvasRect.Width - Si(6));
-            int maxH = Math.Max(Si(100), canvasRect.Height - Si(22));
+            int bottomReserve = Math.Max(Si(30), _bottomBarRect.Height + Si(10));
+            int maxH = Math.Max(Si(100), canvasRect.Height - bottomReserve);
 
             int drawW, drawH;
             if (_textureAspect >= 1f)
@@ -1051,8 +1473,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 
         private void UpdateStatusReadout()
         {
-            int pct = (int)MathF.Floor(_currentProgress * 100f);
-            StatusReadout = Tf("rte.ui.lpump_flt.status", "FILTER: {0}% / 85%", pct);
+            if (_completedTriggered)
+            {
+                StatusReadout = T("rte.ui.lpump_flt.status_done", "FILTER CLEAN [OK]");
+            }
+            else if (_isReadyToFinish)
+            {
+                StatusReadout = T("rte.ui.lpump_flt.status_ready", "READY | CLICK FINISH");
+            }
+            else
+            {
+                int pct = (int)MathF.Floor(_currentProgress * 100f);
+                int targetPct = (int)MathF.Round(TargetCleanRatio * 100f);
+                StatusReadout = Tf("rte.ui.lpump_flt.status", "FILTER: {0}% / {1}%", pct, targetPct);
+            }
         }
 
         private void DisposeTextures()

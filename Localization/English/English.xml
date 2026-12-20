@@ -97,17 +97,36 @@
 
   <!-- 5.2 Navigation Terminal: INS Gyroscope (NavCalibrateGyroscopeMinigame) -->
   <rte.ui.nav_gyro.status>DRIFT Δψ/Δt: {0:+0.0;-0.0;0.0}°/m</rte.ui.nav_gyro.status>
+  <rte.ui.nav_gyro.dial_torque>TORQUE</rte.ui.nav_gyro.dial_torque>
+  <rte.ui.nav_gyro.dial_pitch>PITCH</rte.ui.nav_gyro.dial_pitch>
+  <rte.ui.nav_gyro.dial_roll>ROLL</rte.ui.nav_gyro.dial_roll>
+  <rte.ui.nav_gyro.clamping>CLAMPING...</rte.ui.nav_gyro.clamping>
+  <rte.ui.nav_gyro.slip>GIMBAL SLIP</rte.ui.nav_gyro.slip>
   <rte.ui.nav_gyro.lock_ok>LOCK GIMBAL [OK]</rte.ui.nav_gyro.lock_ok>
   <rte.ui.nav_gyro.lock>LOCK GIMBAL</rte.ui.nav_gyro.lock>
 
   <!-- 5.2 Navigation Terminal: Sonar Triangulation (NavAlignCoordinatesMinigame) -->
   <rte.ui.nav_coord.echoes>T1:{0}ms | T2:{1}ms</rte.ui.nav_coord.echoes>
   <rte.ui.nav_coord.status>c={0:0}m/s d=c·Δt/2</rte.ui.nav_coord.status>
+  <rte.ui.nav_coord.lock>LOCK FIX</rte.ui.nav_coord.lock>
 
   <!-- 5.2 Navigation Terminal: IC Soldering (NavReconnectComponentsMinigame) -->
-  <rte.ui.nav_comp.status>EUTECTIC: 185-225°C</rte.ui.nav_comp.status>
-  <rte.ui.nav_comp.hint>SCROLL/Q-E: ROTATE NOTCH | HOLD: SOLDER</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.status>EUTECTIC: 183-228°C</rte.ui.nav_comp.status>
+  <rte.ui.nav_comp.hint>SCROLL/Q-E: ROTATE | HOLD: SOLDER</rte.ui.nav_comp.hint>
+  <rte.ui.nav_comp.hint_fine>FINE HEAT (SHIFT) | 183-228°C</rte.ui.nav_comp.hint_fine>
   <rte.ui.nav_comp.socket>SOCKET U{0}</rte.ui.nav_comp.socket>
+  <rte.ui.nav_comp.overheat_bar>TOO HOT!</rte.ui.nav_comp.overheat_bar>
+  <rte.ui.nav_comp.release_bar>RELEASE NOW!</rte.ui.nav_comp.release_bar>
+  <rte.ui.nav_comp.status_release>EUTECTIC LOCK: RELEASE!</rte.ui.nav_comp.status_release>
+  <rte.ui.nav_comp.status_overheat>OVERHEAT! RE-SOLDER</rte.ui.nav_comp.status_overheat>
+  <rte.ui.nav_comp.status_trip>THERMAL TRIP!</rte.ui.nav_comp.status_trip>
+  <rte.ui.nav_comp.status_wrong_sock>WRONG SOCKET</rte.ui.nav_comp.status_wrong_sock>
+  <rte.ui.nav_comp.status_hold_more>HOLD LONGER</rte.ui.nav_comp.status_hold_more>
+  <rte.ui.nav_comp.status_align>ROTATE FIRST (Q/E)</rte.ui.nav_comp.status_align>
+  <rte.ui.nav_comp.status_done>JOINTS VERIFIED [OK]</rte.ui.nav_comp.status_done>
+  <rte.ui.nav_comp.status_fail>BOARD DAMAGED</rte.ui.nav_comp.status_fail>
+  <rte.ui.nav_comp.lbl_ready>READY</rte.ui.nav_comp.lbl_ready>
+  <rte.ui.nav_comp.lbl_rotate>ROTATE</rte.ui.nav_comp.lbl_rotate>
 
   <!-- 5.3 Power Distributor: Three-Phase Busbar (DistReconnectWiresMinigame) -->
   <rte.ui.dist_wire.in_bus>IN BUS</rte.ui.dist_wire.in_bus>
@@ -116,6 +135,7 @@
 
   <!-- 5.3 Power Distributor: Torque Wrench (DistTightenTerminalsMinigame) -->
   <rte.ui.dist_term.status>LUGS:{0}/4 | T{1}: {2:0}-{3:0}N·m</rte.ui.dist_term.status>
+  <rte.ui.dist_term.complete>CROSS ORDER: 1 &gt; 3 &gt; 2 &gt; 4 (COMPLETE)</rte.ui.dist_term.complete>
   <rte.ui.dist_term.target_lug>TARGET T{0}: {1:0.0} - {2:0.0} N·m</rte.ui.dist_term.target_lug>
   <rte.ui.dist_term.click>CLICK!</rte.ui.dist_term.click>
 
@@ -146,18 +166,37 @@
 
   <!-- 5.8 Oxygen Generator: O2 / N2 Gas Mix (O2CalibrateMixMinigame) -->
   <rte.ui.o2_mix.o2>CABIN O2: {0:0.0}% (TARGET 21.0%)</rte.ui.o2_mix.o2>
-  <rte.ui.o2_mix.h2>HYDROGEN H2: {0:0.1}% (LIM &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.o2_short>O2: {0:0.0}% (21.0%)</rte.ui.o2_mix.o2_short>
+  <rte.ui.o2_mix.o2_ok>O2: {0:0.0}% [OK]</rte.ui.o2_mix.o2_ok>
+  <rte.ui.o2_mix.h2>HYDROGEN H2: {0:0.0}% (LIM &lt;4.0%)</rte.ui.o2_mix.h2>
+  <rte.ui.o2_mix.h2_short>H2: {0:0.0}% (&lt; 4.0%)</rte.ui.o2_mix.h2_short>
+  <rte.ui.o2_mix.h2_hazard>H2: {0:0.0}% [HAZARD]</rte.ui.o2_mix.h2_hazard>
   <rte.ui.o2_mix.current>CURRENT</rte.ui.o2_mix.current>
   <rte.ui.o2_mix.diluent>DILUENT</rte.ui.o2_mix.diluent>
   <rte.ui.o2_mix.recomb_on>H2 RECOMBINER: ON</rte.ui.o2_mix.recomb_on>
   <rte.ui.o2_mix.recomb_off>H2 RECOMBINER: OFF</rte.ui.o2_mix.recomb_off>
+  <rte.ui.o2_mix.recomb_short>H2 RECOMB</rte.ui.o2_mix.recomb_short>
+  <rte.ui.o2_mix.recomb_tiny>RECOMB</rte.ui.o2_mix.recomb_tiny>
   <rte.ui.o2_mix.release_ok>RELEASE MIX [OK]</rte.ui.o2_mix.release_ok>
   <rte.ui.o2_mix.release>RELEASE MIX</rte.ui.o2_mix.release>
+  <rte.ui.o2_mix.fault_both>O2 &amp; H2 OUT OF RANGE</rte.ui.o2_mix.fault_both>
+  <rte.ui.o2_mix.fault_h2>H2 HAZARD! (&gt;= 4.0%)</rte.ui.o2_mix.fault_h2>
+  <rte.ui.o2_mix.fault_low>O2 TOO LOW</rte.ui.o2_mix.fault_low>
+  <rte.ui.o2_mix.fault_high>O2 TOO HIGH</rte.ui.o2_mix.fault_high>
+  <rte.ui.o2_mix.hint>DRAG/SCROLL DIALS | SHIFT: FINE</rte.ui.o2_mix.hint>
+  <rte.ui.o2_mix.hint_fine>FINE STEP (SHIFT) | 1 UNIT</rte.ui.o2_mix.hint_fine>
+  <rte.ui.o2_mix.hint_ready>MIX BALANCED | RELEASE READY</rte.ui.o2_mix.hint_ready>
+  <rte.ui.o2_mix.status_done>MIX LOCKED [OK]</rte.ui.o2_mix.status_done>
+  <rte.ui.o2_mix.status_fail>VENT FAILURE</rte.ui.o2_mix.status_fail>
 
   <!-- 5.8 Oxygen Generator: High-Pressure Sealing (O2SealLeaksMinigame) -->
   <rte.ui.o2_seal.status_init>STEP 1: PREPARE GASKET</rte.ui.o2_seal.status_init>
   <rte.ui.o2_seal.status_test>LEAK TEST: {0:0.0}/20b</rte.ui.o2_seal.status_test>
   <rte.ui.o2_seal.status_prog>GASKET:{0}/3 | BOLTS:{1}/4</rte.ui.o2_seal.status_prog>
+  <rte.ui.o2_seal.st_scrape>SCRAPE: {0}/{1}</rte.ui.o2_seal.st_scrape>
+  <rte.ui.o2_seal.st_clean>CLEAN: {0}/{1}</rte.ui.o2_seal.st_clean>
+  <rte.ui.o2_seal.st_ptfe>SEAT PTFE RING</rte.ui.o2_seal.st_ptfe>
+  <rte.ui.o2_seal.st_bolts>TORQUE: {0}/4</rte.ui.o2_seal.st_bolts>
   <rte.ui.o2_seal.prep_0>1. SCRAPE OLD GASKET</rte.ui.o2_seal.prep_0>
   <rte.ui.o2_seal.prep_1>2. DEGREASE FLANGE (O2)</rte.ui.o2_seal.prep_1>
   <rte.ui.o2_seal.prep_2>3. SEAT PTFE RING</rte.ui.o2_seal.prep_2>
@@ -165,6 +204,25 @@
   <rte.ui.o2_seal.cross>CROSS</rte.ui.o2_seal.cross>
   <rte.ui.o2_seal.testing>TESTING 20 BAR ({0:0.0}/1.5s)...</rte.ui.o2_seal.testing>
   <rte.ui.o2_seal.test_btn>LEAK TEST (20 BAR)</rte.ui.o2_seal.test_btn>
+  <rte.ui.o2_seal.hint_scrape>HOLD &amp; SCRAPE OLD GASKET ({0})</rte.ui.o2_seal.hint_scrape>
+  <rte.ui.o2_seal.hint_clean>HOLD &amp; SPRAY OIL RESIDUE ({0})</rte.ui.o2_seal.hint_clean>
+  <rte.ui.o2_seal.hint_ptfe_move>MOVE PTFE RING TO FLANGE</rte.ui.o2_seal.hint_ptfe_move>
+  <rte.ui.o2_seal.hint_ptfe_click>CLICK TO SEAT PTFE RING</rte.ui.o2_seal.hint_ptfe_click>
+  <rte.ui.o2_seal.hint_cross>HOLD ANY BOLT (CROSS ORDER)</rte.ui.o2_seal.hint_cross>
+  <rte.ui.o2_seal.hint_opp>HOLD OPPOSITE BOLT TO TORQUE</rte.ui.o2_seal.hint_opp>
+  <rte.ui.o2_seal.hint_valve>HOLD VALVE TO 20 BAR</rte.ui.o2_seal.hint_valve>
+  <rte.ui.o2_seal.hint_release>IN GREEN! RELEASE VALVE TO LOCK</rte.ui.o2_seal.hint_release>
+  <rte.ui.o2_seal.hint_over>OVERPRESSURE! RELEASE VALVE</rte.ui.o2_seal.hint_over>
+  <rte.ui.o2_seal.hint_scan>ISOLATED | CHECKING FOR LEAKS</rte.ui.o2_seal.hint_scan>
+  <rte.ui.o2_seal.msg_center_ptfe>CLICK ON FLANGE TO SEAT PTFE</rte.ui.o2_seal.msg_center_ptfe>
+  <rte.ui.o2_seal.msg_low_press>HOLD VALVE TO 20 BAR</rte.ui.o2_seal.msg_low_press>
+  <rte.ui.o2_seal.msg_overpress>OVERPRESSURE! VENTED</rte.ui.o2_seal.msg_overpress>
+  <rte.ui.o2_seal.status_cross_fault>CROSS PATTERN! OPPOSITE BOLT</rte.ui.o2_seal.status_cross_fault>
+  <rte.ui.o2_seal.status_done>SEAL VERIFIED [OK]</rte.ui.o2_seal.status_done>
+  <rte.ui.o2_seal.status_fail>SEAL FAILED</rte.ui.o2_seal.status_fail>
+  <rte.ui.o2_seal.v_lock>LOCKED</rte.ui.o2_seal.v_lock>
+  <rte.ui.o2_seal.v_open>OPEN</rte.ui.o2_seal.v_open>
+  <rte.ui.o2_seal.v_shut>VALVE</rte.ui.o2_seal.v_shut>
 
   <!-- 5.9 Nuclear Reactor: Core Sensor Grid (ReactorMinesweeperMinigame) -->
   <rte.ui.rx_minesweeper.header>MINESWEEPER</rte.ui.rx_minesweeper.header>

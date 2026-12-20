@@ -142,7 +142,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
 
         public override void OnKeyDown(Keys key)
         {
-            if (key == Keys.Space || key == Keys.Enter)
+            if (key == Keys.Space)
             {
                 AttemptCouplingLock();
             }

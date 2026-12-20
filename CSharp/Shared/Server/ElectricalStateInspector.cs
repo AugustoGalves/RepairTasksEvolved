@@ -14,42 +14,18 @@ namespace RepairTasksEvolved.Server
                 return false;
             }
 
-            Reactor? reactor = item.GetComponent<Reactor>();
-            if (reactor != null)
+            if (item.GetComponent<Reactor>() is Reactor reactor)
             {
-                if (reactor.FissionRate > 1.0f || reactor.Voltage > LiveVoltageThreshold)
-                {
-                    return true;
-                }
+                return !MathUtils.NearlyEqual(reactor.CurrPowerConsumption, 0.0f, LiveVoltageThreshold);
             }
 
-            PowerContainer? battery = item.GetComponent<PowerContainer>();
-            if (battery != null)
+            if (item.GetComponent<Powered>() is Powered powered)
             {
-                if (battery.Charge > 0.05f || battery.Voltage > LiveVoltageThreshold)
-                {
-                    return true;
-                }
+                return powered.Voltage >= LiveVoltageThreshold;
             }
 
-            PowerTransfer? transfer = item.GetComponent<PowerTransfer>();
-            if (transfer != null)
-            {
-                if (transfer.Voltage > LiveVoltageThreshold || (transfer.HasPower && transfer.PowerLoad > 0.1f))
-                {
-                    return true;
-                }
-            }
-
-            foreach (Powered powered in item.GetComponents<Powered>())
-            {
-                if (powered.Voltage > LiveVoltageThreshold)
-                {
-                    return true;
-                }
-            }
-
-            return false;
+            // Espelha Repairable.CheckCharacterSuccess: sem componente Powered, não há isenção de item desenergizado.
+            return true;
         }
     }
 }

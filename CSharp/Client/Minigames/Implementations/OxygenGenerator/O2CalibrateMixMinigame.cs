@@ -21,17 +21,31 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private const float H2LimitPct = 4.0f;
         private const float H2GaugeMax = 8.0f;
 
-        private const int MaxTexWidth = 640;
-        private const int MaxTexHeight = 360;
-        private const int MinTexSize = 24;
+        private const float DialBezelFactor = 1.18f;
+        private const float SuccessAnimDuration = 0.42f;
+        private const float FailAnimDuration = 0.52f;
+        private const float ShakeDuration = 0.38f;
 
-        // Cache estático double-buffered: nunca chama SetData() na textura enfileirada no SpriteBatch.
-        private static GraphicsDevice _consoleDevice;
-        private static readonly Texture2D[] _consoleTextures = new Texture2D[2];
-        private static Color[] _consolePixels;
-        private static int _consoleTexW;
-        private static int _consoleTexH;
-        private static int _consoleBufIndex;
+        // Cores neutras fiéis ao style.xml e ao acabamento vanilla do botão REPARAR.
+        private static readonly Color VanillaFrameColor = new Color(255, 255, 255, 242);
+        private static readonly Color ButtonTextDark = new Color(18, 26, 26, 255);
+        private static readonly Color BtnNormalSurface = new Color(172, 184, 178, 248);
+        private static readonly Color BtnHoverSurface = new Color(200, 212, 206, 255);
+        private static readonly Color BtnPressedSurface = new Color(132, 144, 138, 255);
+        private static readonly Color BtnRimGreen = new Color(115, 165, 130, 125);
+        private static readonly Color BtnRimRose = new Color(165, 118, 122, 115);
+
+        private static readonly Color MutedReadySage = new Color(132, 172, 142, 255);
+        private static readonly Color MutedFailRed = new Color(200, 74, 68, 255);
+        private static readonly Color ControlActiveTint = Color.Lerp(VanillaFrameColor, GUIStyle.Green, 0.16f);
+        private static readonly Color ControlHazardTint = Color.Lerp(VanillaFrameColor, GUIStyle.Red, 0.24f);
+
+        private static readonly Color PipeOuterDark = new Color(14, 18, 18, 245);
+        private static readonly Color PipeBevelHighlight = new Color(102, 112, 108, 165);
+        private static readonly Color PipeBevelShadow = new Color(12, 16, 16, 230);
+        private static readonly Color PipeInnerIdle = new Color(20, 25, 25, 255);
+        private static readonly Color PipeFlangeCol = new Color(92, 102, 100, 255);
+        private static readonly Color DiluentPulseCol = new Color(216, 168, 92, 255);
 
         private float _cellCurrentA;
         private float _diluentFlowLpm;
@@ -44,30 +58,41 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private float _displayH2;
         private float _recombVisual;
 
-        // Fases contínuas de fluxo nos dutos (evita saltos ao girar os dials).
+        // Fases contínuas de fluxo nos dutos (evita saltos ao girar os dials ou no contrafluxo).
         private float _o2FlowPhase;
         private float _dilFlowPhase;
         private float _scrubPhase;
 
         private readonly Vector2[] _dialCenters = new Vector2[2];
-        private Vector2 _chamberCenter;
+        private readonly Rectangle[] _dialReadoutRects = new Rectangle[2];
+        private Vector2 _junctionCenter;
         private float _dialRadius;
-        private float _chamberRadius;
+        private float _dialOuterRadius;
 
-        private Rectangle _consoleRect = Rectangle.Empty;
-        private Rectangle _consoleInner = Rectangle.Empty;
-        private Rectangle _o2BarRect = Rectangle.Empty;
-        private Rectangle _h2BarRect = Rectangle.Empty;
-        private Rectangle _recombBtn = Rectangle.Empty;
-        private Rectangle _recombTextRect = Rectangle.Empty;
-        private Rectangle _recombPillRect = Rectangle.Empty;
-        private Rectangle _lockBtn = Rectangle.Empty;
         private Rectangle _lastCanvasRect = Rectangle.Empty;
+        private Rectangle _consoleRect = Rectangle.Empty;
+        private Rectangle _telemetryRect = Rectangle.Empty;
+        private Rectangle _topDividerRect = Rectangle.Empty;
+        private Rectangle _manifoldRect = Rectangle.Empty;
+        private Rectangle _bottomDividerRect = Rectangle.Empty;
+        private Rectangle _controlsRect = Rectangle.Empty;
+
+        private Rectangle _o2LabelRect = Rectangle.Empty;
+        private Rectangle _o2BarRect = Rectangle.Empty;
+        private Rectangle _h2LabelRect = Rectangle.Empty;
+        private Rectangle _h2BarRect = Rectangle.Empty;
+        private bool _inlineBarLabels;
+
+        private Rectangle _recombBtn = Rectangle.Empty;
+        private Rectangle _recombSwitchRect = Rectangle.Empty;
+        private Rectangle _recombTextRect = Rectangle.Empty;
+        private Rectangle _lockBtn = Rectangle.Empty;
 
         private int _hoveredDial = -1;
         private bool _hoverRecomb;
         private bool _hoverLock;
         private bool _wasReady;
+        private bool _fineMode;
 
         private float _elapsed;
         private float _faultFlashTimer;
@@ -77,50 +102,59 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private bool _isEnding;
         private bool _endIsSuccess;
 
-        private int _maxAttempts;
-        private int _attemptsLeft;
+        // Strings localizadas fixas em cache (evita lookup T() a cada frame).
+        private string _txtHint = string.Empty;
+        private string _txtHintFine = string.Empty;
+        private string _txtHintReady = string.Empty;
+        private string _txtStatusDone = string.Empty;
+        private string _txtStatusFail = string.Empty;
+        private string _txtFaultBoth = string.Empty;
+        private string _txtFaultH2 = string.Empty;
+        private string _txtFaultLow = string.Empty;
+        private string _txtFaultHigh = string.Empty;
+        private string _txtCurrentLabel = string.Empty;
+        private string _txtDiluentLabel = string.Empty;
+        private string _txtRecombOn = string.Empty;
+        private string _txtRecombOff = string.Empty;
+        private string _txtRecombShort = string.Empty;
+        private string _txtRecombTiny = string.Empty;
+        private string _txtRelease = string.Empty;
+        private string _txtReleaseOk = string.Empty;
 
-        // Caches de texto (evita alocação de strings a cada frame).
+        // Caches de texto dinâmico e escalas (evita alocação e MeasureString por frame).
         private int _lastO2Tenths = int.MinValue;
         private int _lastH2Tenths = int.MinValue;
         private int _lastCellInt = int.MinValue;
         private int _lastDilInt = int.MinValue;
         private int _lastTextFlags = -1;
-        private string _o2Text = "";
-        private string _h2Text = "";
-        private string _currentValText = "";
-        private string _diluentValText = "";
-        private string _transientMsg = "";
+
+        private string _o2Text = string.Empty;
+        private string _h2Text = string.Empty;
+        private string _currentValText = string.Empty;
+        private string _diluentValText = string.Empty;
+        private string _transientMsg = string.Empty;
         private float _transientTimer;
 
-        // Cache de invalidação da textura SDF.
-        private bool _consoleDirty = true;
-        private int _lastRenderFlags = -1;
-        private float _lastRenderAnimTime;
-        private float _lastRenderO2;
-        private float _lastRenderH2;
-        private float _lastRenderCellA;
-        private float _lastRenderDil;
-        private float _lastRenderRecomb;
+        private float _o2Scale = 0.6f;
+        private float _h2Scale = 0.6f;
+        private Vector2 _o2PillSize = Vector2.Zero;
+        private Vector2 _h2PillSize = Vector2.Zero;
+        private float _currentValScale = 0.9f;
+        private float _diluentValScale = 0.9f;
 
-        // Paleta limpa de painel de controle submarino (alto contraste, sem ruído).
-        private static readonly Vector3 PanelCenter = new(13f, 28f, 36f);
-        private static readonly Vector3 PanelEdge = new(8f, 17f, 23f);
-        private static readonly Vector3 RecessBg = new(7f, 13f, 18f);
-        private static readonly Vector3 PipeIdle = new(24f, 44f, 54f);
-        private static readonly Vector3 SteelEdge = new(62f, 82f, 94f);
-        private static readonly Vector3 KnobTop = new(44f, 56f, 66f);
-        private static readonly Vector3 KnobBot = new(20f, 26f, 33f);
-        private static readonly Vector3 DiluentStream = new(118f, 176f, 204f);
+        private int _lastHeaderKey = -1;
+        private string _cachedHeaderText = string.Empty;
+        private float _cachedHeaderScale = 0.6f;
 
-        private static readonly Vector3 ColNominal = new(78f, 224f, 142f);
-        private static readonly Vector3 ColCyan = new(78f, 204f, 230f);
-        private static readonly Vector3 ColAmber = new(244f, 182f, 68f);
-        private static readonly Vector3 ColRed = new(236f, 84f, 76f);
+        private int _lastRecombW = -1;
+        private bool _lastRecombOn;
+        private string _cachedRecombLabel = string.Empty;
+        private float _cachedRecombScale = 0.6f;
 
-        private static readonly Color PipEmptyCol = new(40, 54, 64, 210);
-        private static readonly Color ShadowTextCol = new(4, 8, 12, 230);
-        private static readonly Color FaultRed = new(236, 84, 76);
+        private int _lastLockW = -1;
+        private bool _lastLockReady;
+        private string _cachedLockLabel = string.Empty;
+        private float _cachedLockScale = 0.6f;
 
         private float O2Tolerance => MathHelper.Lerp(0.8f, 1.4f, Context.EffectiveSkillFactor);
 
@@ -142,9 +176,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             }
         }
 
-        private bool IsO2Ok => MathF.Abs(O2Percent - TargetO2Pct) <= O2Tolerance;
-        private bool IsH2Safe => H2Percent < H2LimitPct;
-        private bool IsMixReady => IsO2Ok && IsH2Safe;
+        private bool IsMixReady
+        {
+            get
+            {
+                EvaluateMix(out bool o2Ok, out bool h2Safe);
+                return o2Ok && h2Safe;
+            }
+        }
+
+        private void EvaluateMix(out bool o2Ok, out bool h2Safe)
+        {
+            o2Ok = MathF.Abs(O2Percent - TargetO2Pct) <= O2Tolerance;
+            h2Safe = H2Percent < H2LimitPct;
+        }
 
         protected override void OnInitialize()
         {
@@ -162,10 +207,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _dilFlowPhase = 0f;
             _scrubPhase = 0f;
 
+            _lastCanvasRect = Rectangle.Empty;
             _hoveredDial = -1;
             _hoverRecomb = false;
             _hoverLock = false;
             _wasReady = IsMixReady;
+            _fineMode = false;
 
             _elapsed = 0f;
             _faultFlashTimer = 0f;
@@ -174,28 +221,53 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _endTimer = 0f;
             _isEnding = false;
             _endIsSuccess = false;
-            _transientMsg = "";
+            _transientMsg = string.Empty;
             _transientTimer = 0f;
-
-            _maxAttempts = Context.EffectiveSkillFactor >= 0.50f ? 3 : 2;
-            _attemptsLeft = _maxAttempts;
 
             _lastO2Tenths = int.MinValue;
             _lastH2Tenths = int.MinValue;
             _lastCellInt = int.MinValue;
             _lastDilInt = int.MinValue;
             _lastTextFlags = -1;
-            _consoleDirty = true;
+            InvalidateTextScaleCaches();
 
+            CacheLocalizedStrings();
             UpdateTextCaches();
+        }
+
+        private void CacheLocalizedStrings()
+        {
+            _txtHint = T("rte.ui.o2_mix.hint", "DRAG/SCROLL DIALS | SHIFT: FINE");
+            _txtHintFine = T("rte.ui.o2_mix.hint_fine", "FINE STEP (SHIFT) | 1 UNIT");
+            _txtHintReady = T("rte.ui.o2_mix.hint_ready", "MIX BALANCED | RELEASE READY");
+            _txtStatusDone = T("rte.ui.o2_mix.status_done", "MIX LOCKED [OK]");
+            _txtStatusFail = T("rte.ui.o2_mix.status_fail", "VENT FAILURE");
+            _txtFaultBoth = T("rte.ui.o2_mix.fault_both", "O2 & H2 OUT OF RANGE");
+            _txtFaultH2 = T("rte.ui.o2_mix.fault_h2", "H2 HAZARD! (>= 4.0%)");
+            _txtFaultLow = T("rte.ui.o2_mix.fault_low", "O2 TOO LOW");
+            _txtFaultHigh = T("rte.ui.o2_mix.fault_high", "O2 TOO HIGH");
+            _txtCurrentLabel = T("rte.ui.o2_mix.current", "CURRENT");
+            _txtDiluentLabel = T("rte.ui.o2_mix.diluent", "DILUENT");
+            _txtRecombOn = T("rte.ui.o2_mix.recomb_on", "H2 RECOMBINER: ON");
+            _txtRecombOff = T("rte.ui.o2_mix.recomb_off", "H2 RECOMBINER: OFF");
+            _txtRecombShort = T("rte.ui.o2_mix.recomb_short", "H2 RECOMB");
+            _txtRecombTiny = T("rte.ui.o2_mix.recomb_tiny", "RECOMB");
+            _txtRelease = T("rte.ui.o2_mix.release", "RELEASE MIX");
+            _txtReleaseOk = T("rte.ui.o2_mix.release_ok", "RELEASE MIX [OK]");
+        }
+
+        private void InvalidateTextScaleCaches()
+        {
+            _lastHeaderKey = -1;
+            _lastRecombW = -1;
+            _lastLockW = -1;
         }
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            float dt = Math.Clamp(deltaTime, 0f, 0.1f);
+            float dt = float.IsFinite(deltaTime) ? Math.Clamp(deltaTime, 0f, 0.1f) : 0f;
             _elapsed += dt;
 
-            _lastCanvasRect = canvasRect;
             UpdateLayout(canvasRect);
 
             if (_faultFlashTimer > 0f) _faultFlashTimer = MathF.Max(0f, _faultFlashTimer - dt);
@@ -204,21 +276,27 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             if (_transientTimer > 0f)
             {
                 _transientTimer = MathF.Max(0f, _transientTimer - dt);
-                if (_transientTimer <= 0f) _transientMsg = "";
+                if (_transientTimer <= 0f) _transientMsg = string.Empty;
             }
 
             if (!_isEnding)
             {
+                _fineMode = IsFineMode();
                 UpdateDialDrag(mousePos, StepDial);
                 UpdateHoverState(mousePos);
             }
             else
             {
-                _endTimer -= dt;
+                _fineMode = false;
+                _hoveredDial = -1;
+                _hoverRecomb = false;
+                _hoverLock = false;
+                _endTimer = MathF.Max(0f, _endTimer - dt);
                 if (_endTimer <= 0f)
                 {
                     if (_endIsSuccess) CompleteSuccess();
                     else CompleteFailure();
+                    return;
                 }
             }
 
@@ -231,14 +309,27 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _displayH2 = SmoothTo(_displayH2, H2Percent, h2Alpha, 0.01f);
             _recombVisual = SmoothTo(_recombVisual, _recombinerOn ? 1f : 0f, 1f - MathF.Exp(-18f * dt), 0.004f);
 
-            // Fases contínuas para os pulsos de gás nos dutos.
-            float normA = (_displayCellA - CellMinA) / (CellMaxA - CellMinA);
-            float normD = (_displayDiluent - DiluentMinLpm) / (DiluentMaxLpm - DiluentMinLpm);
-            _o2FlowPhase = (_o2FlowPhase + dt * (0.35f + 1.15f * normA)) % 1f;
-            _dilFlowPhase = (_dilFlowPhase + dt * (0.35f + 1.15f * normD)) % 1f;
-            if (_recombinerOn || _recombVisual > 0.05f)
+            // Fases contínuas para os pulsos de gás (contrafluxo rápido durante a animação de falha).
+            if (_isEnding && !_endIsSuccess)
             {
-                _scrubPhase = (_scrubPhase + dt * 1.15f) % 1f;
+                float failSurge = 1.6f + 1.4f * (_faultFlashTimer / FailAnimDuration);
+                _o2FlowPhase = Wrap01(_o2FlowPhase - dt * failSurge);
+                _dilFlowPhase = Wrap01(_dilFlowPhase - dt * failSurge);
+                if (_recombinerOn || _recombVisual > 0.05f)
+                {
+                    _scrubPhase = Wrap01(_scrubPhase - dt * failSurge);
+                }
+            }
+            else
+            {
+                float normA = Math.Clamp((_displayCellA - CellMinA) / (CellMaxA - CellMinA), 0f, 1f);
+                float normD = Math.Clamp((_displayDiluent - DiluentMinLpm) / (DiluentMaxLpm - DiluentMinLpm), 0f, 1f);
+                _o2FlowPhase = (_o2FlowPhase + dt * (0.35f + 1.15f * normA)) % 1f;
+                _dilFlowPhase = (_dilFlowPhase + dt * (0.35f + 1.15f * normD)) % 1f;
+                if (_recombinerOn || _recombVisual > 0.05f)
+                {
+                    _scrubPhase = (_scrubPhase + dt * 1.15f) % 1f;
+                }
             }
 
             UpdateTextCaches();
@@ -247,10 +338,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private static float SmoothTo(float current, float target, float alpha, float epsilon)
             => MathF.Abs(target - current) <= epsilon ? target : current + (target - current) * alpha;
 
+        private static float Wrap01(float value) => value - MathF.Floor(value);
+
         private void UpdateHoverState(Vector2 mousePos)
         {
             _hoveredDial = -1;
-            float hitR = _dialRadius + S(6f);
+            float hitR = _dialOuterRadius + S(6f);
             float hitRSq = hitR * hitR;
             for (int i = 0; i < 2; i++)
             {
@@ -266,13 +359,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            _lastCanvasRect = canvasRect;
             if (_isEnding || button != MinigameMouseButton.Left) return;
             UpdateLayout(canvasRect);
 
-            if (TryBeginDialDrag(mousePos, _dialCenters, _dialRadius + S(6f)))
+            if (TryBeginDialDrag(mousePos, _dialCenters, _dialOuterRadius))
             {
-                _consoleDirty = true;
                 return;
             }
 
@@ -281,7 +372,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 _recombinerOn = !_recombinerOn;
                 Context.Audio.PlaySwitchToggle();
                 CheckLockAudioCue();
-                _consoleDirty = true;
                 return;
             }
 
@@ -293,10 +383,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         public override void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect)
         {
-            _lastCanvasRect = canvasRect;
             if (_isEnding || scrollDelta == 0) return;
             UpdateLayout(canvasRect);
-            HandleDialScroll(scrollDelta, mousePos, _dialCenters, _dialRadius + S(6f), StepDial);
+            HandleDialScroll(scrollDelta, mousePos, _dialCenters, _dialOuterRadius, StepDial);
         }
 
         protected override void OnConfirmShortcut()
@@ -304,40 +393,40 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             if (_isEnding) return;
 
             _lockPressTimer = 0.22f;
-            _consoleDirty = true;
+            _hoveredDial = -1;
+            _hoverRecomb = false;
+            _hoverLock = false;
 
-            if (IsMixReady)
+            EvaluateMix(out bool o2Ok, out bool h2Safe);
+            if (o2Ok && h2Safe)
             {
                 _isEnding = true;
                 _endIsSuccess = true;
-                _endTimer = 0.42f;
+                _endTimer = SuccessAnimDuration;
+                _lastTextFlags = -1;
                 Context.Audio.PlayBeepSuccess();
+                UpdateTextCaches();
                 return;
             }
 
-            _attemptsLeft--;
-            _faultFlashTimer = 0.60f;
-            _shakeTimer = 0.28f;
-            Context.Audio.PlayDialTick();
-
-            bool o2Ok = IsO2Ok;
-            bool h2Safe = IsH2Safe;
+            // Sem vidas extras: qualquer liberação fora da faixa falha após a animação curta.
             string reason;
-            if (!o2Ok && !h2Safe) reason = T("rte.ui.o2_mix.fault_both", "O2 & H2 OUT OF RANGE");
-            else if (!h2Safe) reason = T("rte.ui.o2_mix.fault_h2", "H2 HAZARD! (>= 4.0%)");
-            else if (O2Percent < TargetO2Pct) reason = T("rte.ui.o2_mix.fault_low", "O2 TOO LOW");
-            else reason = T("rte.ui.o2_mix.fault_high", "O2 TOO HIGH");
+            if (!o2Ok && !h2Safe) reason = _txtFaultBoth;
+            else if (!h2Safe) reason = _txtFaultH2;
+            else if (O2Percent < TargetO2Pct) reason = _txtFaultLow;
+            else reason = _txtFaultHigh;
 
+            _isEnding = true;
+            _endIsSuccess = false;
+            _endTimer = FailAnimDuration;
+            _faultFlashTimer = FailAnimDuration;
+            _shakeTimer = ShakeDuration;
             _transientMsg = reason;
-            _transientTimer = 1.0f;
+            _transientTimer = FailAnimDuration + 0.15f;
             _lastTextFlags = -1;
 
-            if (_attemptsLeft <= 0)
-            {
-                _isEnding = true;
-                _endIsSuccess = false;
-                _endTimer = 0.38f;
-            }
+            Context.Audio.PlayBuzzError();
+            UpdateTextCaches();
         }
 
         private void StepDial(int dial, int steps)
@@ -351,7 +440,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
             Context.Audio.PlayDialTick();
             CheckLockAudioCue();
-            _consoleDirty = true;
         }
 
         private void CheckLockAudioCue()
@@ -372,13 +460,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         private void UpdateTextCaches()
         {
-            int o2Tenths = (int)MathF.Round(O2Percent * 10f);
-            int h2Tenths = (int)MathF.Round(H2Percent * 10f);
+            float o2Now = O2Percent;
+            float h2Now = H2Percent;
+            bool o2Ok = MathF.Abs(o2Now - TargetO2Pct) <= O2Tolerance;
+            bool h2Safe = h2Now < H2LimitPct;
+
+            int o2Tenths = (int)MathF.Round(o2Now * 10f);
+            int h2Tenths = (int)MathF.Round(h2Now * 10f);
             int cellInt = (int)MathF.Round(_cellCurrentA);
             int dilInt = (int)MathF.Round(_diluentFlowLpm);
 
-            int flags = (IsO2Ok ? 1 : 0)
-                | (IsH2Safe ? 2 : 0)
+            int flags = (o2Ok ? 1 : 0)
+                | (h2Safe ? 2 : 0)
                 | (_recombinerOn ? 4 : 0)
                 | (_transientTimer > 0f ? 8 : 0)
                 | (_isEnding ? 16 : 0)
@@ -402,22 +495,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             float o2Val = o2Tenths * 0.1f;
             float h2Val = h2Tenths * 0.1f;
 
-            _o2Text = IsO2Ok
-                ? Tf("rte.ui.o2_mix.o2_ok", "O2: {0:0.0}%  [OK]", o2Val)
-                : Tf("rte.ui.o2_mix.o2_short", "O2: {0:0.0}%  (21.0%)", o2Val);
+            _o2Text = o2Ok
+                ? Tf("rte.ui.o2_mix.o2_ok", "O2: {0:0.0}% [OK]", o2Val)
+                : Tf("rte.ui.o2_mix.o2_short", "O2: {0:0.0}% (21.0%)", o2Val);
 
-            _h2Text = IsH2Safe
-                ? Tf("rte.ui.o2_mix.h2_short", "H2: {0:0.0}%  (< 4.0%)", h2Val)
-                : Tf("rte.ui.o2_mix.h2_hazard", "H2: {0:0.0}%  [HAZARD]", h2Val);
+            _h2Text = h2Safe
+                ? Tf("rte.ui.o2_mix.h2_short", "H2: {0:0.0}% (< 4.0%)", h2Val)
+                : Tf("rte.ui.o2_mix.h2_hazard", "H2: {0:0.0}% [HAZARD]", h2Val);
 
             _currentValText = $"{cellInt}A";
             _diluentValText = $"{dilInt} L/m";
 
             if (_isEnding)
             {
-                StatusReadout = _endIsSuccess
-                    ? T("rte.ui.o2_mix.status_done", "MIX LOCKED [OK]")
-                    : T("rte.ui.o2_mix.status_fail", "VENT FAILURE");
+                StatusReadout = _endIsSuccess ? _txtStatusDone : _txtStatusFail;
             }
             else if (_transientTimer > 0f)
             {
@@ -427,903 +518,1188 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             {
                 StatusReadout = $"O2:{o2Val:0.0}% | H2:{h2Val:0.0}%";
             }
+
+            if (_lastCanvasRect != Rectangle.Empty)
+            {
+                RefreshDynamicTextScales();
+            }
+        }
+
+        private void RefreshDynamicTextScales()
+        {
+            float labelBaseScale = Math.Clamp(0.64f * Scale, 0.52f * Scale, 0.74f * Scale);
+            float minLabelScale = 0.44f * Scale;
+
+            if (_inlineBarLabels)
+            {
+                float inlineDesired = labelBaseScale * 0.90f;
+                _o2Scale = ComputeFittedScale(_o2Text, Math.Max(20f, _o2BarRect.Width - Si(18)), inlineDesired, Math.Min(0.42f * Scale, inlineDesired));
+                _h2Scale = ComputeFittedScale(_h2Text, Math.Max(20f, _h2BarRect.Width - Si(18)), inlineDesired, Math.Min(0.42f * Scale, inlineDesired));
+                _o2PillSize = MeasureText(_o2Text, _o2Scale);
+                _h2PillSize = MeasureText(_h2Text, _h2Scale);
+            }
+            else
+            {
+                _o2Scale = ComputeFittedScale(_o2Text, Math.Max(20f, _o2LabelRect.Width - Si(4)), labelBaseScale, minLabelScale);
+                _h2Scale = ComputeFittedScale(_h2Text, Math.Max(20f, _h2LabelRect.Width - Si(4)), labelBaseScale, minLabelScale);
+                _o2PillSize = Vector2.Zero;
+                _h2PillSize = Vector2.Zero;
+            }
+
+            float valBaseScale = Math.Clamp(0.98f * Scale, 0.80f * Scale, 1.20f * Scale);
+            float minValScale = Math.Min(0.42f * Scale, valBaseScale);
+
+            _currentValScale = ComputeFittedScaleBox(
+                _currentValText,
+                Math.Max(10f, _dialReadoutRects[0].Width - Si(10)),
+                Math.Max(10f, _dialReadoutRects[0].Height - 2f),
+                valBaseScale,
+                minValScale);
+
+            _diluentValScale = ComputeFittedScaleBox(
+                _diluentValText,
+                Math.Max(10f, _dialReadoutRects[1].Width - Si(10)),
+                Math.Max(10f, _dialReadoutRects[1].Height - 2f),
+                valBaseScale,
+                minValScale);
         }
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            _lastCanvasRect = canvasRect;
             UpdateLayout(canvasRect);
 
-            Vector2 shake = Vector2.Zero;
+            int sxOff = 0;
+            int syOff = 0;
             if (_shakeTimer > 0f)
             {
-                float k = _shakeTimer / 0.28f;
-                shake = new Vector2(
-                    MathF.Sin(_elapsed * 82f) * S(2.8f) * k,
-                    MathF.Cos(_elapsed * 68f) * S(1.4f) * k);
+                float k = _shakeTimer / ShakeDuration;
+                float intensity = k * k;
+                sxOff = (int)MathF.Round(MathF.Sin(_elapsed * 88f) * S(3.2f) * intensity);
+                syOff = (int)MathF.Round(MathF.Cos(_elapsed * 72f) * S(1.6f) * intensity);
             }
-            int sxOff = (int)MathF.Round(shake.X);
-            int syOff = (int)MathF.Round(shake.Y);
+            Vector2 shakeVec = new Vector2(sxOff, syOff);
 
-            bool fineMode = IsFineMode();
-            bool ready = IsMixReady;
+            EvaluateMix(out bool o2Ok, out bool h2Safe);
+            bool ready = o2Ok && h2Safe;
+            bool failing = _isEnding && !_endIsSuccess;
+            float pulseSlow = 0.55f + 0.45f * MathF.Sin(_elapsed * 5.8f);
+            float pulseFast = 0.50f + 0.50f * MathF.Sin(_elapsed * 10.5f);
 
-            // Cabeçalho enxuto + pips de tentativa.
-            float headerScale = Math.Clamp(0.65f * Scale, 0.56f * Scale, 0.74f * Scale);
-            string hint;
-            Color hintCol;
-            if (_transientTimer > 0f)
+            // 1. Cabeçalho neutro.
+            DrawHeader(sb, canvasRect, ready);
+
+            // 2. Telemetria O2 e H2 direto sobre o fundo do modal.
+            DrawGasTelemetry(sb, sxOff, syOff, o2Ok, h2Safe, ready, failing, pulseFast);
+            DrawHorizontalDivider(sb, OffsetRect(_topDividerRect, sxOff, syOff));
+
+            // 3. Seção central minimalista: dutos em T, dials e visores digitais.
+            DrawManifoldSection(sb, shakeVec, failing);
+
+            // 4. Divisória sutil + controles inferiores (SwitchHorizontal + botão padronizado).
+            DrawHorizontalDivider(sb, OffsetRect(_bottomDividerRect, sxOff, syOff));
+            DrawBottomControls(sb, sxOff, syOff, h2Safe, ready, pulseSlow, pulseFast);
+
+            // 5. Efeitos curtos de conclusão (onda de choque + marcador X na falha).
+            if (_isEnding)
             {
-                hint = _transientMsg;
-                hintCol = FaultRed;
+                if (_endIsSuccess)
+                {
+                    DrawSuccessOverlay(sb, canvasRect);
+                }
+                else
+                {
+                    DrawFailureOverlay(sb, canvasRect, sxOff, syOff);
+                }
             }
-            else if (_isEnding)
+        }
+
+        private void DrawHeader(SpriteBatch sb, Rectangle canvasRect, bool ready)
+        {
+            int headerKey = (_transientTimer > 0f ? 1 : 0)
+                | (_isEnding ? 2 : 0)
+                | (_endIsSuccess ? 4 : 0)
+                | (ready ? 8 : 0)
+                | (_fineMode ? 16 : 0);
+
+            if (headerKey != _lastHeaderKey)
             {
-                hint = _endIsSuccess
-                    ? T("rte.ui.o2_mix.status_done", "MIX LOCKED [OK]")
-                    : T("rte.ui.o2_mix.status_fail", "VENT FAILURE");
-                hintCol = _endIsSuccess ? MinigameRenderHelpers.NominalGreen : FaultRed;
-            }
-            else if (ready)
-            {
-                hint = T("rte.ui.o2_mix.hint_ready", "MIX BALANCED  •  RELEASE READY");
-                hintCol = MinigameRenderHelpers.NominalGreen;
-            }
-            else if (fineMode)
-            {
-                hint = T("rte.ui.o2_mix.hint_fine", "FINE STEP (SHIFT)  •  1 UNIT");
-                hintCol = MinigameRenderHelpers.CyanTelemetry;
-            }
-            else
-            {
-                hint = T("rte.ui.o2_mix.hint", "DRAG/SCROLL DIALS  •  SHIFT: FINE");
-                hintCol = MinigameRenderHelpers.TextMuted;
+                _lastHeaderKey = headerKey;
+
+                if (_transientTimer > 0f) _cachedHeaderText = _transientMsg;
+                else if (_isEnding) _cachedHeaderText = _endIsSuccess ? _txtStatusDone : _txtStatusFail;
+                else if (ready) _cachedHeaderText = _txtHintReady;
+                else if (_fineMode) _cachedHeaderText = _txtHintFine;
+                else _cachedHeaderText = _txtHint;
+
+                float maxHintW = Math.Max(40f, canvasRect.Width - Si(14));
+                float baseHeaderScale = Math.Clamp(0.65f * Scale, 0.54f * Scale, 0.74f * Scale);
+                _cachedHeaderScale = ComputeFittedScale(_cachedHeaderText, maxHintW, baseHeaderScale, 0.44f * Scale);
             }
 
-            MinigameRenderHelpers.DrawLeftText(
+            // Textos sem coloração semântica.
+            DrawCrispLeftText(
                 sb,
-                hint,
-                new Vector2(canvasRect.X + Si(6), canvasRect.Y + Si(3)),
-                hintCol,
-                headerScale * 0.92f);
-
-            int pipW = Math.Max(5, Si(7));
-            int pipH = Math.Max(4, Si(4));
-            int pipGap = Math.Max(2, Si(3));
-            for (int i = 0; i < _maxAttempts; i++)
-            {
-                int px = canvasRect.Right - Si(6) - (i + 1) * pipW - i * pipGap;
-                int py = canvasRect.Y + Si(6);
-                Color pipCol = i < _attemptsLeft
-                    ? (_faultFlashTimer > 0f ? FaultRed : MinigameRenderHelpers.NominalGreen)
-                    : PipEmptyCol;
-                GUI.DrawRectangle(sb, new Rectangle(px, py, pipW, pipH), pipCol, true);
-            }
-
-            // Moldura do console SDF.
-            Rectangle drawConsole = new Rectangle(_consoleRect.X + sxOff, _consoleRect.Y + syOff, _consoleRect.Width, _consoleRect.Height);
-            Rectangle drawInner = new Rectangle(_consoleInner.X + sxOff, _consoleInner.Y + syOff, _consoleInner.Width, _consoleInner.Height);
-
-            Color borderCol = _faultFlashTimer > 0f || (_isEnding && !_endIsSuccess)
-                ? FaultRed
-                : (ready || (_isEnding && _endIsSuccess)
-                    ? MinigameRenderHelpers.NominalGreen
-                    : MinigameRenderHelpers.BorderSteel);
-
-            MinigameRenderHelpers.DrawPanelBox(sb, drawConsole, new Color(8, 17, 23, 255), borderCol, 1);
-
-            if (drawInner.Width >= MinTexSize && drawInner.Height >= MinTexSize)
-            {
-                DrawConsoleTexture(sb, drawInner);
-            }
-
-            // Textos nítidos das barras de O2 e H2.
-            float barScale = Math.Clamp(0.65f * Scale, 0.56f * Scale, 0.74f * Scale);
-            DrawShadowedCenteredText(
-                sb, _o2Text,
-                new Vector2(_o2BarRect.Center.X + sxOff, _o2BarRect.Center.Y + syOff),
-                MinigameRenderHelpers.TextPrimary, barScale);
-
-            DrawShadowedCenteredText(
-                sb, _h2Text,
-                new Vector2(_h2BarRect.Center.X + sxOff, _h2BarRect.Center.Y + syOff),
-                IsH2Safe ? MinigameRenderHelpers.TextPrimary : new Color(255, 224, 220),
-                barScale);
-
-            // Rótulos sob os dois dials (duas linhas se houver folga vertical; uma linha se compacto).
-            float valScale = Math.Clamp(_dialRadius / 28f, 0.56f, 0.76f);
-            float labelY = _dialCenters[0].Y + _dialRadius + Math.Max(10, Si(11));
-            float workBottom = _recombBtn.Y - Si(4);
-            bool twoLine = (workBottom - labelY) >= Si(11);
-
-            if (twoLine)
-            {
-                float titleY = labelY - Si(1);
-                float numY = labelY + Math.Max(9, Si(10));
-                DrawShadowedCenteredText(sb, T("rte.ui.o2_mix.current", "CURRENT"), new Vector2(_dialCenters[0].X + sxOff, titleY + syOff), MinigameRenderHelpers.TextMuted, valScale * 0.85f);
-                DrawShadowedCenteredText(sb, _currentValText, new Vector2(_dialCenters[0].X + sxOff, numY + syOff), MinigameRenderHelpers.CyanTelemetry, valScale);
-
-                DrawShadowedCenteredText(sb, T("rte.ui.o2_mix.diluent", "DILUENT"), new Vector2(_dialCenters[1].X + sxOff, titleY + syOff), MinigameRenderHelpers.TextMuted, valScale * 0.85f);
-                DrawShadowedCenteredText(sb, _diluentValText, new Vector2(_dialCenters[1].X + sxOff, numY + syOff), MinigameRenderHelpers.AmberAlert, valScale);
-            }
-            else
-            {
-                DrawShadowedCenteredText(sb, $"O2 {_currentValText}", new Vector2(_dialCenters[0].X + sxOff, labelY + syOff), MinigameRenderHelpers.CyanTelemetry, valScale * 0.94f);
-                DrawShadowedCenteredText(sb, $"DIL {_diluentValText}", new Vector2(_dialCenters[1].X + sxOff, labelY + syOff), MinigameRenderHelpers.AmberAlert, valScale * 0.94f);
-            }
-
-            // Textos dos botões inferiores (recombinador e liberação).
-            float btnScale = Math.Clamp(_recombBtn.Height / 34f, 0.56f, 0.72f);
-            string recombLabel = _recombTextRect.Width >= Si(76)
-                ? T("rte.ui.o2_mix.recomb_short", "H2 RECOMB")
-                : T("rte.ui.o2_mix.recomb_tiny", "RECOMB");
-            Color recombCol = _recombinerOn
-                ? MinigameRenderHelpers.NominalGreen
-                : (!IsH2Safe ? new Color(255, 212, 200) : MinigameRenderHelpers.TextPrimary);
-
-            DrawShadowedCenteredText(
-                sb, recombLabel,
-                new Vector2(_recombTextRect.Center.X + sxOff, _recombTextRect.Center.Y + syOff),
-                recombCol, btnScale);
-
-            string lockLabel = ready
-                ? T("rte.ui.o2_mix.release_ok", "RELEASE [OK]")
-                : T("rte.ui.o2_mix.release", "RELEASE MIX");
-            Color lockCol = ready
-                ? MinigameRenderHelpers.NominalGreen
-                : MinigameRenderHelpers.TextMuted;
-
-            DrawShadowedCenteredText(
-                sb, lockLabel,
-                new Vector2(_lockBtn.Center.X + sxOff, _lockBtn.Center.Y + syOff),
-                lockCol, btnScale);
+                _cachedHeaderText,
+                new Vector2(canvasRect.X + Si(7), canvasRect.Y + Si(3)),
+                GUIStyle.TextColorNormal,
+                _cachedHeaderScale);
         }
 
-        private static void DrawShadowedCenteredText(SpriteBatch sb, string text, Vector2 center, Color color, float scale)
+        private void DrawGasTelemetry(
+            SpriteBatch sb,
+            int sxOff,
+            int syOff,
+            bool o2Ok,
+            bool h2Safe,
+            bool ready,
+            bool failing,
+            float pulseFast)
         {
-            Vector2 snapped = new Vector2((int)MathF.Round(center.X), (int)MathF.Round(center.Y));
-            DrawCrispCenteredText(sb, text, snapped + new Vector2(1f, 1f), ShadowTextCol, scale);
-            DrawCrispCenteredText(sb, text, snapped, color, scale);
-        }
-
-        private void DrawConsoleTexture(SpriteBatch sb, Rectangle destRect)
-        {
-            GraphicsDevice gd = sb.GraphicsDevice;
-            if (gd == null || gd.IsDisposed) return;
-
-            int texW = Math.Clamp(_consoleInner.Width, MinTexSize, MaxTexWidth);
-            int texH = Math.Clamp(_consoleInner.Height, MinTexSize, MaxTexHeight);
-
-            bool recreated = EnsureConsoleTextures(gd, texW, texH);
-
-            int flags = (IsO2Ok ? 1 : 0)
-                | (IsH2Safe ? 2 : 0)
-                | (_recombinerOn ? 4 : 0)
-                | (ActiveDialIndex + 2) << 3
-                | (_hoveredDial + 2) << 6
-                | (_hoverRecomb ? 512 : 0)
-                | (_hoverLock ? 1024 : 0)
-                | (_faultFlashTimer > 0f ? 2048 : 0)
-                | (_lockPressTimer > 0f ? 4096 : 0)
-                | (_isEnding ? 8192 : 0);
-
-            bool needsRedraw = recreated
-                || _consoleDirty
-                || flags != _lastRenderFlags
-                || MathF.Abs(_displayO2 - _lastRenderO2) > 0.03f
-                || MathF.Abs(_displayH2 - _lastRenderH2) > 0.02f
-                || MathF.Abs(_displayCellA - _lastRenderCellA) > 0.05f
-                || MathF.Abs(_displayDiluent - _lastRenderDil) > 0.05f
-                || MathF.Abs(_recombVisual - _lastRenderRecomb) > 0.005f
-                || MathF.Abs(_elapsed - _lastRenderAnimTime) >= 0.016f;
-
-            if (needsRedraw)
-            {
-                _consoleBufIndex ^= 1;
-                RasterizeConsoleFrame(texW, texH);
-                _consoleTextures[_consoleBufIndex].SetData(_consolePixels);
-
-                _consoleDirty = false;
-                _lastRenderFlags = flags;
-                _lastRenderO2 = _displayO2;
-                _lastRenderH2 = _displayH2;
-                _lastRenderCellA = _displayCellA;
-                _lastRenderDil = _displayDiluent;
-                _lastRenderRecomb = _recombVisual;
-                _lastRenderAnimTime = _elapsed;
-            }
-
-            sb.Draw(_consoleTextures[_consoleBufIndex], destRect, Color.White);
-        }
-
-        private static bool EnsureConsoleTextures(GraphicsDevice gd, int texW, int texH)
-        {
-            if (_consoleDevice == gd
-                && _consoleTexW == texW
-                && _consoleTexH == texH
-                && _consoleTextures[0] != null && !_consoleTextures[0].IsDisposed
-                && _consoleTextures[1] != null && !_consoleTextures[1].IsDisposed)
-            {
-                return false;
-            }
-
-            if (_consoleTextures[0] != null && !_consoleTextures[0].IsDisposed) _consoleTextures[0].Dispose();
-            if (_consoleTextures[1] != null && !_consoleTextures[1].IsDisposed) _consoleTextures[1].Dispose();
-
-            _consoleDevice = gd;
-            _consoleTexW = texW;
-            _consoleTexH = texH;
-            _consoleTextures[0] = new Texture2D(gd, texW, texH, false, SurfaceFormat.Color);
-            _consoleTextures[1] = new Texture2D(gd, texW, texH, false, SurfaceFormat.Color);
-            _consolePixels = new Color[texW * texH];
-            _consoleBufIndex = 0;
-            return true;
-        }
-
-        private void RasterizeConsoleFrame(int w, int h)
-        {
-            float sx = w / MathF.Max(1f, _consoleInner.Width);
-            float sy = h / MathF.Max(1f, _consoleInner.Height);
-            float sAvg = 0.5f * (sx + sy);
-
-            float cx = w * 0.5f;
-            float cy = h * 0.48f;
-            float maxCorner = MathF.Sqrt(cx * cx + cy * cy);
-
-            // Barras de gás em espaço de textura.
-            float o2L = (_o2BarRect.Left - _consoleInner.Left) * sx;
-            float o2R = (_o2BarRect.Right - _consoleInner.Left) * sx;
-            float o2T = (_o2BarRect.Top - _consoleInner.Top) * sy;
-            float o2B = (_o2BarRect.Bottom - _consoleInner.Top) * sy;
-            float o2W = MathF.Max(1f, o2R - o2L);
-            float o2MidY = 0.5f * (o2T + o2B);
-            float o2HH = 0.5f * (o2B - o2T);
-
-            float h2L = (_h2BarRect.Left - _consoleInner.Left) * sx;
-            float h2R = (_h2BarRect.Right - _consoleInner.Left) * sx;
-            float h2T = (_h2BarRect.Top - _consoleInner.Top) * sy;
-            float h2B = (_h2BarRect.Bottom - _consoleInner.Top) * sy;
-            float h2W = MathF.Max(1f, h2R - h2L);
-            float h2MidY = 0.5f * (h2T + h2B);
-            float h2HH = 0.5f * (h2B - h2T);
-
             float o2Tol = O2Tolerance;
             float o2Span = O2GaugeMax - O2GaugeMin;
             float o2ValNorm = Math.Clamp((_displayO2 - O2GaugeMin) / o2Span, 0f, 1f);
             float o2TargetNorm = (TargetO2Pct - O2GaugeMin) / o2Span;
-            float o2WinMin = (TargetO2Pct - o2Tol - O2GaugeMin) / o2Span;
-            float o2WinMax = (TargetO2Pct + o2Tol - O2GaugeMin) / o2Span;
+            float o2WinMin = Math.Clamp((TargetO2Pct - o2Tol - O2GaugeMin) / o2Span, 0f, 1f);
+            float o2WinMax = Math.Clamp((TargetO2Pct + o2Tol - O2GaugeMin) / o2Span, 0f, 1f);
+
             float h2ValNorm = Math.Clamp(_displayH2 / H2GaugeMax, 0f, 1f);
             float h2LimNorm = H2LimitPct / H2GaugeMax;
 
-            bool o2Ok = IsO2Ok;
-            bool h2Safe = IsH2Safe;
-            bool ready = o2Ok && h2Safe;
+            float failFlash = failing && _faultFlashTimer > 0f
+                ? Math.Clamp(_faultFlashTimer / FailAnimDuration, 0f, 1f) * (0.55f + 0.45f * MathF.Sin(_elapsed * 38f))
+                : 0f;
 
-            Vector3 o2Col = o2Ok ? ColNominal : (_displayO2 < TargetO2Pct - o2Tol ? ColCyan : ColAmber);
-            Vector3 h2Col = h2Safe ? (ready ? ColNominal : ColCyan) : ColRed;
+            Color o2FillCol = o2Ok
+                ? GUIStyle.Green
+                : (_displayO2 < TargetO2Pct - o2Tol ? GUIStyle.Blue : GUIStyle.Orange);
+            if (!o2Ok && failFlash > 0f)
+            {
+                o2FillCol = Color.Lerp(o2FillCol, MutedFailRed, 0.72f * failFlash);
+            }
 
-            // Diais, câmara e dutos.
-            Vector2 d0C = ToTex(_dialCenters[0], sx, sy);
-            Vector2 d1C = ToTex(_dialCenters[1], sx, sy);
-            Vector2 chC = ToTex(_chamberCenter, sx, sy);
-            float dialR = _dialRadius * sAvg;
-            float sweepR = dialR + 3.2f * sAvg;
-            float chR = _chamberRadius * sAvg;
+            Color h2FillCol = h2Safe
+                ? (ready ? GUIStyle.Green : GUIStyle.Blue)
+                : Color.Lerp(GUIStyle.Red, new Color(230, 152, 138, 255), 0.25f * pulseFast);
+            if (!h2Safe && failFlash > 0f)
+            {
+                h2FillCol = Color.Lerp(h2FillCol, MutedFailRed, 0.75f * failFlash);
+            }
+
+            Rectangle o2Bar = OffsetRect(_o2BarRect, sxOff, syOff);
+            Rectangle h2Bar = OffsetRect(_h2BarRect, sxOff, syOff);
+
+            if (!DrawDeviceProgressBar(
+                sb,
+                o2Bar,
+                o2ValNorm,
+                o2FillCol,
+                o2WinMin,
+                o2WinMax,
+                GUIStyle.Green,
+                markerNorm: o2TargetNorm,
+                drawTopTriangle: true,
+                hazardPulse: failing && !o2Ok,
+                pulseFast: pulseFast))
+            {
+                DrawFallbackGuiProgressBar(sb, o2Bar, o2ValNorm, o2FillCol, o2WinMin, o2WinMax, GUIStyle.Green, o2TargetNorm, drawTopTriangle: true);
+            }
+
+            if (!DrawDeviceProgressBar(
+                sb,
+                h2Bar,
+                h2ValNorm,
+                h2FillCol,
+                h2LimNorm,
+                1.0f,
+                GUIStyle.Red,
+                markerNorm: h2LimNorm,
+                drawTopTriangle: false,
+                hazardPulse: !h2Safe,
+                pulseFast: pulseFast))
+            {
+                DrawFallbackGuiProgressBar(sb, h2Bar, h2ValNorm, h2FillCol, h2LimNorm, 1.0f, GUIStyle.Red, h2LimNorm, drawTopTriangle: false);
+            }
+
+            // Textos estritamente neutros em ambos os modos.
+            if (_inlineBarLabels)
+            {
+                DrawTextWithDarkPill(sb, _o2Text, o2Bar.Center.ToVector2(), GUIStyle.TextColorBright, _o2PillSize, _o2Scale);
+                DrawTextWithDarkPill(sb, _h2Text, h2Bar.Center.ToVector2(), GUIStyle.TextColorBright, _h2PillSize, _h2Scale);
+            }
+            else
+            {
+                Rectangle o2Lbl = OffsetRect(_o2LabelRect, sxOff, syOff);
+                Rectangle h2Lbl = OffsetRect(_h2LabelRect, sxOff, syOff);
+                DrawCrispLeftText(sb, _o2Text, new Vector2(o2Lbl.X + Si(2), o2Lbl.Y), GUIStyle.TextColorNormal, _o2Scale);
+                DrawCrispLeftText(sb, _h2Text, new Vector2(h2Lbl.X + Si(2), h2Lbl.Y), GUIStyle.TextColorNormal, _h2Scale);
+            }
+        }
+
+        private void DrawManifoldSection(SpriteBatch sb, Vector2 shakeVec, bool failing)
+        {
+            Vector2 d0 = _dialCenters[0] + shakeVec;
+            Vector2 d1 = _dialCenters[1] + shakeVec;
+            Vector2 jx = _junctionCenter + shakeVec;
+            int sxOff = (int)MathF.Round(shakeVec.X);
+            int syOff = (int)MathF.Round(shakeVec.Y);
 
             float normA = Math.Clamp((_displayCellA - CellMinA) / (CellMaxA - CellMinA), 0f, 1f);
             float normD = Math.Clamp((_displayDiluent - DiluentMinLpm) / (DiluentMaxLpm - DiluentMinLpm), 0f, 1f);
-            float cwA = MathHelper.PiOver4 + normA * (1.5f * MathF.PI);
-            float cwD = MathHelper.PiOver4 + normD * (1.5f * MathF.PI);
-            Vector2 needleA = new Vector2(-MathF.Sin(cwA), MathF.Cos(cwA));
-            Vector2 needleD = new Vector2(-MathF.Sin(cwD), MathF.Cos(cwD));
+            float failK = failing && _faultFlashTimer > 0f ? Math.Clamp(_faultFlashTimer / FailAnimDuration, 0f, 1f) : 0f;
 
-            float pipeHalfH = Math.Clamp(2.8f * sAvg, 2.2f, 4.4f);
-            float pipeLStart = d0C.X + sweepR + 1.5f * sAvg;
-            float pipeLEnd = chC.X - chR + 1.5f * sAvg;
-            float pipeRStart = chC.X + chR - 1.5f * sAvg;
-            float pipeREnd = d1C.X - sweepR - 1.5f * sAvg;
-            float pipeLSpan = MathF.Max(1f, pipeLEnd - pipeLStart);
-            float pipeRSpan = MathF.Max(1f, pipeREnd - pipeRStart);
+            // 1. Dutos metálicos horizontais se unindo em T ao ramal do recombinador.
+            float pipeThick = Math.Clamp(S(6.5f), 4.5f, 8.5f);
+            Vector2 leftPipeStart = new Vector2(d0.X + _dialOuterRadius - 2f, jx.Y);
+            Vector2 rightPipeStart = new Vector2(d1.X - _dialOuterRadius + 2f, jx.Y);
 
-            // Botões inferiores em espaço de textura.
-            float rbL = (_recombBtn.Left - _consoleInner.Left) * sx;
-            float rbR = (_recombBtn.Right - _consoleInner.Left) * sx;
-            float rbT = (_recombBtn.Top - _consoleInner.Top) * sy;
-            float rbB = (_recombBtn.Bottom - _consoleInner.Top) * sy;
-            float rbW = MathF.Max(1f, rbR - rbL);
-            float rbH = MathF.Max(1f, rbB - rbT);
-            float rbMidX = 0.5f * (rbL + rbR);
-            float rbMidY = 0.5f * (rbT + rbB);
+            float scBotY = _recombBtn.Top + syOff + 1f;
+            float scTargetX = MathF.Min(jx.X, _recombBtn.Center.X + sxOff + _recombBtn.Width * 0.16f);
+            float scMidY = Math.Clamp(
+                _dialReadoutRects[0].Bottom + syOff + Math.Max(5f, S(6f)),
+                jx.Y + S(12f),
+                Math.Max(jx.Y + S(12f), scBotY - S(6f)));
+            float scThick = Math.Clamp(S(4.8f), 3.6f, 6.4f);
 
-            float pillL = (_recombPillRect.Left - _consoleInner.Left) * sx;
-            float pillR = (_recombPillRect.Right - _consoleInner.Left) * sx;
-            float pillT = (_recombPillRect.Top - _consoleInner.Top) * sy;
-            float pillB = (_recombPillRect.Bottom - _consoleInner.Top) * sy;
-            float pillW = MathF.Max(1f, pillR - pillL);
-            float pillHH = 0.5f * (pillB - pillT);
-            float pillMidY = 0.5f * (pillT + pillB);
-            float knobTravel = MathF.Max(0f, pillW - pillHH * 2f);
-            float knobX = pillL + pillHH + knobTravel * _recombVisual;
+            Color o2PulseCol = failK > 0f ? Color.Lerp(GUIStyle.Blue, MutedFailRed, 0.85f * failK) : GUIStyle.Blue;
+            Color dilPulseCol = failK > 0f ? Color.Lerp(DiluentPulseCol, MutedFailRed, 0.85f * failK) : DiluentPulseCol;
+            Color scrubPulseCol = failK > 0f ? Color.Lerp(GUIStyle.Green, MutedFailRed, 0.75f * failK) : GUIStyle.Green;
 
-            float lbL = (_lockBtn.Left - _consoleInner.Left) * sx;
-            float lbR = (_lockBtn.Right - _consoleInner.Left) * sx;
-            float lbT = (_lockBtn.Top - _consoleInner.Top) * sy;
-            float lbB = (_lockBtn.Bottom - _consoleInner.Top) * sy;
-            float lbW = MathF.Max(1f, lbR - lbL);
-            float lbH = MathF.Max(1f, lbB - lbT);
-            float lbMidX = 0.5f * (lbL + lbR);
-            float lbMidY = 0.5f * (lbT + lbB);
-
-            // Duto do recombinador: desce da base da câmara até o topo do botão esquerdo.
-            float scTopY = chC.Y + chR - 1.5f * sAvg;
-            float scBotY = rbT + 1.0f * sAvg;
-            float scXEnd = MathF.Min(chC.X, rbMidX + rbW * 0.14f);
-            float scMidY = scTopY + (scBotY - scTopY) * 0.52f;
-            float scLen1 = MathF.Max(0f, scMidY - scTopY);
-            float scLen2 = MathF.Max(0f, chC.X - scXEnd);
-            float scLen3 = MathF.Max(0f, scBotY - scMidY);
-            float scTotalLen = MathF.Max(1f, scLen1 + scLen2 + scLen3);
-            float scHalfW = Math.Clamp(2.2f * sAvg, 1.8f, 3.6f);
-
-            float pulseSlow = 0.55f + 0.45f * MathF.Sin(_elapsed * 6.0f);
-            float pulseFast = 0.50f + 0.50f * MathF.Sin(_elapsed * 10.0f);
-            float hazardTint = !h2Safe ? (0.45f + 0.55f * pulseFast) : 0f;
-
-            for (int py = 0; py < h; py++)
+            if (scBotY > jx.Y + 4f)
             {
-                float y = py + 0.5f;
-                int rowOffset = py * w;
+                Vector2 p0 = new Vector2(jx.X, jx.Y);
+                Vector2 p1 = new Vector2(jx.X, scMidY);
+                Vector2 p2 = new Vector2(scTargetX, scMidY);
+                Vector2 p3 = new Vector2(scTargetX, scBotY);
 
-                for (int px = 0; px < w; px++)
+                float scrubStrength = failing ? MathF.Max(_recombVisual * 0.95f, 0.65f * failK) : _recombVisual * 0.95f;
+                DrawGasPipe(sb, p0, p1, scThick, _scrubPhase, scrubPulseCol, scrubStrength, drawStartFlange: false, drawEndFlange: false);
+                DrawGasPipe(sb, p1, p2, scThick, _scrubPhase, scrubPulseCol, scrubStrength, drawStartFlange: false, drawEndFlange: false);
+                DrawGasPipe(sb, p2, p3, scThick, _scrubPhase, scrubPulseCol, scrubStrength, drawStartFlange: false, drawEndFlange: true);
+                DrawPipeElbow(sb, p1, scThick * 0.72f);
+                DrawPipeElbow(sb, p2, scThick * 0.72f);
+            }
+
+            if (jx.X > leftPipeStart.X + 4f)
+            {
+                DrawGasPipe(sb, leftPipeStart, jx, pipeThick, _o2FlowPhase, o2PulseCol, failing ? 0.95f : (0.30f + 0.70f * normA), drawStartFlange: true, drawEndFlange: false);
+            }
+            if (rightPipeStart.X > jx.X + 4f)
+            {
+                DrawGasPipe(sb, rightPipeStart, jx, pipeThick, _dilFlowPhase, dilPulseCol, failing ? 0.95f : (0.30f + 0.70f * normD), drawStartFlange: true, drawEndFlange: false);
+            }
+
+            // Conexão em T minimalista no encontro dos três ramais.
+            if (jx.X > leftPipeStart.X + 4f || rightPipeStart.X > jx.X + 4f)
+            {
+                DrawPipeElbow(sb, jx, pipeThick * 0.78f);
+                if (failK > 0f)
                 {
-                    float x = px + 0.5f;
-                    float dxC = x - cx;
-                    float dyC = y - cy;
-                    float vig = Math.Clamp(MathF.Sqrt(dxC * dxC + dyC * dyC) / maxCorner, 0f, 1f);
-
-                    // 1. Fundo limpo com vinheta radial suave (zero scanlines / zero textura ruidosa).
-                    float r = MathHelper.Lerp(PanelCenter.X, PanelEdge.X, vig);
-                    float g = MathHelper.Lerp(PanelCenter.Y, PanelEdge.Y, vig);
-                    float b = MathHelper.Lerp(PanelCenter.Z, PanelEdge.Z, vig);
-
-                    // 2. Barra de O2 (alvo 21.0% ± tol).
-                    if (y >= o2T - 3.5f * sAvg && y <= o2B + 2.0f && x >= o2L - 2.0f && x <= o2R + 2.0f)
-                    {
-                        DrawO2BarPixel(ref r, ref g, ref b, x, y, o2L, o2W, o2T, o2MidY, o2HH, o2ValNorm, o2TargetNorm, o2WinMin, o2WinMax, o2Col, o2Ok, sAvg);
-                    }
-
-                    // 3. Barra de H2 (limite seguro < 4.0%).
-                    if (y >= h2T - 2.0f && y <= h2B + 2.0f && x >= h2L - 2.0f && x <= h2R + 2.0f)
-                    {
-                        DrawH2BarPixel(ref r, ref g, ref b, x, y, h2L, h2W, h2MidY, h2HH, h2ValNorm, h2LimNorm, h2Col, h2Safe, pulseFast, sAvg);
-                    }
-
-                    // 4. Dutos horizontais (O2 à esquerda -> câmara <- diluente à direita).
-                    if (MathF.Abs(y - chC.Y) <= pipeHalfH + 1.6f)
-                    {
-                        if (x >= pipeLStart - 1f && x <= pipeLEnd + 1f)
-                        {
-                            float dyP = MathF.Abs(y - chC.Y);
-                            DrawPipePixel(ref r, ref g, ref b, dyP, pipeHalfH, (x - pipeLStart) / pipeLSpan, _o2FlowPhase, ColCyan, 0.25f + 0.70f * normA, sAvg);
-                        }
-                        else if (x >= pipeRStart - 1f && x <= pipeREnd + 1f)
-                        {
-                            float dyP = MathF.Abs(y - chC.Y);
-                            DrawPipePixel(ref r, ref g, ref b, dyP, pipeHalfH, (pipeREnd - x) / pipeRSpan, _dilFlowPhase, DiluentStream, 0.25f + 0.65f * normD, sAvg);
-                        }
-                    }
-
-                    // 5. Duto vertical do recombinador catalítico (câmara -> botão esquerdo).
-                    if (y >= scTopY - 2f && y <= scBotY + 2f && x >= scXEnd - scHalfW - 2f && x <= chC.X + scHalfW + 2f)
-                    {
-                        float d1 = DistToSegment(x, y, chC.X, scTopY, chC.X, scMidY);
-                        float d2 = DistToSegment(x, y, chC.X, scMidY, scXEnd, scMidY);
-                        float d3 = DistToSegment(x, y, scXEnd, scMidY, scXEnd, scBotY);
-                        float dSc = MathF.Min(d1, MathF.Min(d2, d3));
-                        if (dSc <= scHalfW + 1.4f)
-                        {
-                            float sParam;
-                            if (d1 <= d2 && d1 <= d3) sParam = MathF.Max(0f, y - scTopY);
-                            else if (d2 <= d3) sParam = scLen1 + Math.Clamp(chC.X - x, 0f, scLen2);
-                            else sParam = scLen1 + scLen2 + MathF.Max(0f, y - scMidY);
-
-                            DrawPipePixel(
-                                ref r, ref g, ref b, dSc, scHalfW,
-                                sParam / scTotalLen, _scrubPhase,
-                                Vector3.Lerp(PipeIdle, ColNominal, _recombVisual),
-                                _recombVisual * 0.92f, sAvg);
-                        }
-                    }
-
-                    // 6. Câmara central de mistura + ícone SDF de status.
-                    float chdx = x - chC.X;
-                    float chdy = y - chC.Y;
-                    if (MathF.Abs(chdx) <= chR + 5f * sAvg && MathF.Abs(chdy) <= chR + 5f * sAvg)
-                    {
-                        DrawChamberPixel(ref r, ref g, ref b, chdx, chdy, chR, o2Ok, h2Safe, ready, pulseSlow, pulseFast, sAvg);
-                    }
-
-                    // 7. Diais rotativos esculpidos.
-                    float d0dx = x - d0C.X;
-                    float d0dy = y - d0C.Y;
-                    if (MathF.Abs(d0dx) <= sweepR + 5f * sAvg && MathF.Abs(d0dy) <= sweepR + 5f * sAvg)
-                    {
-                        DrawDialPixel(ref r, ref g, ref b, d0dx, d0dy, dialR, sweepR, normA, needleA, ColCyan, ActiveDialIndex == 0, _hoveredDial == 0, sAvg);
-                    }
-
-                    float d1dx = x - d1C.X;
-                    float d1dy = y - d1C.Y;
-                    if (MathF.Abs(d1dx) <= sweepR + 5f * sAvg && MathF.Abs(d1dy) <= sweepR + 5f * sAvg)
-                    {
-                        DrawDialPixel(ref r, ref g, ref b, d1dx, d1dy, dialR, sweepR, normD, needleD, ColAmber, ActiveDialIndex == 1, _hoveredDial == 1, sAvg);
-                    }
-
-                    // 8. Botão toggle do H2 Recombiner (com chave pill deslizante em SDF).
-                    if (y >= rbT - 2f && y <= rbB + 2f && x >= rbL - 2f && x <= rbR + 2f)
-                    {
-                        float bd = BoxSdf(x - rbMidX, y - rbMidY, rbW * 0.5f, rbH * 0.5f, 3.5f * sAvg);
-                        float inCov = Smooth(0.6f, -0.6f, bd);
-                        if (inCov > 0f)
-                        {
-                            Vector3 fillBase = _recombinerOn
-                                ? new Vector3(16f, 44f, 34f)
-                                : (!h2Safe ? Vector3.Lerp(new Vector3(38f, 18f, 20f), new Vector3(62f, 22f, 22f), hazardTint * 0.6f) : new Vector3(18f, 26f, 34f));
-                            if (_hoverRecomb) fillBase += new Vector3(8f, 10f, 12f);
-                            BlendPixel(ref r, ref g, ref b, fillBase.X, fillBase.Y, fillBase.Z, inCov);
-
-                            // Trilho e pino da chave pill deslizante.
-                            float pillD = BoxSdf(x - 0.5f * (pillL + pillR), y - pillMidY, pillW * 0.5f, pillHH, pillHH);
-                            float pIn = Smooth(0.55f, -0.55f, pillD);
-                            if (pIn > 0f)
-                            {
-                                Vector3 trCol = Vector3.Lerp(new Vector3(42f, 22f, 24f), new Vector3(26f, 92f, 58f), _recombVisual);
-                                BlendPixel(ref r, ref g, ref b, trCol.X, trCol.Y, trCol.Z, pIn);
-                            }
-                            float pBorder = Smooth(0.85f, 0.2f, MathF.Abs(pillD));
-                            Vector3 pBCol = Vector3.Lerp(ColRed * 0.8f, ColNominal, _recombVisual);
-                            BlendPixel(ref r, ref g, ref b, pBCol.X, pBCol.Y, pBCol.Z, pBorder * 0.85f);
-
-                            float knobR = MathF.Max(2f, pillHH - 1.8f * sAvg);
-                            float kd = MathF.Sqrt((x - knobX) * (x - knobX) + (y - pillMidY) * (y - pillMidY));
-                            if (kd <= knobR + 1.0f)
-                            {
-                                Vector3 kCol = Vector3.Lerp(ColRed, ColNominal, _recombVisual);
-                                BlendPixel(ref r, ref g, ref b, MathF.Min(255f, kCol.X + 26f), MathF.Min(255f, kCol.Y + 26f), MathF.Min(255f, kCol.Z + 22f), Smooth(knobR + 0.5f, knobR - 0.5f, kd));
-                            }
-                        }
-                        Vector3 bCol = _recombinerOn
-                            ? ColNominal
-                            : (!h2Safe ? ColRed : (_hoverRecomb ? ColCyan : SteelEdge));
-                        float bAlpha = !_recombinerOn && !h2Safe ? (0.55f + 0.45f * pulseFast) : 0.90f;
-                        BlendPixel(ref r, ref g, ref b, bCol.X, bCol.Y, bCol.Z, Smooth(1.05f, 0.25f, MathF.Abs(bd)) * bAlpha);
-                    }
-
-                    // 9. Botão industrial RELEASE MIX.
-                    if (y >= lbT - 2f && y <= lbB + 2f && x >= lbL - 2f && x <= lbR + 2f)
-                    {
-                        float bd = BoxSdf(x - lbMidX, y - lbMidY, lbW * 0.5f, lbH * 0.5f, 3.5f * sAvg);
-                        float inCov = Smooth(0.6f, -0.6f, bd);
-                        if (inCov > 0f)
-                        {
-                            Vector3 fill = ready
-                                ? Vector3.Lerp(new Vector3(16f, 48f, 35f), new Vector3(24f, 68f, 48f), pulseSlow * 0.65f)
-                                : new Vector3(16f, 24f, 30f);
-                            if (_hoverLock) fill += new Vector3(9f, 11f, 13f);
-                            if (_lockPressTimer > 0f) fill += ready ? new Vector3(18f, 30f, 20f) : new Vector3(28f, 8f, 8f);
-                            BlendPixel(ref r, ref g, ref b, fill.X, fill.Y, fill.Z, inCov);
-                        }
-                        Vector3 bCol = ready ? ColNominal : (_hoverLock ? ColAmber : SteelEdge);
-                        float bAlpha = ready ? (0.65f + 0.35f * pulseSlow) : 0.85f;
-                        BlendPixel(ref r, ref g, ref b, bCol.X, bCol.Y, bCol.Z, Smooth(1.15f, 0.25f, MathF.Abs(bd)) * bAlpha);
-                    }
-
-                    // Flash global sutil em falha.
-                    if (_faultFlashTimer > 0f)
-                    {
-                        BlendPixel(ref r, ref g, ref b, ColRed.X, ColRed.Y, ColRed.Z, (_faultFlashTimer / 0.60f) * 0.14f);
-                    }
-
-                    _consolePixels[rowOffset + px] = new Color(
-                        (byte)Math.Clamp(r, 0f, 255f),
-                        (byte)Math.Clamp(g, 0f, 255f),
-                        (byte)Math.Clamp(b, 0f, 255f),
-                        (byte)255);
+                    MinigameRenderHelpers.DrawFilledCircle(sb, jx, pipeThick * 0.45f, MutedFailRed * (0.85f * failK));
                 }
+            }
+
+            // 2. Diais analógicos nativos do mod.
+            var dialStyle = MinigameRenderHelpers.AnalogDialStyle.Default;
+            dialStyle.MajorTicks = 6;
+            dialStyle.MinorTicksPerMajor = 2;
+            dialStyle.SafeZoneStart = -1f;
+            dialStyle.SafeZoneEnd = -1f;
+            dialStyle.DangerZoneStart = 1.1f;
+            dialStyle.ShowKnurl = true;
+            dialStyle.ShowGlassHighlight = true;
+            dialStyle.ShowScrewCap = true;
+            dialStyle.ShowRustWeathering = true;
+            dialStyle.UseReferenceRedNeedle = true;
+
+            Vector2 dialJitter = GetJitter(0.30f);
+
+            MinigameRenderHelpers.DrawRotaryDial(
+                sb,
+                d0,
+                _dialRadius,
+                normA,
+                string.Empty,
+                string.Empty,
+                GUIStyle.Blue,
+                ActiveDialIndex == 0 || _hoveredDial == 0,
+                dialStyle,
+                dialJitter);
+
+            MinigameRenderHelpers.DrawRotaryDial(
+                sb,
+                d1,
+                _dialRadius,
+                normD,
+                string.Empty,
+                string.Empty,
+                GUIStyle.Orange,
+                ActiveDialIndex == 1 || _hoveredDial == 1,
+                dialStyle,
+                dialJitter);
+
+            if (ActiveDialIndex == 0 || _hoveredDial == 0)
+            {
+                Color ringCol = ActiveDialIndex == 0 ? GUIStyle.Blue : GUIStyle.TextColorNormal * 0.85f;
+                MinigameRenderHelpers.DrawCircleOutline(sb, d0 + dialJitter, _dialOuterRadius + 2f, ringCol, segments: 32, width: ActiveDialIndex == 0 ? 2 : 1);
+            }
+            if (ActiveDialIndex == 1 || _hoveredDial == 1)
+            {
+                Color ringCol = ActiveDialIndex == 1 ? GUIStyle.Orange : GUIStyle.TextColorNormal * 0.85f;
+                MinigameRenderHelpers.DrawCircleOutline(sb, d1 + dialJitter, _dialOuterRadius + 2f, ringCol, segments: 32, width: ActiveDialIndex == 1 ? 2 : 1);
+            }
+
+            // Rótulos superiores e visores digitais em cores estritamente neutras.
+            float maxDialLabelW = Math.Max(Si(58), _manifoldRect.Width * 0.28f);
+            float titleBaseScale = Math.Clamp(0.62f * Scale, 0.50f * Scale, 0.74f * Scale);
+            float topLabelY = d0.Y - _dialOuterRadius - Math.Max(9.5f, S(10.5f));
+
+            if (topLabelY >= _manifoldRect.Top + 3f)
+            {
+                DrawCrispFittedCenteredText(sb, _txtCurrentLabel, new Vector2(d0.X, topLabelY), GUIStyle.TextColorNormal, maxDialLabelW, titleBaseScale, Scale);
+                DrawCrispFittedCenteredText(sb, _txtDiluentLabel, new Vector2(d1.X, topLabelY), GUIStyle.TextColorNormal, maxDialLabelW, titleBaseScale, Scale);
+            }
+
+            DrawDigitalReadout(sb, OffsetRect(_dialReadoutRects[0], sxOff, syOff), _currentValText, GUIStyle.TextColorBright, _currentValScale);
+            DrawDigitalReadout(sb, OffsetRect(_dialReadoutRects[1], sxOff, syOff), _diluentValText, GUIStyle.TextColorBright, _diluentValScale);
+        }
+
+        private void DrawBottomControls(
+            SpriteBatch sb,
+            int sxOff,
+            int syOff,
+            bool h2Safe,
+            bool ready,
+            float pulseSlow,
+            float pulseFast)
+        {
+            // 1. Alojamento do H2 Recombiner (InnerFrameDark + texto neutro + SwitchHorizontal).
+            Rectangle drawRecomb = OffsetRect(_recombBtn, sxOff, syOff);
+            Rectangle drawSwitch = OffsetRect(_recombSwitchRect, sxOff, syOff);
+            Rectangle drawRecombTxt = OffsetRect(_recombTextRect, sxOff, syOff);
+
+            Color recombPanelTint = _recombinerOn
+                ? ControlActiveTint
+                : (!h2Safe ? Color.Lerp(VanillaFrameColor, ControlHazardTint, 0.45f + 0.45f * pulseFast) : VanillaFrameColor);
+            if (_hoverRecomb)
+            {
+                recombPanelTint = Color.Lerp(recombPanelTint, Color.White, 0.14f);
+            }
+            DrawStyledPanel(sb, drawRecomb, "InnerFrameDark", recombPanelTint);
+
+            GUIComponent.ComponentState switchState = _recombinerOn
+                ? (_hoverRecomb ? GUIComponent.ComponentState.HoverSelected : GUIComponent.ComponentState.Selected)
+                : (_hoverRecomb ? GUIComponent.ComponentState.Hover : GUIComponent.ComponentState.None);
+
+            if (!MinigameRenderHelpers.DrawStyleSpriteFit(sb, "SwitchHorizontal", drawSwitch, switchState, Color.White))
+            {
+                MinigameRenderHelpers.DrawToggleSwitch(sb, drawSwitch, _recombinerOn, GUIStyle.Green, GUIStyle.Red);
+            }
+
+            float btnScale = Math.Clamp(drawRecomb.Height / 40f, 0.56f, 0.74f);
+            if (_lastRecombW != drawRecombTxt.Width || _lastRecombOn != _recombinerOn)
+            {
+                _lastRecombW = drawRecombTxt.Width;
+                _lastRecombOn = _recombinerOn;
+                _cachedRecombLabel = drawRecombTxt.Width >= Si(124)
+                    ? (_recombinerOn ? _txtRecombOn : _txtRecombOff)
+                    : (drawRecombTxt.Width >= Si(66) ? _txtRecombShort : _txtRecombTiny);
+                _cachedRecombScale = ComputeFittedScale(_cachedRecombLabel, Math.Max(12f, drawRecombTxt.Width - 2f), btnScale, Math.Min(0.42f * Scale, btnScale));
+            }
+
+            DrawCrispCenteredText(sb, _cachedRecombLabel, drawRecombTxt.Center.ToVector2(), GUIStyle.TextColorNormal, _cachedRecombScale, shadow: true);
+
+            // 2. Botão padronizado (RepairButton / GUIButton fiel ao REPARAR vanilla).
+            Rectangle drawLock = OffsetRect(_lockBtn, sxOff, syOff);
+            DrawStandardConfirmButton(sb, drawLock, ready, btnScale, pulseSlow);
+        }
+
+        private void DrawStandardConfirmButton(
+            SpriteBatch sb,
+            Rectangle drawLock,
+            bool ready,
+            float btnScale,
+            float pulseSlow)
+        {
+            GUIComponent.ComponentState btnState = _lockPressTimer > 0f
+                ? GUIComponent.ComponentState.Pressed
+                : (_hoverLock ? GUIComponent.ComponentState.Hover : GUIComponent.ComponentState.None);
+
+            string btnStyleName = MinigameRenderHelpers.GetStyle("RepairButton") != null ? "RepairButton" : "GUIButton";
+            GUIComponentStyle? btnStyle = MinigameRenderHelpers.GetStyle(btnStyleName);
+
+            Color surfaceCol = btnStyleName == "RepairButton" && btnStyle != null
+                ? MinigameRenderHelpers.GetStateColor(btnStyle, btnState)
+                : btnState switch
+                {
+                    GUIComponent.ComponentState.Pressed => BtnPressedSurface,
+                    GUIComponent.ComponentState.Hover => BtnHoverSurface,
+                    _ => BtnNormalSurface
+                };
+
+            if (_isEnding && !_endIsSuccess)
+            {
+                float failK = _faultFlashTimer > 0f ? Math.Clamp(_faultFlashTimer / FailAnimDuration, 0f, 1f) : 0f;
+                surfaceCol = Color.Lerp(surfaceCol, MutedFailRed, 0.28f * failK);
+            }
+            else if (ready)
+            {
+                surfaceCol = Color.Lerp(surfaceCol, MutedReadySage, 0.14f + 0.08f * pulseSlow);
+            }
+
+            if (btnStyleName != "RepairButton")
+            {
+                GUI.DrawRectangle(sb, drawLock, surfaceCol, isFilled: true);
+            }
+
+            if (!MinigameRenderHelpers.DrawComponentStyle(sb, btnStyleName, drawLock, btnState, surfaceCol))
+            {
+                if (btnStyleName == "RepairButton")
+                {
+                    GUI.DrawRectangle(sb, drawLock, surfaceCol, isFilled: true);
+                }
+                GUI.DrawRectangle(sb, drawLock, MinigameRenderHelpers.BorderSteel, isFilled: false);
+            }
+
+            // Filetes sutis superior (verde) e inferior (rosado dessaturado) fiéis ao acabamento REPARAR vanilla.
+            if (drawLock.Width > 6 && drawLock.Height > 6)
+            {
+                GUI.DrawRectangle(sb, new Rectangle(drawLock.X + 2, drawLock.Y + 1, drawLock.Width - 4, 1), BtnRimGreen, isFilled: true);
+                GUI.DrawRectangle(sb, new Rectangle(drawLock.X + 2, drawLock.Bottom - 2, drawLock.Width - 4, 1), BtnRimRose, isFilled: true);
+            }
+
+            if (_lastLockW != drawLock.Width || _lastLockReady != ready)
+            {
+                _lastLockW = drawLock.Width;
+                _lastLockReady = ready;
+                _cachedLockLabel = ready ? _txtReleaseOk : _txtRelease;
+                float desiredLockScale = btnScale * 1.02f;
+                _cachedLockScale = ComputeFittedScale(_cachedLockLabel, Math.Max(12f, drawLock.Width - Si(10)), desiredLockScale, Math.Min(0.42f * Scale, desiredLockScale));
+            }
+
+            Vector2 labelCenter = drawLock.Center.ToVector2();
+            if (btnState == GUIComponent.ComponentState.Pressed)
+            {
+                labelCenter.Y += 1f;
+            }
+
+            DrawCrispCenteredText(sb, _cachedLockLabel, labelCenter, ButtonTextDark, _cachedLockScale, shadow: false);
+        }
+
+        private void DrawSuccessOverlay(SpriteBatch sb, Rectangle canvasRect)
+        {
+            float t = Math.Clamp(1f - _endTimer / SuccessAnimDuration, 0f, 1f);
+            float easeOut = 1f - MathF.Pow(1f - t, 3f);
+            float maxR = MathF.Min(canvasRect.Width, canvasRect.Height) * 0.38f;
+            float r = MathHelper.Lerp(_dialRadius * 0.40f, MathF.Max(_dialRadius * 1.15f, maxR), easeOut);
+            MinigameRenderHelpers.DrawCircleOutline(sb, _junctionCenter, r, MutedReadySage * ((1f - t) * 0.75f), segments: 32, width: 2);
+        }
+
+        private void DrawFailureOverlay(SpriteBatch sb, Rectangle canvasRect, int sxOff, int syOff)
+        {
+            float t = Math.Clamp(1f - _endTimer / FailAnimDuration, 0f, 1f);
+            float easeOut = 1f - MathF.Pow(1f - t, 3f);
+            Vector2 center = _junctionCenter + new Vector2(sxOff, syOff);
+
+            // 1. Vinheta vermelha discreta + borda dupla pulsante no perímetro do console.
+            Rectangle fxRect = OffsetRect(_consoleRect, sxOff, syOff);
+            if (fxRect.Width > 4 && fxRect.Height > 4)
+            {
+                float vigAlpha = MathF.Pow(1f - t, 1.8f) * 0.18f;
+                GUI.DrawRectangle(sb, fxRect, MutedFailRed * vigAlpha, isFilled: true);
+
+                float borderPulse = 0.5f + 0.5f * MathF.Sin(t * MathF.PI * 4f);
+                Color borderCol = MutedFailRed * ((1f - t * 0.35f) * (0.45f + 0.45f * borderPulse));
+                GUI.DrawRectangle(sb, fxRect, borderCol, isFilled: false);
+                GUI.DrawRectangle(sb, new Rectangle(fxRect.X + 1, fxRect.Y + 1, fxRect.Width - 2, fxRect.Height - 2), borderCol * 0.65f, isFilled: false);
+            }
+
+            // 2. Ondas de choque concêntricas centradas na junção em T.
+            float maxShockR = MathF.Min(canvasRect.Width, canvasRect.Height) * 0.46f;
+            float r1 = MathHelper.Lerp(_dialRadius * 0.45f, MathF.Max(_dialRadius * 1.40f, maxShockR), easeOut);
+            MinigameRenderHelpers.DrawCircleOutline(sb, center, r1, MutedFailRed * ((1f - t) * 0.85f), segments: 36, width: 2);
+
+            if (t > 0.14f)
+            {
+                float t2 = Math.Clamp((t - 0.14f) / 0.86f, 0f, 1f);
+                float easeOut2 = 1f - MathF.Pow(1f - t2, 3f);
+                float r2 = MathHelper.Lerp(_dialRadius * 0.35f, MathF.Max(_dialRadius * 1.20f, maxShockR * 0.82f), easeOut2);
+                MinigameRenderHelpers.DrawCircleOutline(sb, center, r2, MutedFailRed * ((1f - t2) * 0.55f), segments: 32, width: 2);
+            }
+
+            // 3. Marcador X circular com leve overshoot inicial.
+            float popT = Math.Clamp(t / 0.24f, 0f, 1f);
+            float popScale = popT < 0.7f
+                ? MathHelper.Lerp(0.35f, 1.14f, popT / 0.7f)
+                : MathHelper.Lerp(1.14f, 1.0f, (popT - 0.7f) / 0.3f);
+            float badgeAlpha = Math.Clamp(t / 0.08f, 0.35f, 1f);
+            float badgeR = Math.Clamp(_dialRadius * 0.56f, S(12f), S(20f)) * popScale;
+
+            MinigameRenderHelpers.DrawFilledCircle(sb, center, badgeR + 1.5f, PipeOuterDark * (0.92f * badgeAlpha));
+            MinigameRenderHelpers.DrawCircleOutline(sb, center, badgeR, MutedFailRed * badgeAlpha, segments: 24, width: 2);
+
+            float xOff = badgeR * 0.46f;
+            int xWidth = Math.Max(2, (int)MathF.Round(S(2.5f)));
+            Color xCol = MutedFailRed * badgeAlpha;
+            GUI.DrawLine(sb, new Vector2(center.X - xOff, center.Y - xOff), new Vector2(center.X + xOff, center.Y + xOff), xCol, width: xWidth);
+            GUI.DrawLine(sb, new Vector2(center.X + xOff, center.Y - xOff), new Vector2(center.X - xOff, center.Y + xOff), xCol, width: xWidth);
+        }
+
+        private static void DrawPipeElbow(SpriteBatch sb, Vector2 center, float radius)
+        {
+            MinigameRenderHelpers.DrawFilledCircle(sb, center, radius + 1.2f, PipeOuterDark);
+            MinigameRenderHelpers.DrawFilledCircle(sb, center, radius, PipeFlangeCol);
+        }
+
+        private static void DrawGasPipe(
+            SpriteBatch sb,
+            Vector2 start,
+            Vector2 end,
+            float thickness,
+            float phase,
+            Color pulseColor,
+            float intensity,
+            bool drawStartFlange,
+            bool drawEndFlange)
+        {
+            MinigameRenderHelpers.DrawPipeSegment(sb, start, end, thickness, PipeInnerIdle, PipeOuterDark);
+
+            Vector2 delta = end - start;
+            float len = delta.Length();
+            if (len < 4f) return;
+
+            Vector2 dir = delta / len;
+            Vector2 perp = new Vector2(-dir.Y, dir.X);
+
+            if (intensity > 0.04f && len >= 6f)
+            {
+                float dashLen = Math.Clamp(thickness * 1.10f, 4f, 10f);
+                float spacing = Math.Max(12f, thickness * 3.0f);
+                float wrapped = Wrap01(phase);
+                float offset = wrapped * spacing;
+                int pulseW = Math.Max(2, (int)MathF.Round(thickness * 0.46f));
+                Color coreCol = pulseColor * Math.Clamp(intensity * 0.85f, 0.15f, 0.90f);
+
+                for (float d = offset - dashLen; d < len; d += spacing)
+                {
+                    float a = Math.Clamp(d, 1f, len - 1f);
+                    float b = Math.Clamp(d + dashLen, 1f, len - 1f);
+                    if (b - a >= 2f)
+                    {
+                        GUI.DrawLine(sb, start + dir * a, start + dir * b, coreCol, width: pulseW);
+                    }
+                }
+            }
+
+            // Chanfro metálico 2.5D consistente (luz sempre vindo do topo-esquerda).
+            Vector2 edgeOffset = perp * (thickness * 0.5f + 0.5f);
+            bool horiz = MathF.Abs(dir.X) >= MathF.Abs(dir.Y);
+            Vector2 hiOff = horiz
+                ? (edgeOffset.Y < 0f ? edgeOffset : -edgeOffset)
+                : (edgeOffset.X < 0f ? edgeOffset : -edgeOffset);
+            Vector2 loOff = -hiOff;
+            GUI.DrawLine(sb, start + hiOff, end + hiOff, PipeBevelHighlight, width: 1);
+            GUI.DrawLine(sb, start + loOff, end + loOff, PipeBevelShadow, width: 1);
+
+            float fw = thickness * 0.85f;
+            if (drawStartFlange)
+            {
+                GUI.DrawLine(sb, start - perp * fw, start + perp * fw, PipeFlangeCol, width: 2);
+                GUI.DrawLine(sb, (start + dir * 2f) - perp * fw, (start + dir * 2f) + perp * fw, PipeOuterDark, width: 1);
+            }
+            if (drawEndFlange)
+            {
+                GUI.DrawLine(sb, end - perp * fw, end + perp * fw, PipeFlangeCol, width: 2);
+                GUI.DrawLine(sb, (end - dir * 2f) - perp * fw, (end - dir * 2f) + perp * fw, PipeOuterDark, width: 1);
             }
         }
 
-        private static void DrawO2BarPixel(
-            ref float r, ref float g, ref float b,
-            float x, float y,
-            float barL, float barW, float barTop, float barMidY, float barHH,
-            float valNorm, float targetNorm, float winMin, float winMax,
-            Vector3 fillCol, bool isOk, float sAvg)
+        private static void DrawDigitalReadout(SpriteBatch sb, Rectangle rect, string text, Color textColor, float scale)
         {
-            float bd = BoxSdf(x - (barL + barW * 0.5f), y - barMidY, barW * 0.5f, barHH, barHH * 0.35f);
-            float inCov = Smooth(0.6f, -0.6f, bd);
-            if (inCov > 0f)
+            if (rect.Width <= 0 || rect.Height <= 0) return;
+
+            if (!MinigameRenderHelpers.DrawComponentStyle(sb, "DigitalFrameDark", rect, GUIComponent.ComponentState.None, Color.White))
             {
-                float tn = (x - barL) / barW;
-                bool inZone = tn >= winMin && tn <= winMax;
-                Vector3 bg = inZone ? new Vector3(18f, 54f, 38f) : RecessBg;
-                BlendPixel(ref r, ref g, ref b, bg.X, bg.Y, bg.Z, inCov * 0.96f);
-
-                if (tn <= valNorm && valNorm > 0.004f)
-                {
-                    float sheen = Smooth(0.05f, 0f, valNorm - tn) * 0.25f;
-                    BlendPixel(
-                        ref r, ref g, ref b,
-                        MathF.Min(255f, fillCol.X + sheen * 85f),
-                        MathF.Min(255f, fillCol.Y + sheen * 85f),
-                        MathF.Min(255f, fillCol.Z + sheen * 85f),
-                        inCov * 0.80f);
-                }
-
-                // Bordas da janela alvo e agulha atual.
-                float dWin = MathF.Min(MathF.Abs(x - (barL + barW * winMin)), MathF.Abs(x - (barL + barW * winMax)));
-                if (dWin < 1.15f * sAvg)
-                {
-                    BlendPixel(ref r, ref g, ref b, ColNominal.X, ColNominal.Y, ColNominal.Z, Smooth(1.05f * sAvg, 0.2f, dWin) * inCov);
-                }
-
-                float dNeedle = MathF.Abs(x - (barL + barW * valNorm));
-                if (dNeedle < 1.6f * sAvg)
-                {
-                    BlendPixel(ref r, ref g, ref b, 240f, 250f, 255f, Smooth(1.25f * sAvg, 0.35f * sAvg, dNeedle) * inCov);
-                }
+                MinigameRenderHelpers.DrawPanelBox(sb, rect, new Color(16, 20, 20, 250), MinigameRenderHelpers.BorderSteel, 1);
             }
 
-            Vector3 bCol = isOk ? ColNominal : SteelEdge;
-            BlendPixel(ref r, ref g, ref b, bCol.X, bCol.Y, bCol.Z, Smooth(1.0f, 0.25f, MathF.Abs(bd)) * 0.90f);
+            Rectangle scanRect = new Rectangle(rect.X + 2, rect.Y + 2, Math.Max(1, rect.Width - 4), Math.Max(1, rect.Height - 4));
+            MinigameRenderHelpers.DrawComponentStyle(sb, "ScanLinesSeamless", scanRect, GUIComponent.ComponentState.None, Color.White * 0.14f);
 
-            // Triângulo marcador no topo apontando exatamente para 21.0%.
-            float tx = x - (barL + barW * targetNorm);
-            float ty = (barTop - y) / (3.1f * sAvg); // 0 na base da borda, 1 no topo do marcador
-            if (ty >= -0.15f && ty <= 1.1f && MathF.Abs(tx) <= 3.6f * sAvg)
+            DrawCrispCenteredText(sb, text, rect.Center.ToVector2(), textColor, scale, shadow: true);
+        }
+
+        private static void DrawHorizontalDivider(SpriteBatch sb, Rectangle rect)
+        {
+            if (rect.Width <= 0 || rect.Height <= 0) return;
+            if (!MinigameRenderHelpers.DrawComponentStyle(sb, "HorizontalLine", rect, GUIComponent.ComponentState.None, Color.White * 0.65f))
             {
-                float maxHW = MathF.Max(0f, ty) * (2.8f * sAvg);
-                float cov = Smooth(maxHW + 0.5f, maxHW - 0.5f, MathF.Abs(tx))
-                          * Smooth(-0.08f, 0.1f, ty)
-                          * Smooth(1.06f, 0.88f, ty);
-                BlendPixel(ref r, ref g, ref b, ColNominal.X, ColNominal.Y, ColNominal.Z, cov);
+                GUI.DrawRectangle(sb, rect, PipeBevelShadow, isFilled: true);
             }
         }
 
-        private static void DrawH2BarPixel(
-            ref float r, ref float g, ref float b,
-            float x, float y,
-            float barL, float barW, float barMidY, float barHH,
-            float valNorm, float limNorm,
-            Vector3 fillCol, bool isSafe, float pulseFast, float sAvg)
+        private static void DrawStyledPanel(SpriteBatch sb, Rectangle rect, string styleName, Color tint)
         {
-            float bd = BoxSdf(x - (barL + barW * 0.5f), y - barMidY, barW * 0.5f, barHH, barHH * 0.35f);
-            float inCov = Smooth(0.6f, -0.6f, bd);
-            if (inCov > 0f)
+            if (rect.Width <= 0 || rect.Height <= 0) return;
+            if (!MinigameRenderHelpers.DrawComponentStyle(sb, styleName, rect, GUIComponent.ComponentState.None, tint))
             {
-                float tn = (x - barL) / barW;
-                Vector3 bg = tn >= limNorm ? new Vector3(44f, 17f, 20f) : RecessBg;
-                BlendPixel(ref r, ref g, ref b, bg.X, bg.Y, bg.Z, inCov * 0.96f);
-
-                if (tn <= valNorm && valNorm > 0.004f)
-                {
-                    float alpha = isSafe ? 0.78f : (0.68f + 0.28f * pulseFast);
-                    BlendPixel(ref r, ref g, ref b, fillCol.X, fillCol.Y, fillCol.Z, inCov * alpha);
-                }
-
-                float dLim = MathF.Abs(x - (barL + barW * limNorm));
-                if (dLim < 1.25f * sAvg)
-                {
-                    BlendPixel(ref r, ref g, ref b, ColRed.X, ColRed.Y, ColRed.Z, Smooth(1.1f * sAvg, 0.25f, dLim) * inCov);
-                }
-
-                float dNeedle = MathF.Abs(x - (barL + barW * valNorm));
-                if (dNeedle < 1.5f * sAvg)
-                {
-                    BlendPixel(ref r, ref g, ref b, 240f, 250f, 255f, Smooth(1.2f * sAvg, 0.3f * sAvg, dNeedle) * inCov);
-                }
-            }
-
-            Vector3 bCol = isSafe ? SteelEdge : ColRed;
-            float bAlpha = isSafe ? 0.90f : (0.58f + 0.42f * pulseFast);
-            BlendPixel(ref r, ref g, ref b, bCol.X, bCol.Y, bCol.Z, Smooth(1.0f, 0.25f, MathF.Abs(bd)) * bAlpha);
-        }
-
-        private static void DrawPipePixel(
-            ref float r, ref float g, ref float b,
-            float distCenter, float halfWidth, float normPos, float phase,
-            Vector3 flowCol, float flowIntensity, float sAvg)
-        {
-            // Parede externa metálica escura.
-            float outerCov = Smooth(halfWidth + 0.65f, halfWidth - 0.35f, distCenter);
-            BlendPixel(ref r, ref g, ref b, PipeIdle.X, PipeIdle.Y, PipeIdle.Z, outerCov * 0.92f);
-
-            // Canal interno.
-            float innerW = MathF.Max(0.8f, halfWidth - 1.0f * sAvg);
-            float innerCov = Smooth(innerW + 0.45f, innerW - 0.35f, distCenter);
-            if (innerCov > 0f)
-            {
-                BlendPixel(ref r, ref g, ref b, RecessBg.X, RecessBg.Y, RecessBg.Z, innerCov * 0.90f);
-                if (flowIntensity > 0.02f)
-                {
-                    const float spacing = 0.50f;
-                    float u = ((normPos - phase) % spacing + spacing) % spacing;
-                    float d = MathF.Min(u, spacing - u);
-                    float pulse = MathF.Exp(-d * d * 120f);
-                    float strength = innerCov * flowIntensity * (0.28f + 0.72f * pulse);
-                    BlendPixel(ref r, ref g, ref b, flowCol.X, flowCol.Y, flowCol.Z, strength);
-                }
+                MinigameRenderHelpers.DrawPanelBox(sb, rect, new Color(22, 28, 30, 245), MinigameRenderHelpers.BorderSteel, 1);
             }
         }
 
-        private void DrawChamberPixel(
-            ref float r, ref float g, ref float b,
-            float dx, float dy, float chR,
-            bool o2Ok, bool h2Safe, bool ready,
-            float pulseSlow, float pulseFast, float sAvg)
+        /// <summary>
+        /// Reproduz o DeviceProgressBar do style.xml (DeviceProgressBarFrame + DeviceProgressBarSlider, 134x67)
+        /// com recorte horizontal preciso no 9-slice, sem alterar o ScissorRectangle ativo do SpriteBatch.
+        /// </summary>
+        private static bool DrawDeviceProgressBar(
+            SpriteBatch sb,
+            Rectangle barRect,
+            float valueNorm,
+            Color fillColor,
+            float zoneStartNorm,
+            float zoneEndNorm,
+            Color zoneColor,
+            float markerNorm,
+            bool drawTopTriangle,
+            bool hazardPulse,
+            float pulseFast)
         {
-            float dist = MathF.Sqrt(dx * dx + dy * dy);
-            Vector3 accent = ready ? ColNominal : (!h2Safe ? ColRed : (_displayO2 < TargetO2Pct ? ColCyan : ColAmber));
+            if (barRect.Width <= 4 || barRect.Height <= 4) return true;
 
-            // Halo externo discreto.
-            if (dist > chR - 1f && dist < chR + 4.8f * sAvg)
+            GUIComponentStyle? frameStyle = MinigameRenderHelpers.GetChildStyle("DeviceProgressBar", "GUIFrame");
+            GUIComponentStyle? sliderStyle = MinigameRenderHelpers.GetChildStyle("DeviceProgressBar", "Slider");
+
+            UISprite? frameUi = GetFirstSprite(frameStyle, GUIComponent.ComponentState.None);
+            UISprite? sliderUi = GetFirstSprite(sliderStyle, GUIComponent.ComponentState.None);
+
+            if (frameUi?.Sprite?.Texture == null || sliderUi?.Sprite?.Texture == null)
             {
-                float haloA = ready ? (0.18f + 0.14f * pulseSlow) : (!h2Safe ? 0.24f * pulseFast : 0.10f);
-                BlendPixel(ref r, ref g, ref b, accent.X, accent.Y, accent.Z, MathF.Exp(-(dist - chR) * (0.7f / sAvg)) * haloA);
+                return false;
             }
 
-            // Vidro escuro interno com tintura sutil do estado da mistura.
-            float inCov = Smooth(chR + 0.55f, chR - 0.55f, dist);
-            if (inCov > 0f)
-            {
-                float sheen = Math.Clamp((-dx - dy) / (chR * 2.4f) + 0.5f, 0f, 1f);
-                Vector3 glass = Vector3.Lerp(RecessBg, accent * 0.28f, ready ? 0.55f : (!h2Safe ? 0.50f : 0.28f));
-                glass += new Vector3(12f, 16f, 20f) * (sheen * 0.45f);
-                BlendPixel(ref r, ref g, ref b, glass.X, glass.Y, glass.Z, inCov * 0.96f);
+            DrawHorizontalClippedBarSprite(sb, frameUi, barRect, barRect.X, barRect.Right, Color.White);
 
-                // Ícone SDF central minimalista e imediato.
-                float ir = chR * 0.56f;
-                if (ready)
+            Rectangle fSrc = frameUi.Sprite.SourceRect;
+            int sliceL = fSrc.Width == 134 ? 30 : Math.Max(4, fSrc.Width / 5);
+            int sliceR = fSrc.Width == 134 ? 30 : Math.Max(4, fSrc.Width / 5);
+            float capScale = Math.Min(1f, Math.Min(barRect.Height / (float)Math.Max(1, fSrc.Height), barRect.Width / (float)Math.Max(1, sliceL + sliceR)));
+            int leftCapW = (int)MathF.Round(sliceL * capScale);
+            int rightCapW = (int)MathF.Round(sliceR * capScale);
+
+            int trackInsetL = Math.Max(4, (int)MathF.Round(leftCapW * 0.42f));
+            int trackInsetR = Math.Max(4, (int)MathF.Round(rightCapW * 0.42f));
+            int trackInsetY = Math.Max(3, (int)MathF.Round(barRect.Height * 0.21f));
+            Rectangle trackRect = new Rectangle(
+                barRect.X + trackInsetL,
+                barRect.Y + trackInsetY,
+                Math.Max(4, barRect.Width - trackInsetL - trackInsetR),
+                Math.Max(4, barRect.Height - trackInsetY * 2));
+
+            float z0 = Math.Clamp(zoneStartNorm, 0f, 1f);
+            float z1 = Math.Clamp(zoneEndNorm, 0f, 1f);
+            int zx0 = trackRect.X + (int)MathF.Round(trackRect.Width * z0);
+            int zx1 = trackRect.X + (int)MathF.Round(trackRect.Width * z1);
+            if (zx1 > zx0)
+            {
+                int clipZ0 = z0 <= 0.001f ? barRect.X : zx0;
+                int clipZ1 = z1 >= 0.999f ? barRect.Right : zx1;
+                float zAlpha = hazardPulse ? (0.20f + 0.16f * pulseFast) : 0.28f;
+                DrawHorizontalClippedBarSprite(sb, sliderUi, barRect, clipZ0, clipZ1, zoneColor * zAlpha);
+            }
+
+            float clampedVal = Math.Clamp(valueNorm, 0f, 1f);
+            int needleX = Math.Clamp(trackRect.X + (int)MathF.Round(trackRect.Width * clampedVal), trackRect.X, trackRect.Right);
+            if (clampedVal > 0.001f)
+            {
+                int clipFillEnd = clampedVal >= 0.999f ? barRect.Right : needleX;
+                DrawHorizontalClippedBarSprite(sb, sliderUi, barRect, barRect.X, clipFillEnd, fillColor);
+            }
+
+            if (z0 > 0.001f && z0 < 0.999f)
+            {
+                GUI.DrawRectangle(sb, new Rectangle(zx0, trackRect.Y, 1, trackRect.Height), zoneColor * 0.92f, isFilled: true);
+            }
+            if (z1 > 0.001f && z1 < 0.999f)
+            {
+                GUI.DrawRectangle(sb, new Rectangle(zx1, trackRect.Y, 1, trackRect.Height), zoneColor * 0.92f, isFilled: true);
+            }
+
+            int drawNeedleX = Math.Clamp(needleX - 1, trackRect.X, Math.Max(trackRect.X, trackRect.Right - 2));
+            GUI.DrawRectangle(sb, new Rectangle(drawNeedleX, trackRect.Y, 2, trackRect.Height), GUIStyle.TextColorBright * 0.92f, isFilled: true);
+
+            if (drawTopTriangle)
+            {
+                int mx = trackRect.X + (int)MathF.Round(trackRect.Width * Math.Clamp(markerNorm, 0f, 1f));
+                int triH = 4;
+                int triTopY = barRect.Y + Math.Max(0, trackInsetY - triH + 1);
+                for (int row = 0; row < triH; row++)
                 {
-                    // Checkmark verde.
-                    float d1 = DistToSegment(dx, dy, -0.68f * ir, 0.06f * ir, -0.14f * ir, 0.62f * ir);
-                    float d2 = DistToSegment(dx, dy, -0.14f * ir, 0.62f * ir, 0.72f * ir, -0.52f * ir);
-                    BlendPixel(ref r, ref g, ref b, ColNominal.X, ColNominal.Y, ColNominal.Z, Smooth(1.85f * sAvg, 0.45f * sAvg, MathF.Min(d1, d2)));
+                    int halfW = (triH - 1) - row;
+                    GUI.DrawRectangle(sb, new Rectangle(mx - halfW, triTopY + row, halfW * 2 + 1, 1), GUIStyle.Green, isFilled: true);
                 }
-                else if (!h2Safe)
+            }
+
+            return true;
+        }
+
+        private static void DrawHorizontalClippedBarSprite(
+            SpriteBatch sb,
+            UISprite uiSprite,
+            Rectangle destRect,
+            int clipX0,
+            int clipX1,
+            Color color)
+        {
+            Sprite? sprite = uiSprite.Sprite;
+            Texture2D? tex = sprite?.Texture;
+            if (sprite == null || tex == null || destRect.Width <= 0 || destRect.Height <= 0)
+            {
+                return;
+            }
+
+            int cx0 = Math.Clamp(clipX0, destRect.X, destRect.Right);
+            int cx1 = Math.Clamp(clipX1, destRect.X, destRect.Right);
+            if (cx1 <= cx0)
+            {
+                return;
+            }
+
+            Rectangle src = sprite.SourceRect;
+            if (src.Width <= 0 || src.Height <= 0)
+            {
+                return;
+            }
+
+            if (src.Width != 134 || src.Height != 67)
+            {
+                if (cx0 == destRect.X && cx1 == destRect.Right)
                 {
-                    // Exclamação vermelha de perigo H2.
-                    float dStem = DistToSegment(dx, dy, 0f, -0.62f * ir, 0f, 0.16f * ir);
-                    float dDot = MathF.Sqrt(dx * dx + (dy - 0.56f * ir) * (dy - 0.56f * ir));
-                    float dIcon = MathF.Min(dStem, dDot - 0.2f * sAvg);
-                    BlendPixel(ref r, ref g, ref b, ColRed.X, ColRed.Y, ColRed.Z, Smooth(1.75f * sAvg, 0.45f * sAvg, dIcon) * (0.65f + 0.35f * pulseFast));
-                }
-                else if (_displayO2 < TargetO2Pct - O2Tolerance)
-                {
-                    // Seta para cima em ciano (aumentar O2).
-                    float d1 = DistToSegment(dx, dy, -0.55f * ir, 0.22f * ir, 0f, -0.42f * ir);
-                    float d2 = DistToSegment(dx, dy, 0f, -0.42f * ir, 0.55f * ir, 0.22f * ir);
-                    BlendPixel(ref r, ref g, ref b, ColCyan.X, ColCyan.Y, ColCyan.Z, Smooth(1.65f * sAvg, 0.40f * sAvg, MathF.Min(d1, d2)));
+                    uiSprite.Draw(sb, destRect, color);
                 }
                 else
                 {
-                    // Seta para baixo em âmbar (reduzir O2 / diluir mais).
-                    float d1 = DistToSegment(dx, dy, -0.55f * ir, -0.22f * ir, 0f, 0.42f * ir);
-                    float d2 = DistToSegment(dx, dy, 0f, 0.42f * ir, 0.55f * ir, -0.22f * ir);
-                    BlendPixel(ref r, ref g, ref b, ColAmber.X, ColAmber.Y, ColAmber.Z, Smooth(1.65f * sAvg, 0.40f * sAvg, MathF.Min(d1, d2)));
+                    float u0 = (cx0 - destRect.X) / (float)destRect.Width;
+                    float u1 = (cx1 - destRect.X) / (float)destRect.Width;
+                    int sx0 = src.X + (int)MathF.Round(src.Width * u0);
+                    int sx1 = src.X + (int)MathF.Round(src.Width * u1);
+                    int sw = Math.Max(1, sx1 - sx0);
+                    if (sx0 + sw > src.Right) sw = Math.Max(1, src.Right - sx0);
+                    sb.Draw(tex, new Rectangle(cx0, destRect.Y, cx1 - cx0, destRect.Height), new Rectangle(sx0, src.Y, sw, src.Height), color);
                 }
-            }
-
-            // Borda circular metálica.
-            float rimCov = Smooth(1.25f * sAvg, 0.25f, MathF.Abs(dist - chR));
-            float rimAlpha = !h2Safe ? (0.62f + 0.38f * pulseFast) : 0.92f;
-            BlendPixel(ref r, ref g, ref b, accent.X, accent.Y, accent.Z, rimCov * rimAlpha);
-        }
-
-        private static void DrawDialPixel(
-            ref float r, ref float g, ref float b,
-            float dx, float dy,
-            float dialR, float sweepR,
-            float norm, Vector2 needleDir,
-            Vector3 accent, bool isActive, bool isHovered, float sAvg)
-        {
-            float dist = MathF.Sqrt(dx * dx + dy * dy);
-
-            // Arco externo de varredura de 270° (de 7h30 horário até 4h30).
-            float arcD = MathF.Abs(dist - sweepR);
-            if (arcD <= 2.2f * sAvg)
-            {
-                float cw = MathF.Atan2(-dx, dy);
-                if (cw < 0f) cw += MathHelper.TwoPi;
-                if (cw >= MathHelper.PiOver4 && cw <= 7f * MathHelper.PiOver4)
-                {
-                    float tSweep = (cw - MathHelper.PiOver4) / (1.5f * MathF.PI);
-                    float arcCov = Smooth(1.55f * sAvg, 0.40f * sAvg, arcD);
-                    if (tSweep <= norm)
-                    {
-                        BlendPixel(ref r, ref g, ref b, accent.X, accent.Y, accent.Z, arcCov * (isActive ? 1f : 0.88f));
-                    }
-                    else
-                    {
-                        BlendPixel(ref r, ref g, ref b, 34f, 48f, 58f, arcCov * 0.72f);
-                    }
-                }
-            }
-
-            // Sombra sutil sob o knob.
-            float shD = MathF.Sqrt((dx - 1.2f * sAvg) * (dx - 1.2f * sAvg) + (dy - 1.8f * sAvg) * (dy - 1.8f * sAvg));
-            if (shD < dialR + 2.8f * sAvg)
-            {
-                float sh = Smooth(dialR + 2.6f * sAvg, dialR - 1.0f * sAvg, shD) * 0.42f;
-                r *= 1f - sh;
-                g *= 1f - sh;
-                b *= 1f - sh;
-            }
-
-            // Corpo do knob rotativo com gradiente suave.
-            float knobCov = Smooth(dialR + 0.55f, dialR - 0.55f, dist);
-            if (knobCov > 0f)
-            {
-                float grad = Math.Clamp((dx + dy) / (dialR * 2.3f) + 0.5f, 0f, 1f);
-                float kr = MathHelper.Lerp(KnobTop.X, KnobBot.X, grad);
-                float kg = MathHelper.Lerp(KnobTop.Y, KnobBot.Y, grad);
-                float kb = MathHelper.Lerp(KnobTop.Z, KnobBot.Z, grad);
-                if (isHovered || isActive)
-                {
-                    kr += 7f; kg += 9f; kb += 11f;
-                }
-
-                // Tampa interna levemente rebaixada.
-                float capR = dialR * 0.74f;
-                if (dist < capR + 0.8f)
-                {
-                    float rimC = Smooth(0.8f, 0.2f, MathF.Abs(dist - capR));
-                    BlendPixel(ref kr, ref kg, ref kb, 12f, 17f, 22f, rimC * 0.6f);
-                }
-
-                // Ponteiro luminoso limpo do centro até a borda.
-                float nEndX = needleDir.X * (dialR * 0.84f);
-                float nEndY = needleDir.Y * (dialR * 0.84f);
-                float nStartX = needleDir.X * (dialR * 0.22f);
-                float nStartY = needleDir.Y * (dialR * 0.22f);
-                float nd = DistToSegment(dx, dy, nStartX, nStartY, nEndX, nEndY);
-                if (nd < 2.2f * sAvg)
-                {
-                    BlendPixel(ref kr, ref kg, ref kb, accent.X, accent.Y, accent.Z, Smooth(1.55f * sAvg, 0.40f * sAvg, nd));
-                }
-
-                // Parafuso central minimalista.
-                float hubR = MathF.Max(1.6f, dialR * 0.14f);
-                if (dist < hubR + 0.8f)
-                {
-                    BlendPixel(ref kr, ref kg, ref kb, 18f, 24f, 30f, Smooth(hubR + 0.5f, hubR - 0.5f, dist));
-                }
-
-                BlendPixel(ref r, ref g, ref b, kr, kg, kb, knobCov);
-            }
-
-            // Borda externa do knob (destaca ao passar o mouse ou arrastar).
-            float rimCov = Smooth(1.05f * sAvg, 0.22f, MathF.Abs(dist - dialR));
-            Vector3 rimCol = isActive ? accent : (isHovered ? Vector3.Lerp(SteelEdge, accent, 0.55f) : SteelEdge);
-            BlendPixel(ref r, ref g, ref b, rimCol.X, rimCol.Y, rimCol.Z, rimCov * (isActive ? 1f : 0.85f));
-        }
-
-        private Vector2 ToTex(Vector2 screenPt, float sx, float sy)
-            => new Vector2((screenPt.X - _consoleInner.X) * sx, (screenPt.Y - _consoleInner.Y) * sy);
-
-        private static float BoxSdf(float px, float py, float hx, float hy, float r)
-        {
-            float qx = MathF.Abs(px) - hx + r;
-            float qy = MathF.Abs(py) - hy + r;
-            return MathF.Sqrt(MathF.Max(qx, 0f) * MathF.Max(qx, 0f) + MathF.Max(qy, 0f) * MathF.Max(qy, 0f))
-                 + MathF.Min(MathF.Max(qx, qy), 0f) - r;
-        }
-
-        private static void BlendPixel(ref float r, ref float g, ref float b, float tr, float tg, float tb, float alpha)
-        {
-            if (alpha <= 0f) return;
-            if (alpha >= 1f)
-            {
-                r = tr; g = tg; b = tb;
                 return;
             }
-            float inv = 1f - alpha;
-            r = r * inv + tr * alpha;
-            g = g * inv + tg * alpha;
-            b = b * inv + tb * alpha;
+
+            // Slice exato de DeviceProgressBarFrame/Slider no style.xml: 134x67 | X: 30/74/30 | Y: 32/3/32.
+            const int sL = 30;
+            const int sM = 74;
+            const int sR = 30;
+            const int sT = 32;
+            const int sMH = 3;
+            const int sB = 32;
+
+            float capScale = Math.Min(1f, Math.Min(destRect.Height / (float)src.Height, destRect.Width / (float)(sL + sR)));
+            int dL = Math.Max(1, (int)MathF.Round(sL * capScale));
+            int dR = Math.Max(1, (int)MathF.Round(sR * capScale));
+            if (dL + dR > destRect.Width)
+            {
+                dL = destRect.Width / 2;
+                dR = destRect.Width - dL;
+            }
+            int dM = destRect.Width - dL - dR;
+
+            float vScale = destRect.Height / (float)src.Height;
+            int dT = Math.Clamp((int)MathF.Round(sT * vScale), 1, Math.Max(1, destRect.Height / 2));
+            int dB = Math.Clamp((int)MathF.Round(sB * vScale), 1, Math.Max(1, destRect.Height - dT));
+            int dMH = Math.Max(0, destRect.Height - dT - dB);
+
+            int dx0 = destRect.X;
+            int dx1 = dx0 + dL;
+            int dx2 = dx1 + dM;
+
+            DrawClippedRowBand(sb, tex, dx0, dL, src.X, sL, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
+            if (dM > 0)
+            {
+                DrawClippedRowBand(sb, tex, dx1, dM, src.X + sL, sM, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
+            }
+            DrawClippedRowBand(sb, tex, dx2, dR, src.X + sL + sM, sR, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
         }
 
-        private static float Smooth(float edge0, float edge1, float x)
+        private static void DrawClippedRowBand(
+            SpriteBatch sb,
+            Texture2D tex,
+            int bandDestX,
+            int bandDestW,
+            int bandSrcX,
+            int bandSrcW,
+            int destY,
+            int dT,
+            int dMH,
+            int dB,
+            int srcY,
+            int sT,
+            int sMH,
+            int sB,
+            int clipX0,
+            int clipX1,
+            Color color)
         {
-            float denom = edge1 - edge0;
-            if (MathF.Abs(denom) < 1e-6f) return x >= edge1 ? 1f : 0f;
-            float t = Math.Clamp((x - edge0) / denom, 0f, 1f);
-            return t * t * (3f - 2f * t);
+            if (bandDestW <= 0) return;
+
+            int ov0 = Math.Max(bandDestX, clipX0);
+            int ov1 = Math.Min(bandDestX + bandDestW, clipX1);
+            if (ov1 <= ov0) return;
+
+            float u0 = (ov0 - bandDestX) / (float)bandDestW;
+            float u1 = (ov1 - bandDestX) / (float)bandDestW;
+            int maxSx = bandSrcX + bandSrcW;
+            int sx0 = Math.Clamp(bandSrcX + (int)MathF.Round(bandSrcW * u0), bandSrcX, maxSx - 1);
+            int sx1 = Math.Clamp(bandSrcX + (int)MathF.Round(bandSrcW * u1), sx0 + 1, maxSx);
+            int sw = sx1 - sx0;
+            int dw = ov1 - ov0;
+
+            if (dT > 0)
+            {
+                sb.Draw(tex, new Rectangle(ov0, destY, dw, dT), new Rectangle(sx0, srcY, sw, sT), color);
+            }
+            if (dMH > 0)
+            {
+                sb.Draw(tex, new Rectangle(ov0, destY + dT, dw, dMH), new Rectangle(sx0, srcY + sT, sw, sMH), color);
+            }
+            if (dB > 0)
+            {
+                sb.Draw(tex, new Rectangle(ov0, destY + dT + dMH, dw, dB), new Rectangle(sx0, srcY + sT + sMH, sw, sB), color);
+            }
         }
 
-        private static float DistToSegment(float px, float py, float ax, float ay, float bx, float by)
+        private static void DrawFallbackGuiProgressBar(
+            SpriteBatch sb,
+            Rectangle barRect,
+            float valueNorm,
+            Color fillColor,
+            float zoneStartNorm,
+            float zoneEndNorm,
+            Color zoneColor,
+            float markerNorm,
+            bool drawTopTriangle)
         {
-            float vx = bx - ax, vy = by - ay;
-            float wx = px - ax, wy = py - ay;
-            float lenSq = vx * vx + vy * vy;
-            if (lenSq < 1e-6f) return MathF.Sqrt(wx * wx + wy * wy);
-            float t = Math.Clamp((wx * vx + wy * vy) / lenSq, 0f, 1f);
-            float dx = px - (ax + t * vx);
-            float dy = py - (ay + t * vy);
-            return MathF.Sqrt(dx * dx + dy * dy);
+            if (barRect.Width <= 4 || barRect.Height <= 4) return;
+
+            GUIComponentStyle? barStyle = MinigameRenderHelpers.GetStyle("GUIProgressBar");
+            GUIComponentStyle? frameStyle = MinigameRenderHelpers.GetChildStyle("GUIProgressBar", "GUIFrame");
+            GUIComponentStyle? sliderStyle = MinigameRenderHelpers.GetChildStyle("GUIProgressBar", "Slider");
+
+            if (!DrawStyleNode(sb, frameStyle, barRect, GUIComponent.ComponentState.None, Color.White))
+            {
+                MinigameRenderHelpers.DrawPanelBox(sb, barRect, new Color(14, 18, 20, 250), MinigameRenderHelpers.BorderSteel, 1);
+            }
+
+            Vector4 pad = barStyle?.Padding ?? new Vector4(3f, 3f, 3f, 3f);
+            int padL = Math.Clamp((int)MathF.Round(pad.X), 1, Math.Max(1, barRect.Width / 6));
+            int padT = Math.Clamp((int)MathF.Round(pad.Y), 1, Math.Max(1, barRect.Height / 4));
+            int padR = Math.Clamp((int)MathF.Round(pad.Z), 1, Math.Max(1, barRect.Width / 6));
+            int padB = Math.Clamp((int)MathF.Round(pad.W), 1, Math.Max(1, barRect.Height / 4));
+
+            Rectangle innerRect = new Rectangle(
+                barRect.X + padL,
+                barRect.Y + padT,
+                Math.Max(2, barRect.Width - padL - padR),
+                Math.Max(2, barRect.Height - padT - padB));
+
+            int zx0 = innerRect.X + (int)MathF.Round(innerRect.Width * Math.Clamp(zoneStartNorm, 0f, 1f));
+            int zx1 = innerRect.X + (int)MathF.Round(innerRect.Width * Math.Clamp(zoneEndNorm, 0f, 1f));
+            if (zx1 > zx0)
+            {
+                GUI.DrawRectangle(sb, new Rectangle(zx0, innerRect.Y, zx1 - zx0, innerRect.Height), zoneColor * 0.24f, isFilled: true);
+            }
+
+            int fillW = (int)MathF.Round(innerRect.Width * Math.Clamp(valueNorm, 0f, 1f));
+            if (fillW > 0)
+            {
+                Rectangle fillRect = new Rectangle(innerRect.X, innerRect.Y, fillW, innerRect.Height);
+                if (!DrawStyleNode(sb, sliderStyle, fillRect, GUIComponent.ComponentState.None, fillColor))
+                {
+                    GUI.DrawRectangle(sb, fillRect, fillColor, isFilled: true);
+                }
+            }
+
+            if (zoneStartNorm > 0f && zoneStartNorm < 1f)
+            {
+                GUI.DrawRectangle(sb, new Rectangle(zx0, innerRect.Y, 1, innerRect.Height), zoneColor * 0.92f, isFilled: true);
+            }
+            if (zoneEndNorm > 0f && zoneEndNorm < 1f)
+            {
+                GUI.DrawRectangle(sb, new Rectangle(zx1, innerRect.Y, 1, innerRect.Height), zoneColor * 0.92f, isFilled: true);
+            }
+
+            int needleX = Math.Clamp(innerRect.X + fillW - 1, innerRect.X, innerRect.Right - 2);
+            GUI.DrawRectangle(sb, new Rectangle(needleX, innerRect.Y, 2, innerRect.Height), GUIStyle.TextColorBright * 0.92f, isFilled: true);
+
+            if (drawTopTriangle)
+            {
+                int mx = innerRect.X + (int)MathF.Round(innerRect.Width * Math.Clamp(markerNorm, 0f, 1f));
+                int triH = 4;
+                for (int row = 0; row < triH; row++)
+                {
+                    int halfW = (triH - 1) - row;
+                    GUI.DrawRectangle(sb, new Rectangle(mx - halfW, barRect.Y - triH + 1 + row, halfW * 2 + 1, 1), GUIStyle.Green, isFilled: true);
+                }
+            }
         }
+
+        private static UISprite? GetFirstSprite(GUIComponentStyle? style, GUIComponent.ComponentState state)
+        {
+            if (style?.Sprites == null) return null;
+
+            if (!style.Sprites.TryGetValue(state, out var spriteList) || spriteList == null || spriteList.Count == 0)
+            {
+                if (!style.Sprites.TryGetValue(GUIComponent.ComponentState.None, out spriteList) || spriteList == null || spriteList.Count == 0)
+                {
+                    return null;
+                }
+            }
+
+            return spriteList[0];
+        }
+
+        private static bool DrawStyleNode(
+            SpriteBatch sb,
+            GUIComponentStyle? style,
+            Rectangle rect,
+            GUIComponent.ComponentState state,
+            Color color)
+        {
+            if (style?.Sprites == null || rect.Width <= 0 || rect.Height <= 0)
+            {
+                return false;
+            }
+
+            if (!style.Sprites.TryGetValue(state, out var spriteList) || spriteList == null || spriteList.Count == 0)
+            {
+                if (!style.Sprites.TryGetValue(GUIComponent.ComponentState.None, out spriteList) || spriteList == null || spriteList.Count == 0)
+                {
+                    return false;
+                }
+            }
+
+            bool drew = false;
+            for (int i = 0; i < spriteList.Count; i++)
+            {
+                UISprite uiSprite = spriteList[i];
+                if (uiSprite?.Sprite != null)
+                {
+                    uiSprite.Draw(sb, rect, color);
+                    drew = true;
+                }
+            }
+            return drew;
+        }
+
+        private static void DrawTextWithDarkPill(
+            SpriteBatch sb,
+            string text,
+            Vector2 center,
+            Color color,
+            Vector2 cachedSize,
+            float scale)
+        {
+            Vector2 sz = cachedSize;
+            if (sz == Vector2.Zero && !string.IsNullOrEmpty(text))
+            {
+                sz = MeasureText(text, scale);
+            }
+
+            if (sz != Vector2.Zero)
+            {
+                Rectangle pill = new Rectangle(
+                    (int)MathF.Round(center.X - sz.X * 0.5f - 4f),
+                    (int)MathF.Round(center.Y - sz.Y * 0.5f - 1f),
+                    (int)MathF.Round(sz.X + 8f),
+                    (int)MathF.Round(sz.Y + 2f));
+                GUI.DrawRectangle(sb, pill, new Color(12, 16, 16, 185), isFilled: true);
+            }
+            DrawCrispCenteredText(sb, text, center, color, scale, shadow: true);
+        }
+
+        private static Vector2 MeasureText(string text, float scale)
+        {
+            if (string.IsNullOrEmpty(text)) return Vector2.Zero;
+            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
+            return refFont != null ? refFont.MeasureString(text) * scale : Vector2.Zero;
+        }
+
+        private static float ComputeFittedScale(string text, float maxWidth, float desiredScale, float minScale)
+        {
+            if (string.IsNullOrEmpty(text) || maxWidth <= 8f) return desiredScale;
+            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (refFont == null) return desiredScale;
+
+            float widthAtDesired = refFont.MeasureString(text).X * desiredScale;
+            if (widthAtDesired <= maxWidth || widthAtDesired <= 1f) return desiredScale;
+
+            return Math.Clamp(desiredScale * (maxWidth / widthAtDesired), minScale, desiredScale);
+        }
+
+        private static float ComputeFittedScaleBox(string text, float maxWidth, float maxHeight, float desiredScale, float minScale)
+        {
+            if (string.IsNullOrEmpty(text) || maxWidth <= 8f || maxHeight <= 8f) return desiredScale;
+            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (refFont == null) return desiredScale;
+
+            Vector2 size = refFont.MeasureString(text);
+            float scale = desiredScale;
+            if (size.X > 1f && size.X * scale > maxWidth)
+            {
+                scale = MathF.Min(scale, maxWidth / size.X);
+            }
+            if (size.Y > 1f && size.Y * scale > maxHeight)
+            {
+                scale = MathF.Min(scale, maxHeight / size.Y);
+            }
+            return Math.Clamp(scale, minScale, desiredScale);
+        }
+
+        private static void DrawCrispFittedCenteredText(
+            SpriteBatch sb,
+            string text,
+            Vector2 center,
+            Color color,
+            float maxWidth,
+            float desiredScale,
+            float uiScale,
+            bool shadow = true)
+        {
+            float scale = ComputeFittedScale(text, maxWidth, desiredScale, Math.Min(0.42f * uiScale, desiredScale));
+            DrawCrispCenteredText(sb, text, center, color, scale, shadow);
+        }
+
+        private static Rectangle OffsetRect(Rectangle rect, int dx, int dy)
+            => new Rectangle(rect.X + dx, rect.Y + dy, rect.Width, rect.Height);
 
         private void UpdateLayout(Rectangle canvas)
         {
-            if (canvas == Rectangle.Empty) return;
+            if (canvas == Rectangle.Empty || canvas == _lastCanvasRect) return;
+            _lastCanvasRect = canvas;
 
-            int pad = Si(5);
-            int headerH = Math.Max(15, Si(17));
+            int pad = Math.Max(4, Si(5));
+            int headerH = Math.Max(16, Si(19));
 
             _consoleRect = new Rectangle(
                 canvas.X + pad,
                 canvas.Y + headerH,
-                Math.Max(MinTexSize + 2, canvas.Width - pad * 2),
-                Math.Max(MinTexSize + 2, canvas.Height - headerH - pad));
+                Math.Max(120, canvas.Width - pad * 2),
+                Math.Max(120, canvas.Height - headerH - pad));
 
-            _consoleInner = new Rectangle(
-                _consoleRect.X + 1,
-                _consoleRect.Y + 1,
-                Math.Max(MinTexSize, _consoleRect.Width - 2),
-                Math.Max(MinTexSize, _consoleRect.Height - 2));
+            int innerInset = Math.Max(4, Si(6));
+            Rectangle inner = new Rectangle(
+                _consoleRect.X + innerInset,
+                _consoleRect.Y + innerInset,
+                Math.Max(100, _consoleRect.Width - innerInset * 2),
+                Math.Max(100, _consoleRect.Height - innerInset * 2));
 
-            int innerPadX = Si(9);
-            int innerPadTop = Si(7);
-            int innerPadBot = Si(7);
-            int barH = Math.Clamp((int)(_consoleInner.Height * 0.125f), Si(16), Si(26));
-            int barGap = Math.Max(4, Si(5));
-            int barW = Math.Max(Si(40), _consoleInner.Width - innerPadX * 2);
+            _inlineBarLabels = inner.Height < Si(160);
+            bool compact = inner.Height < Si(250);
+            int divH = 2;
+            int divGap = compact ? 2 : Math.Max(4, Si(5));
 
-            _o2BarRect = new Rectangle(_consoleInner.X + innerPadX, _consoleInner.Y + innerPadTop, barW, barH);
-            _h2BarRect = new Rectangle(_consoleInner.X + innerPadX, _o2BarRect.Bottom + barGap, barW, barH);
+            // 1. Faixa de telemetria (O2 e H2 com DeviceProgressBar).
+            int telPadX = Math.Max(2, Si(3));
+            int telPadY = _inlineBarLabels ? 2 : (compact ? 1 : Math.Max(3, Si(4)));
+            int barH = _inlineBarLabels
+                ? Math.Clamp((int)(inner.Height * 0.12f), Si(18), Si(24))
+                : Math.Clamp((int)(inner.Height * 0.10f), Si(19), Si(30));
+            int lblH = _inlineBarLabels ? 0 : (compact ? Math.Max(11, Si(11)) : Math.Max(12, Si(14)));
+            int lblBarGap = compact ? 1 : 2;
+            int rowGap = _inlineBarLabels ? 3 : (compact ? 3 : Math.Max(5, Si(6)));
+            int telH = telPadY * 2 + barH * 2 + (lblH + (_inlineBarLabels ? 0 : lblBarGap)) * 2 + rowGap;
 
-            int btnH = Math.Clamp((int)(_consoleInner.Height * 0.155f), Si(20), Si(31));
+            _telemetryRect = new Rectangle(inner.X, inner.Y, inner.Width, telH);
+
+            int barW = Math.Max(Si(60), _telemetryRect.Width - telPadX * 2);
+            int barX = _telemetryRect.X + telPadX;
+            if (_inlineBarLabels)
+            {
+                _o2LabelRect = Rectangle.Empty;
+                _h2LabelRect = Rectangle.Empty;
+                _o2BarRect = new Rectangle(barX, _telemetryRect.Y + telPadY, barW, barH);
+                _h2BarRect = new Rectangle(barX, _o2BarRect.Bottom + rowGap, barW, barH);
+            }
+            else
+            {
+                _o2LabelRect = new Rectangle(barX, _telemetryRect.Y + telPadY, barW, lblH);
+                _o2BarRect = new Rectangle(barX, _o2LabelRect.Bottom + lblBarGap, barW, barH);
+                _h2LabelRect = new Rectangle(barX, _o2BarRect.Bottom + rowGap, barW, lblH);
+                _h2BarRect = new Rectangle(barX, _h2LabelRect.Bottom + lblBarGap, barW, barH);
+            }
+
+            _topDividerRect = new Rectangle(inner.X + 2, _telemetryRect.Bottom + divGap / 2, Math.Max(20, inner.Width - 4), divH);
+
+            // 2. Faixa inferior de comandos (SwitchHorizontal + botão padronizado).
+            int ctrlPadX = Math.Max(2, Si(2));
+            int ctrlPadY = compact ? 3 : Math.Max(4, Si(5));
+            int btnH = Math.Clamp((int)(inner.Height * 0.13f), Si(24), Si(38));
+            int ctrlH = btnH + ctrlPadY * 2;
+            _controlsRect = new Rectangle(inner.X, inner.Bottom - ctrlH, inner.Width, ctrlH);
+            _bottomDividerRect = new Rectangle(inner.X + 2, _controlsRect.Top - divGap / 2 - divH, Math.Max(20, inner.Width - 4), divH);
+
             int btnGap = Math.Max(6, Si(8));
-            int btnY = _consoleInner.Bottom - innerPadBot - btnH;
-            int recombW = Math.Max(Si(40), (int)((barW - btnGap) * 0.53f));
-            int lockW = Math.Max(Si(40), barW - btnGap - recombW);
+            int availCtrlW = Math.Max(Si(100), _controlsRect.Width - ctrlPadX * 2 - btnGap);
+            int recombW = (int)(availCtrlW * 0.54f);
+            int lockW = availCtrlW - recombW;
+            int btnY = _controlsRect.Y + ctrlPadY;
 
-            _recombBtn = new Rectangle(_consoleInner.X + innerPadX, btnY, recombW, btnH);
+            _recombBtn = new Rectangle(_controlsRect.X + ctrlPadX, btnY, recombW, btnH);
             _lockBtn = new Rectangle(_recombBtn.Right + btnGap, btnY, lockW, btnH);
 
-            // Pill toggle alinhado na direita do botão do recombinador.
-            int pillPad = Math.Max(4, Si(6));
-            int pillH = Math.Clamp((int)(btnH * 0.56f), Si(10), Si(17));
-            int pillW = Math.Clamp((int)(pillH * 1.95f), Si(20), Si(34));
-            _recombPillRect = new Rectangle(
-                _recombBtn.Right - pillPad - pillW,
-                _recombBtn.Center.Y - pillH / 2,
-                pillW,
-                pillH);
+            // SwitchHorizontal tem proporção nativa 81x45 (~1.8:1) no style.xml.
+            int swPad = Math.Max(5, Si(7));
+            int swH = Math.Clamp((int)(btnH * 0.70f), Si(16), Si(26));
+            int swW = Math.Clamp((int)MathF.Round(swH * (81f / 45f)), Si(28), Math.Max(Si(28), recombW / 3));
+            _recombSwitchRect = new Rectangle(
+                _recombBtn.Right - swPad - swW,
+                _recombBtn.Center.Y - swH / 2,
+                swW,
+                swH);
 
+            int rTxtLeft = _recombBtn.X + swPad;
             _recombTextRect = new Rectangle(
-                _recombBtn.X + pillPad / 2,
+                rTxtLeft,
                 _recombBtn.Y,
-                Math.Max(10, _recombPillRect.Left - _recombBtn.X - pillPad),
+                Math.Max(20, _recombSwitchRect.Left - rTxtLeft - Math.Max(3, Si(4))),
                 _recombBtn.Height);
 
-            // Área central para dials + dutos + câmara de mistura.
-            int workTop = _h2BarRect.Bottom + Si(4);
-            int workBot = btnY - Si(4);
-            int workH = Math.Max(Si(48), workBot - workTop);
+            // 3. Seção central sem moldura: dials, dutos em T e visores digitais.
+            int manTop = _topDividerRect.Bottom + divGap;
+            int manBottom = _bottomDividerRect.Top - divGap;
+            int manH = Math.Max(Si(64), manBottom - manTop);
+            _manifoldRect = new Rectangle(inner.X, manTop, inner.Width, manH);
 
-            float maxRByH = (workH - Si(18)) * 0.45f;
-            float maxRByW = _consoleInner.Width * 0.095f;
-            _dialRadius = Math.Clamp(Math.Min(maxRByH, maxRByW), S(14f), S(30f));
-            _chamberRadius = Math.Clamp(_dialRadius * 0.80f, S(12f), S(24f));
+            float topLabelReserve = Math.Max(14f, S(15f));
+            float readoutH = Math.Clamp(S(26f), 22f, 36f);
+            float readoutGap = Math.Max(3f, S(4f));
+            float botReserve = readoutH + readoutGap + Math.Max(8f, S(10f));
 
-            float dialY = workTop + Math.Max(_dialRadius + S(5f), (workH - S(12f)) * 0.46f);
-            float leftX = _consoleInner.X + _consoleInner.Width * 0.22f;
-            float rightX = _consoleInner.X + _consoleInner.Width * 0.78f;
+            float maxRByH = Math.Max(S(12f), (manH - topLabelReserve - botReserve - S(4f)) / (DialBezelFactor * 2f));
+            float maxRByW = _manifoldRect.Width * 0.105f;
+            _dialRadius = Math.Clamp(Math.Min(maxRByH, maxRByW), S(12f), S(38f));
+            _dialOuterRadius = _dialRadius * DialBezelFactor;
 
+            float usableTop = _manifoldRect.Y + topLabelReserve;
+            float usableBot = _manifoldRect.Bottom - botReserve;
+            float dialY = (usableTop + usableBot) * 0.5f;
+
+            float leftX = _manifoldRect.X + _manifoldRect.Width * 0.19f;
+            float rightX = _manifoldRect.X + _manifoldRect.Width * 0.81f;
             _dialCenters[0] = new Vector2(leftX, dialY);
             _dialCenters[1] = new Vector2(rightX, dialY);
-            _chamberCenter = new Vector2(_consoleInner.Center.X, dialY);
+            _junctionCenter = new Vector2(_manifoldRect.Center.X, dialY);
+
+            int readoutW = (int)MathF.Round(Math.Clamp(_dialOuterRadius * 2.25f, S(64f), _manifoldRect.Width * 0.27f));
+            int readoutY = (int)MathF.Round(Math.Min(dialY + _dialOuterRadius + readoutGap, _manifoldRect.Bottom - readoutH - 2f));
+            int readoutHi = (int)MathF.Round(readoutH);
+            _dialReadoutRects[0] = new Rectangle((int)MathF.Round(leftX - readoutW * 0.5f), readoutY, readoutW, readoutHi);
+            _dialReadoutRects[1] = new Rectangle((int)MathF.Round(rightX - readoutW * 0.5f), readoutY, readoutW, readoutHi);
+
+            InvalidateTextScaleCaches();
+            RefreshDynamicTextScales();
         }
     }
 }

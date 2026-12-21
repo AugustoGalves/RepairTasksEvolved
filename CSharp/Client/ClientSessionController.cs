@@ -7,6 +7,7 @@ using RepairTasksEvolved.Client.Audio;
 using RepairTasksEvolved.Client.Minigames;
 using RepairTasksEvolved.Client.Physics;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Compatibility;
 using RepairTasksEvolved.Core;
 using RepairTasksEvolved.Minigames;
 using RepairTasksEvolved.Networking;
@@ -25,6 +26,8 @@ namespace RepairTasksEvolved.Client
         private CompactOverlayFrame? _activeOverlay;
         private bool _outcomeSubmitted;
         private bool _controlsLockedByMod;
+        private Guid _lastSubmittedSessionId;
+        private RepairSessionOutcome _lastSubmittedOutcome;
 
         public bool HasActiveOverlay => _activeOverlay != null;
 
@@ -40,11 +43,13 @@ namespace RepairTasksEvolved.Client
         {
             ModNetworkHandler.OnClientStartMinigame -= HandleStartMinigame;
             ModNetworkHandler.OnClientEndMinigame -= HandleEndMinigame;
+            _lastSubmittedSessionId = Guid.Empty;
             CloseOverlay();
         }
 
         public void ResetForRound()
         {
+            _lastSubmittedSessionId = Guid.Empty;
             CloseOverlay();
         }
 
@@ -68,9 +73,48 @@ namespace RepairTasksEvolved.Client
             }
         }
 
+        private void CancelAndCloseActiveSession()
+        {
+            CompactOverlayFrame? overlay = _activeOverlay;
+            if (overlay == null)
+            {
+                return;
+            }
+
+            if (!_outcomeSubmitted)
+            {
+                _outcomeSubmitted = true;
+                PluginEntry.Instance?.Network.SendSubmitResult(overlay.Session.SessionId, RepairSessionOutcome.Cancelled);
+            }
+
+            if (_activeOverlay == overlay)
+            {
+                CloseOverlay();
+            }
+        }
+
+        private void PlayOutcomeSound(RepairSessionOutcome outcome)
+        {
+            if (outcome == RepairSessionOutcome.Success)
+            {
+                Audio.PlayBeepSuccess();
+            }
+            else if (outcome == RepairSessionOutcome.Failed)
+            {
+                Audio.PlayBuzzError();
+            }
+        }
+
         private void HandleStartMinigame(RepairSession session)
         {
-            if (!MinigameCatalog.TryGet(session.MinigameId, out MinigameDescriptor descriptor))
+            if (session == null)
+            {
+                return;
+            }
+
+            if (Screen.Selected != GameMain.GameScreen ||
+                Level.Loaded == null ||
+                !MinigameCatalog.TryGet(session.MinigameId, out MinigameDescriptor descriptor))
             {
                 PluginEntry.Instance?.Sessions.Remove(session.SessionId, out _);
                 PluginEntry.Instance?.Network.SendSubmitResult(session.SessionId, RepairSessionOutcome.Cancelled);
@@ -78,6 +122,7 @@ namespace RepairTasksEvolved.Client
             }
 
             CloseOverlay();
+            _lastSubmittedSessionId = Guid.Empty;
             _activeOverlay = new CompactOverlayFrame(session, descriptor, MotionTracker, Audio);
             Audio.PlaySwitchToggle();
         }
@@ -88,16 +133,28 @@ namespace RepairTasksEvolved.Client
 
             if (_activeOverlay != null && _activeOverlay.Session.SessionId == sessionId)
             {
-                if (outcome == RepairSessionOutcome.Success)
-                {
-                    Audio.PlayBeepSuccess();
-                }
-                else if (outcome == RepairSessionOutcome.Failed)
-                {
-                    Audio.PlayBuzzError();
-                }
-
+                _lastSubmittedSessionId = Guid.Empty;
+                PlayOutcomeSound(outcome);
                 CloseOverlay();
+                return;
+            }
+
+            // Em multiplayer, se o servidor divergir do resultado fechado antecipadamente, corrige o feedback.
+            if (!GameMain.IsSingleplayer && _lastSubmittedSessionId == sessionId)
+            {
+                RepairSessionOutcome predicted = _lastSubmittedOutcome;
+                _lastSubmittedSessionId = Guid.Empty;
+                if (predicted == RepairSessionOutcome.Success && outcome != RepairSessionOutcome.Success)
+                {
+                    if (outcome == RepairSessionOutcome.Failed)
+                    {
+                        Audio.PlayBuzzError();
+                    }
+                    else
+                    {
+                        ModLog.Info($"Server cancelled completed session {sessionId:N}.");
+                    }
+                }
             }
         }
 
@@ -113,41 +170,61 @@ namespace RepairTasksEvolved.Client
                 return;
             }
 
-            if (Screen.Selected != GameMain.GameScreen || Level.Loaded == null)
+            if (Level.Loaded == null)
             {
                 CloseOverlay();
                 return;
             }
 
-            if (Character.Controlled != null)
+            if (Screen.Selected != GameMain.GameScreen)
             {
-                Character.DisableControls = true;
-                _controlsLockedByMod = true;
+                CancelAndCloseActiveSession();
+                return;
             }
 
             CompactOverlayFrame overlay = _activeOverlay;
             RepairSession session = overlay.Session;
-            MotionTracker.Update(deltaTime, session.Item, session.Character);
-            overlay.Update(deltaTime);
+            Character? controlled = Character.Controlled;
+            Character? sessionCharacter = session.Character;
+
+            if (controlled == null ||
+                controlled != sessionCharacter ||
+                NeurotraumaBridge.IsCharacterUnableToRepair(controlled))
+            {
+                CancelAndCloseActiveSession();
+                return;
+            }
+
+            Character.DisableControls = true;
+            _controlsLockedByMod = true;
+
+            try
+            {
+                MotionTracker.Update(deltaTime, session.Item, sessionCharacter);
+                overlay.Update(deltaTime);
+            }
+            catch (Exception ex)
+            {
+                ModLog.Error($"Minigame update failed ({session.MinigameId})", ex);
+                CancelAndCloseActiveSession();
+                return;
+            }
 
             if (overlay.ResolvedOutcome.HasValue && !_outcomeSubmitted)
             {
                 _outcomeSubmitted = true;
                 RepairSessionOutcome finalOutcome = overlay.ResolvedOutcome.Value;
+                if (!GameMain.IsSingleplayer)
+                {
+                    _lastSubmittedSessionId = session.SessionId;
+                    _lastSubmittedOutcome = finalOutcome;
+                }
                 PluginEntry.Instance?.Network.SendSubmitResult(session.SessionId, finalOutcome);
 
                 // Em multiplayer fecha imediatamente; em singleplayer HandleEndMinigame já fechou o overlay.
                 if (!GameMain.IsSingleplayer && _activeOverlay == overlay)
                 {
-                    if (finalOutcome == RepairSessionOutcome.Success)
-                    {
-                        Audio.PlayBeepSuccess();
-                    }
-                    else if (finalOutcome == RepairSessionOutcome.Failed)
-                    {
-                        Audio.PlayBuzzError();
-                    }
-
+                    PlayOutcomeSound(finalOutcome);
                     CloseOverlay();
                 }
             }
@@ -155,9 +232,19 @@ namespace RepairTasksEvolved.Client
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            if (_activeOverlay != null && Screen.Selected == GameMain.GameScreen)
+            if (_activeOverlay == null || spriteBatch == null || Screen.Selected != GameMain.GameScreen)
+            {
+                return;
+            }
+
+            try
             {
                 _activeOverlay.Draw(spriteBatch);
+            }
+            catch (Exception ex)
+            {
+                ModLog.Error($"Minigame draw failed ({_activeOverlay.Session.MinigameId})", ex);
+                CancelAndCloseActiveSession();
             }
         }
     }

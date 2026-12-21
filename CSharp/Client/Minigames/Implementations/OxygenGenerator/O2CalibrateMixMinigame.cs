@@ -1,10 +1,12 @@
 #if CLIENT
 using System;
+using System.Globalization;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Input;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Config;
+using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 {
@@ -25,6 +27,29 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private const float SuccessAnimDuration = 0.42f;
         private const float FailAnimDuration = 0.52f;
         private const float ShakeDuration = 0.38f;
+        private const float SwitchNativeAspect = 81f / 45f;
+
+        // Nomes de estilos vanilla do style.xml.
+        private const string RepairButtonStyleName = "RepairButton";
+        private const string FallbackButtonStyleName = "GUIButton";
+        private const string InnerFrameDarkStyleName = "InnerFrameDark";
+        private const string SwitchHorizontalStyleName = "SwitchHorizontal";
+        private const string DigitalFrameDarkStyleName = "DigitalFrameDark";
+        private const string ScanLinesSeamlessStyleName = "ScanLinesSeamless";
+        private const string HorizontalLineStyleName = "HorizontalLine";
+        private const string GuiProgressBarStyleName = "GUIProgressBar";
+        private const string GuiFrameChildStyleName = "GUIFrame";
+        private const string SliderChildStyleName = "Slider";
+
+        // Chaves de localização para formatação segura com fallback.
+        private const string KeyO2Ok = "rte.ui.o2_mix.o2_ok";
+        private const string KeyO2Short = "rte.ui.o2_mix.o2_short";
+        private const string KeyH2Short = "rte.ui.o2_mix.h2_short";
+        private const string KeyH2Hazard = "rte.ui.o2_mix.h2_hazard";
+        private const string FallbackO2Ok = "O2: {0:0.0}% [OK]";
+        private const string FallbackO2Short = "O2: {0:0.0}% (21.0%)";
+        private const string FallbackH2Short = "H2: {0:0.0}% (< 4.0%)";
+        private const string FallbackH2Hazard = "H2: {0:0.0}% [HAZARD]";
 
         // Cores neutras fiéis ao style.xml e ao acabamento vanilla do botão REPARAR.
         private static readonly Color VanillaFrameColor = new Color(255, 255, 255, 242);
@@ -46,6 +71,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private static readonly Color PipeInnerIdle = new Color(20, 25, 25, 255);
         private static readonly Color PipeFlangeCol = new Color(92, 102, 100, 255);
         private static readonly Color DiluentPulseCol = new Color(216, 168, 92, 255);
+        private static readonly Color DigitalPanelFallbackBg = new Color(16, 20, 20, 250);
+        private static readonly Color PanelFallbackBg = new Color(22, 28, 30, 245);
+        private static readonly Color BarFallbackBg = new Color(14, 18, 20, 250);
+        private static readonly Color InlinePillBg = new Color(12, 16, 16, 185);
+        private static readonly Color HazardPeakTint = new Color(230, 152, 138, 255);
+
+        private static readonly MinigameRenderHelpers.AnalogDialStyle DialStyle = CreateDialStyle();
 
         private float _cellCurrentA;
         private float _diluentFlowLpm;
@@ -70,12 +102,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private float _dialOuterRadius;
 
         private Rectangle _lastCanvasRect = Rectangle.Empty;
+        private float _lastLayoutScale = -1f;
         private Rectangle _consoleRect = Rectangle.Empty;
-        private Rectangle _telemetryRect = Rectangle.Empty;
         private Rectangle _topDividerRect = Rectangle.Empty;
         private Rectangle _manifoldRect = Rectangle.Empty;
         private Rectangle _bottomDividerRect = Rectangle.Empty;
-        private Rectangle _controlsRect = Rectangle.Empty;
 
         private Rectangle _o2LabelRect = Rectangle.Empty;
         private Rectangle _o2BarRect = Rectangle.Empty;
@@ -102,7 +133,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private bool _isEnding;
         private bool _endIsSuccess;
 
-        // Strings localizadas fixas em cache (evita lookup T() a cada frame).
+        // Strings e padrões localizados fixos em cache (evita lookup T() a cada frame).
         private string _txtHint = string.Empty;
         private string _txtHintFine = string.Empty;
         private string _txtHintReady = string.Empty;
@@ -120,6 +151,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private string _txtRecombTiny = string.Empty;
         private string _txtRelease = string.Empty;
         private string _txtReleaseOk = string.Empty;
+        private string _txtO2OkPattern = FallbackO2Ok;
+        private string _txtO2ShortPattern = FallbackO2Short;
+        private string _txtH2ShortPattern = FallbackH2Short;
+        private string _txtH2HazardPattern = FallbackH2Hazard;
+        private bool _o2OkFmtInvalid;
+        private bool _o2ShortFmtInvalid;
+        private bool _h2ShortFmtInvalid;
+        private bool _h2HazardFmtInvalid;
 
         // Caches de texto dinâmico e escalas (evita alocação e MeasureString por frame).
         private int _lastO2Tenths = int.MinValue;
@@ -141,22 +180,40 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private Vector2 _h2PillSize = Vector2.Zero;
         private float _currentValScale = 0.9f;
         private float _diluentValScale = 0.9f;
+        private GUIFont? _lastDynamicScaleFont;
+        private float _lastDynamicScaleBase = -1f;
 
         private int _lastHeaderKey = -1;
         private string _cachedHeaderText = string.Empty;
         private float _cachedHeaderScale = 0.6f;
+        private GUIFont? _lastHeaderFont;
+        private float _lastHeaderScaleBase = -1f;
 
         private int _lastRecombW = -1;
         private bool _lastRecombOn;
         private string _cachedRecombLabel = string.Empty;
         private float _cachedRecombScale = 0.6f;
+        private GUIFont? _lastRecombFont;
+        private float _lastRecombScaleBase = -1f;
 
         private int _lastLockW = -1;
         private bool _lastLockReady;
         private string _cachedLockLabel = string.Empty;
         private float _cachedLockScale = 0.6f;
+        private GUIFont? _lastLockFont;
+        private float _lastLockScaleBase = -1f;
 
-        private float O2Tolerance => MathHelper.Lerp(0.8f, 1.4f, Context.EffectiveSkillFactor);
+        private float _cachedCurrentTitleScale = 0.62f;
+        private float _cachedDiluentTitleScale = 0.62f;
+        private float _lastDialTitleMaxW = -1f;
+        private float _lastDialTitleBase = -1f;
+        private GUIFont? _lastDialTitleFont;
+        private Action<int, int>? _stepDialAction;
+
+        private float O2Tolerance => MathHelper.Lerp(
+            ModBalanceConfig.Minigames.O2Mix.O2ToleranceLowSkill,
+            ModBalanceConfig.Minigames.O2Mix.O2ToleranceHighSkill,
+            Context.EffectiveSkillFactor);
 
         private float O2Percent
         {
@@ -185,6 +242,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             }
         }
 
+        private static MinigameRenderHelpers.AnalogDialStyle CreateDialStyle()
+        {
+            var style = MinigameRenderHelpers.AnalogDialStyle.Default;
+            style.MajorTicks = 6;
+            style.MinorTicksPerMajor = 2;
+            style.SafeZoneStart = -1f;
+            style.SafeZoneEnd = -1f;
+            style.DangerZoneStart = 1.1f;
+            style.ShowKnurl = true;
+            style.ShowGlassHighlight = true;
+            style.ShowScrewCap = true;
+            style.ShowRustWeathering = true;
+            style.UseReferenceRedNeedle = true;
+            return style;
+        }
+
         private void EvaluateMix(out bool o2Ok, out bool h2Safe)
         {
             o2Ok = MathF.Abs(O2Percent - TargetO2Pct) <= O2Tolerance;
@@ -208,6 +281,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _scrubPhase = 0f;
 
             _lastCanvasRect = Rectangle.Empty;
+            _lastLayoutScale = -1f;
+            _lastDialTitleMaxW = -1f;
+            _lastDialTitleBase = -1f;
+            _lastDialTitleFont = null;
+            _stepDialAction ??= StepDial;
             _hoveredDial = -1;
             _hoverRecomb = false;
             _hoverLock = false;
@@ -254,13 +332,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _txtRecombTiny = T("rte.ui.o2_mix.recomb_tiny", "RECOMB");
             _txtRelease = T("rte.ui.o2_mix.release", "RELEASE MIX");
             _txtReleaseOk = T("rte.ui.o2_mix.release_ok", "RELEASE MIX [OK]");
+
+            _txtO2OkPattern = T(KeyO2Ok, FallbackO2Ok);
+            _txtO2ShortPattern = T(KeyO2Short, FallbackO2Short);
+            _txtH2ShortPattern = T(KeyH2Short, FallbackH2Short);
+            _txtH2HazardPattern = T(KeyH2Hazard, FallbackH2Hazard);
+            _o2OkFmtInvalid = false;
+            _o2ShortFmtInvalid = false;
+            _h2ShortFmtInvalid = false;
+            _h2HazardFmtInvalid = false;
         }
 
         private void InvalidateTextScaleCaches()
         {
             _lastHeaderKey = -1;
+            _lastHeaderFont = null;
             _lastRecombW = -1;
+            _lastRecombFont = null;
             _lastLockW = -1;
+            _lastLockFont = null;
+            _lastDynamicScaleFont = null;
         }
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
@@ -268,7 +359,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             float dt = float.IsFinite(deltaTime) ? Math.Clamp(deltaTime, 0f, 0.1f) : 0f;
             _elapsed += dt;
 
-            UpdateLayout(canvasRect);
+            EnsureLayout(canvasRect);
 
             if (_faultFlashTimer > 0f) _faultFlashTimer = MathF.Max(0f, _faultFlashTimer - dt);
             if (_shakeTimer > 0f) _shakeTimer = MathF.Max(0f, _shakeTimer - dt);
@@ -282,7 +373,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             if (!_isEnding)
             {
                 _fineMode = IsFineMode();
-                UpdateDialDrag(mousePos, StepDial);
+                if (_stepDialAction != null)
+                {
+                    UpdateDialDrag(mousePos, _stepDialAction);
+                }
                 UpdateHoverState(mousePos);
             }
             else
@@ -324,11 +418,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             {
                 float normA = Math.Clamp((_displayCellA - CellMinA) / (CellMaxA - CellMinA), 0f, 1f);
                 float normD = Math.Clamp((_displayDiluent - DiluentMinLpm) / (DiluentMaxLpm - DiluentMinLpm), 0f, 1f);
-                _o2FlowPhase = (_o2FlowPhase + dt * (0.35f + 1.15f * normA)) % 1f;
-                _dilFlowPhase = (_dilFlowPhase + dt * (0.35f + 1.15f * normD)) % 1f;
+                _o2FlowPhase = Wrap01(_o2FlowPhase + dt * (0.35f + 1.15f * normA));
+                _dilFlowPhase = Wrap01(_dilFlowPhase + dt * (0.35f + 1.15f * normD));
                 if (_recombinerOn || _recombVisual > 0.05f)
                 {
-                    _scrubPhase = (_scrubPhase + dt * 1.15f) % 1f;
+                    _scrubPhase = Wrap01(_scrubPhase + dt * 1.15f);
                 }
             }
 
@@ -353,21 +447,21 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                     break;
                 }
             }
-            _hoverRecomb = _recombBtn.Contains(mousePos);
-            _hoverLock = _lockBtn.Contains(mousePos);
+            _hoverRecomb = UiGeometry.ContainsPoint(_recombBtn, mousePos);
+            _hoverLock = UiGeometry.ContainsPoint(_lockBtn, mousePos);
         }
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_isEnding || button != MinigameMouseButton.Left) return;
-            UpdateLayout(canvasRect);
+            if (_isEnding || button != MinigameMouseButton.Left || canvasRect == Rectangle.Empty) return;
+            EnsureLayout(canvasRect);
 
             if (TryBeginDialDrag(mousePos, _dialCenters, _dialOuterRadius))
             {
                 return;
             }
 
-            if (_recombBtn.Contains(mousePos))
+            if (UiGeometry.ContainsPoint(_recombBtn, mousePos))
             {
                 _recombinerOn = !_recombinerOn;
                 Context.Audio.PlaySwitchToggle();
@@ -375,7 +469,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 return;
             }
 
-            if (_lockBtn.Contains(mousePos))
+            if (UiGeometry.ContainsPoint(_lockBtn, mousePos))
             {
                 OnConfirmShortcut();
             }
@@ -383,8 +477,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         public override void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_isEnding || scrollDelta == 0) return;
-            UpdateLayout(canvasRect);
+            if (_isEnding || scrollDelta == 0 || canvasRect == Rectangle.Empty) return;
+            EnsureLayout(canvasRect);
             HandleDialScroll(scrollDelta, mousePos, _dialCenters, _dialOuterRadius, StepDial);
         }
 
@@ -404,6 +498,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 _endIsSuccess = true;
                 _endTimer = SuccessAnimDuration;
                 _lastTextFlags = -1;
+                _lastHeaderKey = -1;
                 Context.Audio.PlayBeepSuccess();
                 UpdateTextCaches();
                 return;
@@ -424,6 +519,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _transientMsg = reason;
             _transientTimer = FailAnimDuration + 0.15f;
             _lastTextFlags = -1;
+            _lastHeaderKey = -1;
 
             Context.Audio.PlayBuzzError();
             UpdateTextCaches();
@@ -452,10 +548,23 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _wasReady = ready;
         }
 
-        private static bool IsFineMode()
+        private string FormatFloatSafe(string key, string pattern, string fallback, float value, ref bool invalidFlag)
         {
-            KeyboardState ks = Keyboard.GetState();
-            return ks.IsKeyDown(Keys.LeftShift) || ks.IsKeyDown(Keys.RightShift);
+            if (invalidFlag)
+            {
+                return Tf(key, fallback, value);
+            }
+
+            try
+            {
+                return string.Format(CultureInfo.InvariantCulture, pattern, value);
+            }
+            catch (FormatException ex)
+            {
+                invalidFlag = true;
+                ModLog.Warn($"Invalid format string for '{key}' ('{pattern}'): {ex.Message}");
+                return Tf(key, fallback, value);
+            }
         }
 
         private void UpdateTextCaches()
@@ -496,12 +605,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             float h2Val = h2Tenths * 0.1f;
 
             _o2Text = o2Ok
-                ? Tf("rte.ui.o2_mix.o2_ok", "O2: {0:0.0}% [OK]", o2Val)
-                : Tf("rte.ui.o2_mix.o2_short", "O2: {0:0.0}% (21.0%)", o2Val);
+                ? FormatFloatSafe(KeyO2Ok, _txtO2OkPattern, FallbackO2Ok, o2Val, ref _o2OkFmtInvalid)
+                : FormatFloatSafe(KeyO2Short, _txtO2ShortPattern, FallbackO2Short, o2Val, ref _o2ShortFmtInvalid);
 
             _h2Text = h2Safe
-                ? Tf("rte.ui.o2_mix.h2_short", "H2: {0:0.0}% (< 4.0%)", h2Val)
-                : Tf("rte.ui.o2_mix.h2_hazard", "H2: {0:0.0}% [HAZARD]", h2Val);
+                ? FormatFloatSafe(KeyH2Short, _txtH2ShortPattern, FallbackH2Short, h2Val, ref _h2ShortFmtInvalid)
+                : FormatFloatSafe(KeyH2Hazard, _txtH2HazardPattern, FallbackH2Hazard, h2Val, ref _h2HazardFmtInvalid);
 
             _currentValText = $"{cellInt}A";
             _diluentValText = $"{dilInt} L/m";
@@ -527,29 +636,36 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         private void RefreshDynamicTextScales()
         {
-            float labelBaseScale = Math.Clamp(0.64f * Scale, 0.52f * Scale, 0.74f * Scale);
-            float minLabelScale = 0.44f * Scale;
+            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
+            float scale = Scale;
+            _lastDynamicScaleFont = refFont;
+            _lastDynamicScaleBase = scale;
+
+            float labelBaseScale = Math.Clamp(0.64f * scale, 0.52f * scale, 0.74f * scale);
+            float minLabelScale = 0.44f * scale;
 
             if (_inlineBarLabels)
             {
                 float inlineDesired = labelBaseScale * 0.90f;
-                _o2Scale = ComputeFittedScale(_o2Text, Math.Max(20f, _o2BarRect.Width - Si(18)), inlineDesired, Math.Min(0.42f * Scale, inlineDesired));
-                _h2Scale = ComputeFittedScale(_h2Text, Math.Max(20f, _h2BarRect.Width - Si(18)), inlineDesired, Math.Min(0.42f * Scale, inlineDesired));
-                _o2PillSize = MeasureText(_o2Text, _o2Scale);
-                _h2PillSize = MeasureText(_h2Text, _h2Scale);
+                float inlineMin = MathF.Min(0.42f * scale, inlineDesired);
+                _o2Scale = ComputeFittedScale(refFont, _o2Text, Math.Max(20f, _o2BarRect.Width - Si(18)), inlineDesired, inlineMin);
+                _h2Scale = ComputeFittedScale(refFont, _h2Text, Math.Max(20f, _h2BarRect.Width - Si(18)), inlineDesired, inlineMin);
+                _o2PillSize = MeasureText(refFont, _o2Text, _o2Scale);
+                _h2PillSize = MeasureText(refFont, _h2Text, _h2Scale);
             }
             else
             {
-                _o2Scale = ComputeFittedScale(_o2Text, Math.Max(20f, _o2LabelRect.Width - Si(4)), labelBaseScale, minLabelScale);
-                _h2Scale = ComputeFittedScale(_h2Text, Math.Max(20f, _h2LabelRect.Width - Si(4)), labelBaseScale, minLabelScale);
+                _o2Scale = ComputeFittedScale(refFont, _o2Text, Math.Max(20f, _o2LabelRect.Width - Si(4)), labelBaseScale, minLabelScale);
+                _h2Scale = ComputeFittedScale(refFont, _h2Text, Math.Max(20f, _h2LabelRect.Width - Si(4)), labelBaseScale, minLabelScale);
                 _o2PillSize = Vector2.Zero;
                 _h2PillSize = Vector2.Zero;
             }
 
-            float valBaseScale = Math.Clamp(0.98f * Scale, 0.80f * Scale, 1.20f * Scale);
-            float minValScale = Math.Min(0.42f * Scale, valBaseScale);
+            float valBaseScale = Math.Clamp(0.98f * scale, 0.80f * scale, 1.20f * scale);
+            float minValScale = MathF.Min(0.42f * scale, valBaseScale);
 
             _currentValScale = ComputeFittedScaleBox(
+                refFont,
                 _currentValText,
                 Math.Max(10f, _dialReadoutRects[0].Width - Si(10)),
                 Math.Max(10f, _dialReadoutRects[0].Height - 2f),
@@ -557,6 +673,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 minValScale);
 
             _diluentValScale = ComputeFittedScaleBox(
+                refFont,
                 _diluentValText,
                 Math.Max(10f, _dialReadoutRects[1].Width - Si(10)),
                 Math.Max(10f, _dialReadoutRects[1].Height - 2f),
@@ -566,7 +683,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            UpdateLayout(canvasRect);
+            if (canvasRect == Rectangle.Empty) return;
+            EnsureLayout(canvasRect);
+
+            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (!ReferenceEquals(_lastDynamicScaleFont, refFont) || MathF.Abs(_lastDynamicScaleBase - Scale) >= 0.0001f)
+            {
+                RefreshDynamicTextScales();
+            }
 
             int sxOff = 0;
             int syOff = 0;
@@ -586,18 +710,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             float pulseFast = 0.50f + 0.50f * MathF.Sin(_elapsed * 10.5f);
 
             // 1. Cabeçalho neutro.
-            DrawHeader(sb, canvasRect, ready);
+            DrawHeader(sb, canvasRect, refFont, ready);
 
             // 2. Telemetria O2 e H2 direto sobre o fundo do modal.
             DrawGasTelemetry(sb, sxOff, syOff, o2Ok, h2Safe, ready, failing, pulseFast);
-            DrawHorizontalDivider(sb, OffsetRect(_topDividerRect, sxOff, syOff));
+            DrawHorizontalDivider(sb, UiGeometry.OffsetRect(_topDividerRect, sxOff, syOff));
 
             // 3. Seção central minimalista: dutos em T, dials e visores digitais.
-            DrawManifoldSection(sb, shakeVec, failing);
+            DrawManifoldSection(sb, refFont, shakeVec, failing);
 
             // 4. Divisória sutil + controles inferiores (SwitchHorizontal + botão padronizado).
-            DrawHorizontalDivider(sb, OffsetRect(_bottomDividerRect, sxOff, syOff));
-            DrawBottomControls(sb, sxOff, syOff, h2Safe, ready, pulseSlow, pulseFast);
+            DrawHorizontalDivider(sb, UiGeometry.OffsetRect(_bottomDividerRect, sxOff, syOff));
+            DrawBottomControls(sb, refFont, sxOff, syOff, h2Safe, ready, pulseSlow, pulseFast);
 
             // 5. Efeitos curtos de conclusão (onda de choque + marcador X na falha).
             if (_isEnding)
@@ -613,7 +737,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             }
         }
 
-        private void DrawHeader(SpriteBatch sb, Rectangle canvasRect, bool ready)
+        private void DrawHeader(SpriteBatch sb, Rectangle canvasRect, GUIFont? refFont, bool ready)
         {
             int headerKey = (_transientTimer > 0f ? 1 : 0)
                 | (_isEnding ? 2 : 0)
@@ -621,9 +745,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 | (ready ? 8 : 0)
                 | (_fineMode ? 16 : 0);
 
-            if (headerKey != _lastHeaderKey)
+            float scale = Scale;
+            if (headerKey != _lastHeaderKey ||
+                !ReferenceEquals(_lastHeaderFont, refFont) ||
+                MathF.Abs(_lastHeaderScaleBase - scale) >= 0.0001f)
             {
                 _lastHeaderKey = headerKey;
+                _lastHeaderFont = refFont;
+                _lastHeaderScaleBase = scale;
 
                 if (_transientTimer > 0f) _cachedHeaderText = _transientMsg;
                 else if (_isEnding) _cachedHeaderText = _endIsSuccess ? _txtStatusDone : _txtStatusFail;
@@ -632,8 +761,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 else _cachedHeaderText = _txtHint;
 
                 float maxHintW = Math.Max(40f, canvasRect.Width - Si(14));
-                float baseHeaderScale = Math.Clamp(0.65f * Scale, 0.54f * Scale, 0.74f * Scale);
-                _cachedHeaderScale = ComputeFittedScale(_cachedHeaderText, maxHintW, baseHeaderScale, 0.44f * Scale);
+                float baseHeaderScale = Math.Clamp(0.65f * scale, 0.54f * scale, 0.74f * scale);
+                _cachedHeaderScale = ComputeFittedScale(refFont, _cachedHeaderText, maxHintW, baseHeaderScale, 0.44f * scale);
             }
 
             // Textos sem coloração semântica.
@@ -679,63 +808,67 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
             Color h2FillCol = h2Safe
                 ? (ready ? GUIStyle.Green : GUIStyle.Blue)
-                : Color.Lerp(GUIStyle.Red, new Color(230, 152, 138, 255), 0.25f * pulseFast);
+                : Color.Lerp(GUIStyle.Red, HazardPeakTint, 0.25f * pulseFast);
             if (!h2Safe && failFlash > 0f)
             {
                 h2FillCol = Color.Lerp(h2FillCol, MutedFailRed, 0.75f * failFlash);
             }
 
-            Rectangle o2Bar = OffsetRect(_o2BarRect, sxOff, syOff);
-            Rectangle h2Bar = OffsetRect(_h2BarRect, sxOff, syOff);
+            MinigameRenderHelpers.TryGetDeviceProgressBarSprites(out UISprite? frameUi, out UISprite? sliderUi);
 
-            if (!DrawDeviceProgressBar(
-                sb,
-                o2Bar,
-                o2ValNorm,
-                o2FillCol,
-                o2WinMin,
-                o2WinMax,
-                GUIStyle.Green,
-                markerNorm: o2TargetNorm,
-                drawTopTriangle: true,
-                hazardPulse: failing && !o2Ok,
-                pulseFast: pulseFast))
-            {
-                DrawFallbackGuiProgressBar(sb, o2Bar, o2ValNorm, o2FillCol, o2WinMin, o2WinMax, GUIStyle.Green, o2TargetNorm, drawTopTriangle: true);
-            }
+            DrawTelemetryBar(
+                sb, frameUi, sliderUi,
+                UiGeometry.OffsetRect(_o2BarRect, sxOff, syOff),
+                UiGeometry.OffsetRect(_o2LabelRect, sxOff, syOff),
+                _o2Text, _o2PillSize, _o2Scale,
+                o2ValNorm, o2FillCol, o2WinMin, o2WinMax, GUIStyle.Green,
+                o2TargetNorm, drawTopTriangle: true, hazardPulse: failing && !o2Ok, pulseFast);
 
-            if (!DrawDeviceProgressBar(
-                sb,
-                h2Bar,
-                h2ValNorm,
-                h2FillCol,
-                h2LimNorm,
-                1.0f,
-                GUIStyle.Red,
-                markerNorm: h2LimNorm,
-                drawTopTriangle: false,
-                hazardPulse: !h2Safe,
-                pulseFast: pulseFast))
+            DrawTelemetryBar(
+                sb, frameUi, sliderUi,
+                UiGeometry.OffsetRect(_h2BarRect, sxOff, syOff),
+                UiGeometry.OffsetRect(_h2LabelRect, sxOff, syOff),
+                _h2Text, _h2PillSize, _h2Scale,
+                h2ValNorm, h2FillCol, h2LimNorm, 1.0f, GUIStyle.Red,
+                h2LimNorm, drawTopTriangle: false, hazardPulse: !h2Safe, pulseFast);
+        }
+
+        private void DrawTelemetryBar(
+            SpriteBatch sb,
+            UISprite? frameUi,
+            UISprite? sliderUi,
+            Rectangle barRect,
+            Rectangle labelRect,
+            string text,
+            Vector2 pillSize,
+            float textScale,
+            float valueNorm,
+            Color fillColor,
+            float zoneStartNorm,
+            float zoneEndNorm,
+            Color zoneColor,
+            float markerNorm,
+            bool drawTopTriangle,
+            bool hazardPulse,
+            float pulseFast)
+        {
+            if (!DrawDeviceProgressBar(sb, frameUi, sliderUi, barRect, valueNorm, fillColor, zoneStartNorm, zoneEndNorm, zoneColor, markerNorm, drawTopTriangle, hazardPulse, pulseFast))
             {
-                DrawFallbackGuiProgressBar(sb, h2Bar, h2ValNorm, h2FillCol, h2LimNorm, 1.0f, GUIStyle.Red, h2LimNorm, drawTopTriangle: false);
+                DrawFallbackGuiProgressBar(sb, barRect, valueNorm, fillColor, zoneStartNorm, zoneEndNorm, zoneColor, markerNorm, drawTopTriangle);
             }
 
             // Textos estritamente neutros em ambos os modos.
             if (_inlineBarLabels)
             {
-                DrawTextWithDarkPill(sb, _o2Text, o2Bar.Center.ToVector2(), GUIStyle.TextColorBright, _o2PillSize, _o2Scale);
-                DrawTextWithDarkPill(sb, _h2Text, h2Bar.Center.ToVector2(), GUIStyle.TextColorBright, _h2PillSize, _h2Scale);
+                DrawTextWithDarkPill(sb, text, barRect.Center.ToVector2(), GUIStyle.TextColorBright, pillSize, textScale);
             }
             else
             {
-                Rectangle o2Lbl = OffsetRect(_o2LabelRect, sxOff, syOff);
-                Rectangle h2Lbl = OffsetRect(_h2LabelRect, sxOff, syOff);
-                DrawCrispLeftText(sb, _o2Text, new Vector2(o2Lbl.X + Si(2), o2Lbl.Y), GUIStyle.TextColorNormal, _o2Scale);
-                DrawCrispLeftText(sb, _h2Text, new Vector2(h2Lbl.X + Si(2), h2Lbl.Y), GUIStyle.TextColorNormal, _h2Scale);
+                DrawCrispLeftText(sb, text, new Vector2(labelRect.X + Si(2), labelRect.Y), GUIStyle.TextColorNormal, textScale);
             }
         }
 
-        private void DrawManifoldSection(SpriteBatch sb, Vector2 shakeVec, bool failing)
+        private void DrawManifoldSection(SpriteBatch sb, GUIFont? refFont, Vector2 shakeVec, bool failing)
         {
             Vector2 d0 = _dialCenters[0] + shakeVec;
             Vector2 d1 = _dialCenters[1] + shakeVec;
@@ -799,54 +932,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             }
 
             // 2. Diais analógicos nativos do mod.
-            var dialStyle = MinigameRenderHelpers.AnalogDialStyle.Default;
-            dialStyle.MajorTicks = 6;
-            dialStyle.MinorTicksPerMajor = 2;
-            dialStyle.SafeZoneStart = -1f;
-            dialStyle.SafeZoneEnd = -1f;
-            dialStyle.DangerZoneStart = 1.1f;
-            dialStyle.ShowKnurl = true;
-            dialStyle.ShowGlassHighlight = true;
-            dialStyle.ShowScrewCap = true;
-            dialStyle.ShowRustWeathering = true;
-            dialStyle.UseReferenceRedNeedle = true;
-
             Vector2 dialJitter = GetJitter(0.30f);
-
-            MinigameRenderHelpers.DrawRotaryDial(
-                sb,
-                d0,
-                _dialRadius,
-                normA,
-                string.Empty,
-                string.Empty,
-                GUIStyle.Blue,
-                ActiveDialIndex == 0 || _hoveredDial == 0,
-                dialStyle,
-                dialJitter);
-
-            MinigameRenderHelpers.DrawRotaryDial(
-                sb,
-                d1,
-                _dialRadius,
-                normD,
-                string.Empty,
-                string.Empty,
-                GUIStyle.Orange,
-                ActiveDialIndex == 1 || _hoveredDial == 1,
-                dialStyle,
-                dialJitter);
-
-            if (ActiveDialIndex == 0 || _hoveredDial == 0)
-            {
-                Color ringCol = ActiveDialIndex == 0 ? GUIStyle.Blue : GUIStyle.TextColorNormal * 0.85f;
-                MinigameRenderHelpers.DrawCircleOutline(sb, d0 + dialJitter, _dialOuterRadius + 2f, ringCol, segments: 32, width: ActiveDialIndex == 0 ? 2 : 1);
-            }
-            if (ActiveDialIndex == 1 || _hoveredDial == 1)
-            {
-                Color ringCol = ActiveDialIndex == 1 ? GUIStyle.Orange : GUIStyle.TextColorNormal * 0.85f;
-                MinigameRenderHelpers.DrawCircleOutline(sb, d1 + dialJitter, _dialOuterRadius + 2f, ringCol, segments: 32, width: ActiveDialIndex == 1 ? 2 : 1);
-            }
+            DrawDialAssembly(sb, 0, d0, normA, GUIStyle.Blue, dialJitter);
+            DrawDialAssembly(sb, 1, d1, normD, GUIStyle.Orange, dialJitter);
 
             // Rótulos superiores e visores digitais em cores estritamente neutras.
             float maxDialLabelW = Math.Max(Si(58), _manifoldRect.Width * 0.28f);
@@ -855,16 +943,53 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
             if (topLabelY >= _manifoldRect.Top + 3f)
             {
-                DrawCrispFittedCenteredText(sb, _txtCurrentLabel, new Vector2(d0.X, topLabelY), GUIStyle.TextColorNormal, maxDialLabelW, titleBaseScale, Scale);
-                DrawCrispFittedCenteredText(sb, _txtDiluentLabel, new Vector2(d1.X, topLabelY), GUIStyle.TextColorNormal, maxDialLabelW, titleBaseScale, Scale);
+                if (!ReferenceEquals(refFont, _lastDialTitleFont) ||
+                    MathF.Abs(maxDialLabelW - _lastDialTitleMaxW) > 0.5f ||
+                    MathF.Abs(titleBaseScale - _lastDialTitleBase) > 0.001f)
+                {
+                    float minTitleScale = MathF.Min(0.42f * Scale, titleBaseScale);
+                    _cachedCurrentTitleScale = ComputeFittedScale(refFont, _txtCurrentLabel, maxDialLabelW, titleBaseScale, minTitleScale);
+                    _cachedDiluentTitleScale = ComputeFittedScale(refFont, _txtDiluentLabel, maxDialLabelW, titleBaseScale, minTitleScale);
+                    _lastDialTitleFont = refFont;
+                    _lastDialTitleMaxW = maxDialLabelW;
+                    _lastDialTitleBase = titleBaseScale;
+                }
+
+                DrawCrispCenteredText(sb, _txtCurrentLabel, new Vector2(d0.X, topLabelY), GUIStyle.TextColorNormal, _cachedCurrentTitleScale, shadow: true);
+                DrawCrispCenteredText(sb, _txtDiluentLabel, new Vector2(d1.X, topLabelY), GUIStyle.TextColorNormal, _cachedDiluentTitleScale, shadow: true);
             }
 
-            DrawDigitalReadout(sb, OffsetRect(_dialReadoutRects[0], sxOff, syOff), _currentValText, GUIStyle.TextColorBright, _currentValScale);
-            DrawDigitalReadout(sb, OffsetRect(_dialReadoutRects[1], sxOff, syOff), _diluentValText, GUIStyle.TextColorBright, _diluentValScale);
+            DrawDigitalReadout(sb, UiGeometry.OffsetRect(_dialReadoutRects[0], sxOff, syOff), _currentValText, GUIStyle.TextColorBright, _currentValScale);
+            DrawDigitalReadout(sb, UiGeometry.OffsetRect(_dialReadoutRects[1], sxOff, syOff), _diluentValText, GUIStyle.TextColorBright, _diluentValScale);
+        }
+
+        private void DrawDialAssembly(SpriteBatch sb, int index, Vector2 center, float normalizedValue, Color accentColor, Vector2 jitter)
+        {
+            bool isActive = ActiveDialIndex == index;
+            bool isHighlighted = isActive || _hoveredDial == index;
+
+            MinigameRenderHelpers.DrawRotaryDial(
+                sb,
+                center,
+                _dialRadius,
+                normalizedValue,
+                string.Empty,
+                string.Empty,
+                accentColor,
+                isHighlighted,
+                DialStyle,
+                jitter);
+
+            if (isHighlighted)
+            {
+                Color ringCol = isActive ? accentColor : GUIStyle.TextColorNormal * 0.85f;
+                MinigameRenderHelpers.DrawCircleOutline(sb, center + jitter, _dialOuterRadius + 2f, ringCol, segments: 32, width: isActive ? 2 : 1);
+            }
         }
 
         private void DrawBottomControls(
             SpriteBatch sb,
+            GUIFont? refFont,
             int sxOff,
             int syOff,
             bool h2Safe,
@@ -873,9 +998,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             float pulseFast)
         {
             // 1. Alojamento do H2 Recombiner (InnerFrameDark + texto neutro + SwitchHorizontal).
-            Rectangle drawRecomb = OffsetRect(_recombBtn, sxOff, syOff);
-            Rectangle drawSwitch = OffsetRect(_recombSwitchRect, sxOff, syOff);
-            Rectangle drawRecombTxt = OffsetRect(_recombTextRect, sxOff, syOff);
+            Rectangle drawRecomb = UiGeometry.OffsetRect(_recombBtn, sxOff, syOff);
+            Rectangle drawSwitch = UiGeometry.OffsetRect(_recombSwitchRect, sxOff, syOff);
+            Rectangle drawRecombTxt = UiGeometry.OffsetRect(_recombTextRect, sxOff, syOff);
 
             Color recombPanelTint = _recombinerOn
                 ? ControlActiveTint
@@ -884,37 +1009,44 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             {
                 recombPanelTint = Color.Lerp(recombPanelTint, Color.White, 0.14f);
             }
-            DrawStyledPanel(sb, drawRecomb, "InnerFrameDark", recombPanelTint);
+            DrawStyledPanel(sb, drawRecomb, InnerFrameDarkStyleName, recombPanelTint);
 
             GUIComponent.ComponentState switchState = _recombinerOn
                 ? (_hoverRecomb ? GUIComponent.ComponentState.HoverSelected : GUIComponent.ComponentState.Selected)
                 : (_hoverRecomb ? GUIComponent.ComponentState.Hover : GUIComponent.ComponentState.None);
 
-            if (!MinigameRenderHelpers.DrawStyleSpriteFit(sb, "SwitchHorizontal", drawSwitch, switchState, Color.White))
+            if (!MinigameRenderHelpers.DrawStyleSpriteFit(sb, SwitchHorizontalStyleName, drawSwitch, switchState, Color.White))
             {
                 MinigameRenderHelpers.DrawToggleSwitch(sb, drawSwitch, _recombinerOn, GUIStyle.Green, GUIStyle.Red);
             }
 
+            float scale = Scale;
             float btnScale = Math.Clamp(drawRecomb.Height / 40f, 0.56f, 0.74f);
-            if (_lastRecombW != drawRecombTxt.Width || _lastRecombOn != _recombinerOn)
+            if (_lastRecombW != drawRecombTxt.Width ||
+                _lastRecombOn != _recombinerOn ||
+                !ReferenceEquals(_lastRecombFont, refFont) ||
+                MathF.Abs(_lastRecombScaleBase - scale) >= 0.0001f)
             {
                 _lastRecombW = drawRecombTxt.Width;
                 _lastRecombOn = _recombinerOn;
+                _lastRecombFont = refFont;
+                _lastRecombScaleBase = scale;
                 _cachedRecombLabel = drawRecombTxt.Width >= Si(124)
                     ? (_recombinerOn ? _txtRecombOn : _txtRecombOff)
                     : (drawRecombTxt.Width >= Si(66) ? _txtRecombShort : _txtRecombTiny);
-                _cachedRecombScale = ComputeFittedScale(_cachedRecombLabel, Math.Max(12f, drawRecombTxt.Width - 2f), btnScale, Math.Min(0.42f * Scale, btnScale));
+                _cachedRecombScale = ComputeFittedScale(refFont, _cachedRecombLabel, Math.Max(12f, drawRecombTxt.Width - 2f), btnScale, MathF.Min(0.42f * scale, btnScale));
             }
 
             DrawCrispCenteredText(sb, _cachedRecombLabel, drawRecombTxt.Center.ToVector2(), GUIStyle.TextColorNormal, _cachedRecombScale, shadow: true);
 
             // 2. Botão padronizado (RepairButton / GUIButton fiel ao REPARAR vanilla).
-            Rectangle drawLock = OffsetRect(_lockBtn, sxOff, syOff);
-            DrawStandardConfirmButton(sb, drawLock, ready, btnScale, pulseSlow);
+            Rectangle drawLock = UiGeometry.OffsetRect(_lockBtn, sxOff, syOff);
+            DrawStandardConfirmButton(sb, refFont, drawLock, ready, btnScale, pulseSlow);
         }
 
         private void DrawStandardConfirmButton(
             SpriteBatch sb,
+            GUIFont? refFont,
             Rectangle drawLock,
             bool ready,
             float btnScale,
@@ -924,11 +1056,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 ? GUIComponent.ComponentState.Pressed
                 : (_hoverLock ? GUIComponent.ComponentState.Hover : GUIComponent.ComponentState.None);
 
-            string btnStyleName = MinigameRenderHelpers.GetStyle("RepairButton") != null ? "RepairButton" : "GUIButton";
-            GUIComponentStyle? btnStyle = MinigameRenderHelpers.GetStyle(btnStyleName);
+            GUIComponentStyle? repairStyle = MinigameRenderHelpers.GetStyle(RepairButtonStyleName);
+            bool usingRepairStyle = repairStyle != null;
+            string btnStyleName = usingRepairStyle ? RepairButtonStyleName : FallbackButtonStyleName;
 
-            Color surfaceCol = btnStyleName == "RepairButton" && btnStyle != null
-                ? MinigameRenderHelpers.GetStateColor(btnStyle, btnState)
+            Color surfaceCol = usingRepairStyle
+                ? MinigameRenderHelpers.GetStateColor(repairStyle!, btnState)
                 : btnState switch
                 {
                     GUIComponent.ComponentState.Pressed => BtnPressedSurface,
@@ -946,14 +1079,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 surfaceCol = Color.Lerp(surfaceCol, MutedReadySage, 0.14f + 0.08f * pulseSlow);
             }
 
-            if (btnStyleName != "RepairButton")
+            if (!usingRepairStyle)
             {
                 GUI.DrawRectangle(sb, drawLock, surfaceCol, isFilled: true);
             }
 
             if (!MinigameRenderHelpers.DrawComponentStyle(sb, btnStyleName, drawLock, btnState, surfaceCol))
             {
-                if (btnStyleName == "RepairButton")
+                if (usingRepairStyle)
                 {
                     GUI.DrawRectangle(sb, drawLock, surfaceCol, isFilled: true);
                 }
@@ -967,13 +1100,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 GUI.DrawRectangle(sb, new Rectangle(drawLock.X + 2, drawLock.Bottom - 2, drawLock.Width - 4, 1), BtnRimRose, isFilled: true);
             }
 
-            if (_lastLockW != drawLock.Width || _lastLockReady != ready)
+            float scale = Scale;
+            if (_lastLockW != drawLock.Width ||
+                _lastLockReady != ready ||
+                !ReferenceEquals(_lastLockFont, refFont) ||
+                MathF.Abs(_lastLockScaleBase - scale) >= 0.0001f)
             {
                 _lastLockW = drawLock.Width;
                 _lastLockReady = ready;
+                _lastLockFont = refFont;
+                _lastLockScaleBase = scale;
                 _cachedLockLabel = ready ? _txtReleaseOk : _txtRelease;
                 float desiredLockScale = btnScale * 1.02f;
-                _cachedLockScale = ComputeFittedScale(_cachedLockLabel, Math.Max(12f, drawLock.Width - Si(10)), desiredLockScale, Math.Min(0.42f * Scale, desiredLockScale));
+                _cachedLockScale = ComputeFittedScale(refFont, _cachedLockLabel, Math.Max(12f, drawLock.Width - Si(10)), desiredLockScale, MathF.Min(0.42f * scale, desiredLockScale));
             }
 
             Vector2 labelCenter = drawLock.Center.ToVector2();
@@ -1001,7 +1140,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             Vector2 center = _junctionCenter + new Vector2(sxOff, syOff);
 
             // 1. Vinheta vermelha discreta + borda dupla pulsante no perímetro do console.
-            Rectangle fxRect = OffsetRect(_consoleRect, sxOff, syOff);
+            Rectangle fxRect = UiGeometry.OffsetRect(_consoleRect, sxOff, syOff);
             if (fxRect.Width > 4 && fxRect.Height > 4)
             {
                 float vigAlpha = MathF.Pow(1f - t, 1.8f) * 0.18f;
@@ -1074,8 +1213,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             {
                 float dashLen = Math.Clamp(thickness * 1.10f, 4f, 10f);
                 float spacing = Math.Max(12f, thickness * 3.0f);
-                float wrapped = Wrap01(phase);
-                float offset = wrapped * spacing;
+                float offset = Wrap01(phase) * spacing;
                 int pulseW = Math.Max(2, (int)MathF.Round(thickness * 0.46f));
                 Color coreCol = pulseColor * Math.Clamp(intensity * 0.85f, 0.15f, 0.90f);
 
@@ -1096,9 +1234,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             Vector2 hiOff = horiz
                 ? (edgeOffset.Y < 0f ? edgeOffset : -edgeOffset)
                 : (edgeOffset.X < 0f ? edgeOffset : -edgeOffset);
-            Vector2 loOff = -hiOff;
             GUI.DrawLine(sb, start + hiOff, end + hiOff, PipeBevelHighlight, width: 1);
-            GUI.DrawLine(sb, start + loOff, end + loOff, PipeBevelShadow, width: 1);
+            GUI.DrawLine(sb, start - hiOff, end - hiOff, PipeBevelShadow, width: 1);
 
             float fw = thickness * 0.85f;
             if (drawStartFlange)
@@ -1117,13 +1254,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         {
             if (rect.Width <= 0 || rect.Height <= 0) return;
 
-            if (!MinigameRenderHelpers.DrawComponentStyle(sb, "DigitalFrameDark", rect, GUIComponent.ComponentState.None, Color.White))
+            if (!MinigameRenderHelpers.DrawComponentStyle(sb, DigitalFrameDarkStyleName, rect, GUIComponent.ComponentState.None, Color.White))
             {
-                MinigameRenderHelpers.DrawPanelBox(sb, rect, new Color(16, 20, 20, 250), MinigameRenderHelpers.BorderSteel, 1);
+                MinigameRenderHelpers.DrawPanelBox(sb, rect, DigitalPanelFallbackBg, MinigameRenderHelpers.BorderSteel, 1);
             }
 
             Rectangle scanRect = new Rectangle(rect.X + 2, rect.Y + 2, Math.Max(1, rect.Width - 4), Math.Max(1, rect.Height - 4));
-            MinigameRenderHelpers.DrawComponentStyle(sb, "ScanLinesSeamless", scanRect, GUIComponent.ComponentState.None, Color.White * 0.14f);
+            MinigameRenderHelpers.DrawComponentStyle(sb, ScanLinesSeamlessStyleName, scanRect, GUIComponent.ComponentState.None, Color.White * 0.14f);
 
             DrawCrispCenteredText(sb, text, rect.Center.ToVector2(), textColor, scale, shadow: true);
         }
@@ -1131,7 +1268,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private static void DrawHorizontalDivider(SpriteBatch sb, Rectangle rect)
         {
             if (rect.Width <= 0 || rect.Height <= 0) return;
-            if (!MinigameRenderHelpers.DrawComponentStyle(sb, "HorizontalLine", rect, GUIComponent.ComponentState.None, Color.White * 0.65f))
+            if (!MinigameRenderHelpers.DrawComponentStyle(sb, HorizontalLineStyleName, rect, GUIComponent.ComponentState.None, Color.White * 0.65f))
             {
                 GUI.DrawRectangle(sb, rect, PipeBevelShadow, isFilled: true);
             }
@@ -1142,16 +1279,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             if (rect.Width <= 0 || rect.Height <= 0) return;
             if (!MinigameRenderHelpers.DrawComponentStyle(sb, styleName, rect, GUIComponent.ComponentState.None, tint))
             {
-                MinigameRenderHelpers.DrawPanelBox(sb, rect, new Color(22, 28, 30, 245), MinigameRenderHelpers.BorderSteel, 1);
+                MinigameRenderHelpers.DrawPanelBox(sb, rect, PanelFallbackBg, MinigameRenderHelpers.BorderSteel, 1);
             }
         }
 
-        /// <summary>
-        /// Reproduz o DeviceProgressBar do style.xml (DeviceProgressBarFrame + DeviceProgressBarSlider, 134x67)
-        /// com recorte horizontal preciso no 9-slice, sem alterar o ScissorRectangle ativo do SpriteBatch.
-        /// </summary>
         private static bool DrawDeviceProgressBar(
             SpriteBatch sb,
+            UISprite? frameUi,
+            UISprite? sliderUi,
             Rectangle barRect,
             float valueNorm,
             Color fillColor,
@@ -1164,35 +1299,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             float pulseFast)
         {
             if (barRect.Width <= 4 || barRect.Height <= 4) return true;
+            if (frameUi?.Sprite?.Texture == null || sliderUi?.Sprite?.Texture == null) return false;
 
-            GUIComponentStyle? frameStyle = MinigameRenderHelpers.GetChildStyle("DeviceProgressBar", "GUIFrame");
-            GUIComponentStyle? sliderStyle = MinigameRenderHelpers.GetChildStyle("DeviceProgressBar", "Slider");
+            MinigameRenderHelpers.DrawHorizontalClippedDeviceBarSprite(sb, frameUi, barRect, barRect.X, barRect.Right, Color.White);
 
-            UISprite? frameUi = GetFirstSprite(frameStyle, GUIComponent.ComponentState.None);
-            UISprite? sliderUi = GetFirstSprite(sliderStyle, GUIComponent.ComponentState.None);
-
-            if (frameUi?.Sprite?.Texture == null || sliderUi?.Sprite?.Texture == null)
-            {
-                return false;
-            }
-
-            DrawHorizontalClippedBarSprite(sb, frameUi, barRect, barRect.X, barRect.Right, Color.White);
-
-            Rectangle fSrc = frameUi.Sprite.SourceRect;
-            int sliceL = fSrc.Width == 134 ? 30 : Math.Max(4, fSrc.Width / 5);
-            int sliceR = fSrc.Width == 134 ? 30 : Math.Max(4, fSrc.Width / 5);
-            float capScale = Math.Min(1f, Math.Min(barRect.Height / (float)Math.Max(1, fSrc.Height), barRect.Width / (float)Math.Max(1, sliceL + sliceR)));
-            int leftCapW = (int)MathF.Round(sliceL * capScale);
-            int rightCapW = (int)MathF.Round(sliceR * capScale);
-
-            int trackInsetL = Math.Max(4, (int)MathF.Round(leftCapW * 0.42f));
-            int trackInsetR = Math.Max(4, (int)MathF.Round(rightCapW * 0.42f));
             int trackInsetY = Math.Max(3, (int)MathF.Round(barRect.Height * 0.21f));
-            Rectangle trackRect = new Rectangle(
-                barRect.X + trackInsetL,
-                barRect.Y + trackInsetY,
-                Math.Max(4, barRect.Width - trackInsetL - trackInsetR),
-                Math.Max(4, barRect.Height - trackInsetY * 2));
+            Rectangle trackRect = MinigameRenderHelpers.GetDeviceProgressBarTrackRect(frameUi, barRect, trackInsetY);
 
             float z0 = Math.Clamp(zoneStartNorm, 0f, 1f);
             float z1 = Math.Clamp(zoneEndNorm, 0f, 1f);
@@ -1203,7 +1315,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 int clipZ0 = z0 <= 0.001f ? barRect.X : zx0;
                 int clipZ1 = z1 >= 0.999f ? barRect.Right : zx1;
                 float zAlpha = hazardPulse ? (0.20f + 0.16f * pulseFast) : 0.28f;
-                DrawHorizontalClippedBarSprite(sb, sliderUi, barRect, clipZ0, clipZ1, zoneColor * zAlpha);
+                MinigameRenderHelpers.DrawHorizontalClippedDeviceBarSprite(sb, sliderUi, barRect, clipZ0, clipZ1, zoneColor * zAlpha);
             }
 
             float clampedVal = Math.Clamp(valueNorm, 0f, 1f);
@@ -1211,7 +1323,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             if (clampedVal > 0.001f)
             {
                 int clipFillEnd = clampedVal >= 0.999f ? barRect.Right : needleX;
-                DrawHorizontalClippedBarSprite(sb, sliderUi, barRect, barRect.X, clipFillEnd, fillColor);
+                MinigameRenderHelpers.DrawHorizontalClippedDeviceBarSprite(sb, sliderUi, barRect, barRect.X, clipFillEnd, fillColor);
             }
 
             if (z0 > 0.001f && z0 < 0.999f)
@@ -1229,144 +1341,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             if (drawTopTriangle)
             {
                 int mx = trackRect.X + (int)MathF.Round(trackRect.Width * Math.Clamp(markerNorm, 0f, 1f));
-                int triH = 4;
-                int triTopY = barRect.Y + Math.Max(0, trackInsetY - triH + 1);
-                for (int row = 0; row < triH; row++)
-                {
-                    int halfW = (triH - 1) - row;
-                    GUI.DrawRectangle(sb, new Rectangle(mx - halfW, triTopY + row, halfW * 2 + 1, 1), GUIStyle.Green, isFilled: true);
-                }
+                DrawTopTargetTriangle(sb, mx, barRect.Y + Math.Max(0, trackInsetY - 3), GUIStyle.Green);
             }
 
             return true;
         }
 
-        private static void DrawHorizontalClippedBarSprite(
-            SpriteBatch sb,
-            UISprite uiSprite,
-            Rectangle destRect,
-            int clipX0,
-            int clipX1,
-            Color color)
+        private static void DrawTopTargetTriangle(SpriteBatch sb, int centerX, int topY, Color color)
         {
-            Sprite? sprite = uiSprite.Sprite;
-            Texture2D? tex = sprite?.Texture;
-            if (sprite == null || tex == null || destRect.Width <= 0 || destRect.Height <= 0)
+            const int triH = 4;
+            for (int row = 0; row < triH; row++)
             {
-                return;
-            }
-
-            int cx0 = Math.Clamp(clipX0, destRect.X, destRect.Right);
-            int cx1 = Math.Clamp(clipX1, destRect.X, destRect.Right);
-            if (cx1 <= cx0)
-            {
-                return;
-            }
-
-            Rectangle src = sprite.SourceRect;
-            if (src.Width <= 0 || src.Height <= 0)
-            {
-                return;
-            }
-
-            if (src.Width != 134 || src.Height != 67)
-            {
-                if (cx0 == destRect.X && cx1 == destRect.Right)
-                {
-                    uiSprite.Draw(sb, destRect, color);
-                }
-                else
-                {
-                    float u0 = (cx0 - destRect.X) / (float)destRect.Width;
-                    float u1 = (cx1 - destRect.X) / (float)destRect.Width;
-                    int sx0 = src.X + (int)MathF.Round(src.Width * u0);
-                    int sx1 = src.X + (int)MathF.Round(src.Width * u1);
-                    int sw = Math.Max(1, sx1 - sx0);
-                    if (sx0 + sw > src.Right) sw = Math.Max(1, src.Right - sx0);
-                    sb.Draw(tex, new Rectangle(cx0, destRect.Y, cx1 - cx0, destRect.Height), new Rectangle(sx0, src.Y, sw, src.Height), color);
-                }
-                return;
-            }
-
-            // Slice exato de DeviceProgressBarFrame/Slider no style.xml: 134x67 | X: 30/74/30 | Y: 32/3/32.
-            const int sL = 30;
-            const int sM = 74;
-            const int sR = 30;
-            const int sT = 32;
-            const int sMH = 3;
-            const int sB = 32;
-
-            float capScale = Math.Min(1f, Math.Min(destRect.Height / (float)src.Height, destRect.Width / (float)(sL + sR)));
-            int dL = Math.Max(1, (int)MathF.Round(sL * capScale));
-            int dR = Math.Max(1, (int)MathF.Round(sR * capScale));
-            if (dL + dR > destRect.Width)
-            {
-                dL = destRect.Width / 2;
-                dR = destRect.Width - dL;
-            }
-            int dM = destRect.Width - dL - dR;
-
-            float vScale = destRect.Height / (float)src.Height;
-            int dT = Math.Clamp((int)MathF.Round(sT * vScale), 1, Math.Max(1, destRect.Height / 2));
-            int dB = Math.Clamp((int)MathF.Round(sB * vScale), 1, Math.Max(1, destRect.Height - dT));
-            int dMH = Math.Max(0, destRect.Height - dT - dB);
-
-            int dx0 = destRect.X;
-            int dx1 = dx0 + dL;
-            int dx2 = dx1 + dM;
-
-            DrawClippedRowBand(sb, tex, dx0, dL, src.X, sL, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
-            if (dM > 0)
-            {
-                DrawClippedRowBand(sb, tex, dx1, dM, src.X + sL, sM, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
-            }
-            DrawClippedRowBand(sb, tex, dx2, dR, src.X + sL + sM, sR, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
-        }
-
-        private static void DrawClippedRowBand(
-            SpriteBatch sb,
-            Texture2D tex,
-            int bandDestX,
-            int bandDestW,
-            int bandSrcX,
-            int bandSrcW,
-            int destY,
-            int dT,
-            int dMH,
-            int dB,
-            int srcY,
-            int sT,
-            int sMH,
-            int sB,
-            int clipX0,
-            int clipX1,
-            Color color)
-        {
-            if (bandDestW <= 0) return;
-
-            int ov0 = Math.Max(bandDestX, clipX0);
-            int ov1 = Math.Min(bandDestX + bandDestW, clipX1);
-            if (ov1 <= ov0) return;
-
-            float u0 = (ov0 - bandDestX) / (float)bandDestW;
-            float u1 = (ov1 - bandDestX) / (float)bandDestW;
-            int maxSx = bandSrcX + bandSrcW;
-            int sx0 = Math.Clamp(bandSrcX + (int)MathF.Round(bandSrcW * u0), bandSrcX, maxSx - 1);
-            int sx1 = Math.Clamp(bandSrcX + (int)MathF.Round(bandSrcW * u1), sx0 + 1, maxSx);
-            int sw = sx1 - sx0;
-            int dw = ov1 - ov0;
-
-            if (dT > 0)
-            {
-                sb.Draw(tex, new Rectangle(ov0, destY, dw, dT), new Rectangle(sx0, srcY, sw, sT), color);
-            }
-            if (dMH > 0)
-            {
-                sb.Draw(tex, new Rectangle(ov0, destY + dT, dw, dMH), new Rectangle(sx0, srcY + sT, sw, sMH), color);
-            }
-            if (dB > 0)
-            {
-                sb.Draw(tex, new Rectangle(ov0, destY + dT + dMH, dw, dB), new Rectangle(sx0, srcY + sT + sMH, sw, sB), color);
+                int halfW = (triH - 1) - row;
+                GUI.DrawRectangle(sb, new Rectangle(centerX - halfW, topY + row, halfW * 2 + 1, 1), color, isFilled: true);
             }
         }
 
@@ -1383,13 +1370,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         {
             if (barRect.Width <= 4 || barRect.Height <= 4) return;
 
-            GUIComponentStyle? barStyle = MinigameRenderHelpers.GetStyle("GUIProgressBar");
-            GUIComponentStyle? frameStyle = MinigameRenderHelpers.GetChildStyle("GUIProgressBar", "GUIFrame");
-            GUIComponentStyle? sliderStyle = MinigameRenderHelpers.GetChildStyle("GUIProgressBar", "Slider");
+            GUIComponentStyle? barStyle = MinigameRenderHelpers.GetStyle(GuiProgressBarStyleName);
+            GUIComponentStyle? frameStyle = MinigameRenderHelpers.GetChildStyle(GuiProgressBarStyleName, GuiFrameChildStyleName);
+            GUIComponentStyle? sliderStyle = MinigameRenderHelpers.GetChildStyle(GuiProgressBarStyleName, SliderChildStyleName);
 
-            if (!DrawStyleNode(sb, frameStyle, barRect, GUIComponent.ComponentState.None, Color.White))
+            if (!MinigameRenderHelpers.DrawStyleNode(sb, frameStyle, barRect, GUIComponent.ComponentState.None, Color.White))
             {
-                MinigameRenderHelpers.DrawPanelBox(sb, barRect, new Color(14, 18, 20, 250), MinigameRenderHelpers.BorderSteel, 1);
+                MinigameRenderHelpers.DrawPanelBox(sb, barRect, BarFallbackBg, MinigameRenderHelpers.BorderSteel, 1);
             }
 
             Vector4 pad = barStyle?.Padding ?? new Vector4(3f, 3f, 3f, 3f);
@@ -1415,7 +1402,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             if (fillW > 0)
             {
                 Rectangle fillRect = new Rectangle(innerRect.X, innerRect.Y, fillW, innerRect.Height);
-                if (!DrawStyleNode(sb, sliderStyle, fillRect, GUIComponent.ComponentState.None, fillColor))
+                if (!MinigameRenderHelpers.DrawStyleNode(sb, sliderStyle, fillRect, GUIComponent.ComponentState.None, fillColor))
                 {
                     GUI.DrawRectangle(sb, fillRect, fillColor, isFilled: true);
                 }
@@ -1430,67 +1417,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 GUI.DrawRectangle(sb, new Rectangle(zx1, innerRect.Y, 1, innerRect.Height), zoneColor * 0.92f, isFilled: true);
             }
 
-            int needleX = Math.Clamp(innerRect.X + fillW - 1, innerRect.X, innerRect.Right - 2);
+            int needleX = Math.Clamp(innerRect.X + fillW - 1, innerRect.X, Math.Max(innerRect.X, innerRect.Right - 2));
             GUI.DrawRectangle(sb, new Rectangle(needleX, innerRect.Y, 2, innerRect.Height), GUIStyle.TextColorBright * 0.92f, isFilled: true);
 
             if (drawTopTriangle)
             {
                 int mx = innerRect.X + (int)MathF.Round(innerRect.Width * Math.Clamp(markerNorm, 0f, 1f));
-                int triH = 4;
-                for (int row = 0; row < triH; row++)
-                {
-                    int halfW = (triH - 1) - row;
-                    GUI.DrawRectangle(sb, new Rectangle(mx - halfW, barRect.Y - triH + 1 + row, halfW * 2 + 1, 1), GUIStyle.Green, isFilled: true);
-                }
+                DrawTopTargetTriangle(sb, mx, barRect.Y - 3, GUIStyle.Green);
             }
-        }
-
-        private static UISprite? GetFirstSprite(GUIComponentStyle? style, GUIComponent.ComponentState state)
-        {
-            if (style?.Sprites == null) return null;
-
-            if (!style.Sprites.TryGetValue(state, out var spriteList) || spriteList == null || spriteList.Count == 0)
-            {
-                if (!style.Sprites.TryGetValue(GUIComponent.ComponentState.None, out spriteList) || spriteList == null || spriteList.Count == 0)
-                {
-                    return null;
-                }
-            }
-
-            return spriteList[0];
-        }
-
-        private static bool DrawStyleNode(
-            SpriteBatch sb,
-            GUIComponentStyle? style,
-            Rectangle rect,
-            GUIComponent.ComponentState state,
-            Color color)
-        {
-            if (style?.Sprites == null || rect.Width <= 0 || rect.Height <= 0)
-            {
-                return false;
-            }
-
-            if (!style.Sprites.TryGetValue(state, out var spriteList) || spriteList == null || spriteList.Count == 0)
-            {
-                if (!style.Sprites.TryGetValue(GUIComponent.ComponentState.None, out spriteList) || spriteList == null || spriteList.Count == 0)
-                {
-                    return false;
-                }
-            }
-
-            bool drew = false;
-            for (int i = 0; i < spriteList.Count; i++)
-            {
-                UISprite uiSprite = spriteList[i];
-                if (uiSprite?.Sprite != null)
-                {
-                    uiSprite.Draw(sb, rect, color);
-                    drew = true;
-                }
-            }
-            return drew;
         }
 
         private static void DrawTextWithDarkPill(
@@ -1504,7 +1438,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             Vector2 sz = cachedSize;
             if (sz == Vector2.Zero && !string.IsNullOrEmpty(text))
             {
-                sz = MeasureText(text, scale);
+                sz = MeasureText(GUIStyle.SmallFont ?? GUIStyle.Font, text, scale);
             }
 
             if (sz != Vector2.Zero)
@@ -1514,35 +1448,31 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                     (int)MathF.Round(center.Y - sz.Y * 0.5f - 1f),
                     (int)MathF.Round(sz.X + 8f),
                     (int)MathF.Round(sz.Y + 2f));
-                GUI.DrawRectangle(sb, pill, new Color(12, 16, 16, 185), isFilled: true);
+                GUI.DrawRectangle(sb, pill, InlinePillBg, isFilled: true);
             }
             DrawCrispCenteredText(sb, text, center, color, scale, shadow: true);
         }
 
-        private static Vector2 MeasureText(string text, float scale)
+        private static Vector2 MeasureText(GUIFont? refFont, string text, float scale)
         {
-            if (string.IsNullOrEmpty(text)) return Vector2.Zero;
-            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
-            return refFont != null ? refFont.MeasureString(text) * scale : Vector2.Zero;
+            if (string.IsNullOrEmpty(text) || refFont == null) return Vector2.Zero;
+            return refFont.MeasureString(text) * scale;
         }
 
-        private static float ComputeFittedScale(string text, float maxWidth, float desiredScale, float minScale)
+        private static float ComputeFittedScale(GUIFont? refFont, string text, float maxWidth, float desiredScale, float minScale)
         {
-            if (string.IsNullOrEmpty(text) || maxWidth <= 8f) return desiredScale;
-            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
-            if (refFont == null) return desiredScale;
+            if (string.IsNullOrEmpty(text) || maxWidth <= 8f || refFont == null) return desiredScale;
 
             float widthAtDesired = refFont.MeasureString(text).X * desiredScale;
             if (widthAtDesired <= maxWidth || widthAtDesired <= 1f) return desiredScale;
 
-            return Math.Clamp(desiredScale * (maxWidth / widthAtDesired), minScale, desiredScale);
+            float safeMin = MathF.Min(minScale, desiredScale);
+            return Math.Clamp(desiredScale * (maxWidth / widthAtDesired), safeMin, desiredScale);
         }
 
-        private static float ComputeFittedScaleBox(string text, float maxWidth, float maxHeight, float desiredScale, float minScale)
+        private static float ComputeFittedScaleBox(GUIFont? refFont, string text, float maxWidth, float maxHeight, float desiredScale, float minScale)
         {
-            if (string.IsNullOrEmpty(text) || maxWidth <= 8f || maxHeight <= 8f) return desiredScale;
-            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
-            if (refFont == null) return desiredScale;
+            if (string.IsNullOrEmpty(text) || maxWidth <= 8f || maxHeight <= 8f || refFont == null) return desiredScale;
 
             Vector2 size = refFont.MeasureString(text);
             float scale = desiredScale;
@@ -1554,30 +1484,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             {
                 scale = MathF.Min(scale, maxHeight / size.Y);
             }
-            return Math.Clamp(scale, minScale, desiredScale);
+
+            float safeMin = MathF.Min(minScale, desiredScale);
+            return Math.Clamp(scale, safeMin, desiredScale);
         }
 
-        private static void DrawCrispFittedCenteredText(
-            SpriteBatch sb,
-            string text,
-            Vector2 center,
-            Color color,
-            float maxWidth,
-            float desiredScale,
-            float uiScale,
-            bool shadow = true)
+        private void EnsureLayout(Rectangle canvas)
         {
-            float scale = ComputeFittedScale(text, maxWidth, desiredScale, Math.Min(0.42f * uiScale, desiredScale));
-            DrawCrispCenteredText(sb, text, center, color, scale, shadow);
-        }
+            float scale = Scale;
+            if (canvas == Rectangle.Empty ||
+                (canvas == _lastCanvasRect && MathF.Abs(_lastLayoutScale - scale) < 0.0001f))
+            {
+                return;
+            }
 
-        private static Rectangle OffsetRect(Rectangle rect, int dx, int dy)
-            => new Rectangle(rect.X + dx, rect.Y + dy, rect.Width, rect.Height);
-
-        private void UpdateLayout(Rectangle canvas)
-        {
-            if (canvas == Rectangle.Empty || canvas == _lastCanvasRect) return;
             _lastCanvasRect = canvas;
+            _lastLayoutScale = scale;
 
             int pad = Math.Max(4, Si(5));
             int headerH = Math.Max(16, Si(19));
@@ -1611,48 +1533,49 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             int rowGap = _inlineBarLabels ? 3 : (compact ? 3 : Math.Max(5, Si(6)));
             int telH = telPadY * 2 + barH * 2 + (lblH + (_inlineBarLabels ? 0 : lblBarGap)) * 2 + rowGap;
 
-            _telemetryRect = new Rectangle(inner.X, inner.Y, inner.Width, telH);
+            Rectangle telemetryRect = new Rectangle(inner.X, inner.Y, inner.Width, telH);
 
-            int barW = Math.Max(Si(60), _telemetryRect.Width - telPadX * 2);
-            int barX = _telemetryRect.X + telPadX;
+            int barW = Math.Max(Si(60), telemetryRect.Width - telPadX * 2);
+            int barX = telemetryRect.X + telPadX;
             if (_inlineBarLabels)
             {
                 _o2LabelRect = Rectangle.Empty;
                 _h2LabelRect = Rectangle.Empty;
-                _o2BarRect = new Rectangle(barX, _telemetryRect.Y + telPadY, barW, barH);
+                _o2BarRect = new Rectangle(barX, telemetryRect.Y + telPadY, barW, barH);
                 _h2BarRect = new Rectangle(barX, _o2BarRect.Bottom + rowGap, barW, barH);
             }
             else
             {
-                _o2LabelRect = new Rectangle(barX, _telemetryRect.Y + telPadY, barW, lblH);
+                _o2LabelRect = new Rectangle(barX, telemetryRect.Y + telPadY, barW, lblH);
                 _o2BarRect = new Rectangle(barX, _o2LabelRect.Bottom + lblBarGap, barW, barH);
                 _h2LabelRect = new Rectangle(barX, _o2BarRect.Bottom + rowGap, barW, lblH);
                 _h2BarRect = new Rectangle(barX, _h2LabelRect.Bottom + lblBarGap, barW, barH);
             }
 
-            _topDividerRect = new Rectangle(inner.X + 2, _telemetryRect.Bottom + divGap / 2, Math.Max(20, inner.Width - 4), divH);
+            _topDividerRect = new Rectangle(inner.X + 2, telemetryRect.Bottom + divGap / 2, Math.Max(20, inner.Width - 4), divH);
 
             // 2. Faixa inferior de comandos (SwitchHorizontal + botão padronizado).
             int ctrlPadX = Math.Max(2, Si(2));
             int ctrlPadY = compact ? 3 : Math.Max(4, Si(5));
             int btnH = Math.Clamp((int)(inner.Height * 0.13f), Si(24), Si(38));
             int ctrlH = btnH + ctrlPadY * 2;
-            _controlsRect = new Rectangle(inner.X, inner.Bottom - ctrlH, inner.Width, ctrlH);
-            _bottomDividerRect = new Rectangle(inner.X + 2, _controlsRect.Top - divGap / 2 - divH, Math.Max(20, inner.Width - 4), divH);
+            Rectangle controlsRect = new Rectangle(inner.X, inner.Bottom - ctrlH, inner.Width, ctrlH);
+            _bottomDividerRect = new Rectangle(inner.X + 2, controlsRect.Top - divGap / 2 - divH, Math.Max(20, inner.Width - 4), divH);
 
             int btnGap = Math.Max(6, Si(8));
-            int availCtrlW = Math.Max(Si(100), _controlsRect.Width - ctrlPadX * 2 - btnGap);
+            int availCtrlW = Math.Max(Si(100), controlsRect.Width - ctrlPadX * 2 - btnGap);
             int recombW = (int)(availCtrlW * 0.54f);
             int lockW = availCtrlW - recombW;
-            int btnY = _controlsRect.Y + ctrlPadY;
+            int btnY = controlsRect.Y + ctrlPadY;
 
-            _recombBtn = new Rectangle(_controlsRect.X + ctrlPadX, btnY, recombW, btnH);
+            _recombBtn = new Rectangle(controlsRect.X + ctrlPadX, btnY, recombW, btnH);
             _lockBtn = new Rectangle(_recombBtn.Right + btnGap, btnY, lockW, btnH);
 
             // SwitchHorizontal tem proporção nativa 81x45 (~1.8:1) no style.xml.
             int swPad = Math.Max(5, Si(7));
             int swH = Math.Clamp((int)(btnH * 0.70f), Si(16), Si(26));
-            int swW = Math.Clamp((int)MathF.Round(swH * (81f / 45f)), Si(28), Math.Max(Si(28), recombW / 3));
+            int maxSwW = Math.Max(Si(28), recombW / 3);
+            int swW = Math.Clamp((int)MathF.Round(swH * SwitchNativeAspect), Si(28), maxSwW);
             _recombSwitchRect = new Rectangle(
                 _recombBtn.Right - swPad - swW,
                 _recombBtn.Center.Y - swH / 2,
@@ -1692,7 +1615,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _dialCenters[1] = new Vector2(rightX, dialY);
             _junctionCenter = new Vector2(_manifoldRect.Center.X, dialY);
 
-            int readoutW = (int)MathF.Round(Math.Clamp(_dialOuterRadius * 2.25f, S(64f), _manifoldRect.Width * 0.27f));
+            float maxReadoutW = MathF.Max(S(32f), _manifoldRect.Width * 0.27f);
+            float minReadoutW = MathF.Min(S(64f), maxReadoutW);
+            int readoutW = (int)MathF.Round(Math.Clamp(_dialOuterRadius * 2.25f, minReadoutW, maxReadoutW));
             int readoutY = (int)MathF.Round(Math.Min(dialY + _dialOuterRadius + readoutGap, _manifoldRect.Bottom - readoutH - 2f));
             int readoutHi = (int)MathF.Round(readoutH);
             _dialReadoutRects[0] = new Rectangle((int)MathF.Round(leftX - readoutW * 0.5f), readoutY, readoutW, readoutHi);

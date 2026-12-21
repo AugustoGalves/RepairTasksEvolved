@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Barotrauma;
 using RepairTasksEvolved.Config;
+using RepairTasksEvolved.Core;
 using RepairTasksEvolved.Networking;
 using NetClient = Barotrauma.Networking.Client;
 
@@ -13,23 +14,29 @@ namespace RepairTasksEvolved.Server
     /// </summary>
     public sealed class ClientHandshakeGuard
     {
+        private const double BlockedWarningCooldownSeconds = 4.0;
+        private const float UpdateIntervalSeconds = 0.5f;
+
         private sealed class ClientModState
         {
             public bool HasMod;
             public uint ProtocolVersion;
-            public DateTime FirstSeenUtc;
-            public DateTime LastWarningUtc;
+            public long FirstSeenTimestamp;
+            public long LastWarningTimestamp;
+            public bool ProtocolMismatchLogged;
         }
 
         private readonly Dictionary<byte, ClientModState> _clientStates = new Dictionary<byte, ClientModState>();
         private readonly HashSet<byte> _activeIdsScratch = new HashSet<byte>();
         private readonly List<byte> _staleIdsScratch = new List<byte>();
+        private float _updateTimer;
 
         public void Reset()
         {
             _clientStates.Clear();
             _activeIdsScratch.Clear();
             _staleIdsScratch.Clear();
+            _updateTimer = 0f;
         }
 
         public void RegisterClientHello(NetClient client, uint protocolVersion)
@@ -39,13 +46,29 @@ namespace RepairTasksEvolved.Server
                 return;
             }
 
-            _clientStates[client.SessionId] = new ClientModState
+            long nowTs = MonotonicClock.GetTimestamp();
+            bool compatible = protocolVersion == ModNetworkHandler.ProtocolVersion;
+
+            if (!_clientStates.TryGetValue(client.SessionId, out ClientModState? state))
             {
-                HasMod = protocolVersion == ModNetworkHandler.ProtocolVersion,
-                ProtocolVersion = protocolVersion,
-                FirstSeenUtc = DateTime.UtcNow,
-                LastWarningUtc = DateTime.MinValue
-            };
+                state = new ClientModState
+                {
+                    FirstSeenTimestamp = nowTs,
+                    LastWarningTimestamp = 0
+                };
+                _clientStates[client.SessionId] = state;
+            }
+
+            // Preserva FirstSeenTimestamp para que pacotes repetidos inválidos não reiniciem o timeout.
+            state.HasMod = compatible;
+            state.ProtocolVersion = protocolVersion;
+
+            if (!compatible && !state.ProtocolMismatchLogged)
+            {
+                state.ProtocolMismatchLogged = true;
+                ModLog.Warn(
+                    $"Client '{client.Name}' sent mismatched protocol {protocolVersion} (expected {ModNetworkHandler.ProtocolVersion}).");
+            }
         }
 
         public bool IsClientModded(NetClient? client)
@@ -60,16 +83,27 @@ namespace RepairTasksEvolved.Server
 
         public bool CanSendBlockedWarning(NetClient client)
         {
-            if (!_clientStates.TryGetValue(client.SessionId, out ClientModState? state))
+            if (client == null)
             {
-                state = new ClientModState { FirstSeenUtc = DateTime.UtcNow };
-                _clientStates[client.SessionId] = state;
+                return false;
             }
 
-            DateTime now = DateTime.UtcNow;
-            if ((now - state.LastWarningUtc).TotalSeconds >= 4.0)
+            long nowTs = MonotonicClock.GetTimestamp();
+            if (!_clientStates.TryGetValue(client.SessionId, out ClientModState? state))
             {
-                state.LastWarningUtc = now;
+                state = new ClientModState
+                {
+                    FirstSeenTimestamp = nowTs,
+                    LastWarningTimestamp = nowTs
+                };
+                _clientStates[client.SessionId] = state;
+                return true;
+            }
+
+            if (state.LastWarningTimestamp == 0 ||
+                MonotonicClock.GetElapsedSeconds(state.LastWarningTimestamp, nowTs) >= BlockedWarningCooldownSeconds)
+            {
+                state.LastWarningTimestamp = nowTs;
                 return true;
             }
 
@@ -83,6 +117,13 @@ namespace RepairTasksEvolved.Server
             {
                 return;
             }
+
+            _updateTimer += deltaTime;
+            if (_updateTimer < UpdateIntervalSeconds)
+            {
+                return;
+            }
+            _updateTimer = 0f;
 
             var connectedClients = GameMain.Server.ConnectedClients;
             _activeIdsScratch.Clear();
@@ -106,31 +147,41 @@ namespace RepairTasksEvolved.Server
                 _clientStates.Remove(_staleIdsScratch[i]);
             }
 
-            DateTime now = DateTime.UtcNow;
+            long nowTs = MonotonicClock.GetTimestamp();
             UnmoddedClientPolicy policy = ModSettings.Current.UnmoddedPolicy;
-            float timeout = ModSettings.Current.HandshakeTimeoutSeconds;
+            float timeout = Math.Clamp(
+                ModSettings.Current.HandshakeTimeoutSeconds,
+                ModSettings.MinHandshakeTimeoutSeconds,
+                ModSettings.MaxHandshakeTimeoutSeconds);
 
             for (int i = connectedClients.Count - 1; i >= 0; i--)
             {
                 NetClient client = connectedClients[i];
+                if (client == null)
+                {
+                    continue;
+                }
+
                 if (!_clientStates.TryGetValue(client.SessionId, out ClientModState? state))
                 {
                     state = new ClientModState
                     {
                         HasMod = false,
-                        FirstSeenUtc = now,
-                        LastWarningUtc = DateTime.MinValue
+                        FirstSeenTimestamp = nowTs,
+                        LastWarningTimestamp = 0
                     };
                     _clientStates[client.SessionId] = state;
                 }
 
                 if (!state.HasMod &&
                     policy == UnmoddedClientPolicy.KickClient &&
+                    client.Connection != null &&
                     client.Connection != GameMain.Server.OwnerConnection &&
-                    (now - state.FirstSeenUtc).TotalSeconds >= timeout)
+                    MonotonicClock.GetElapsedSeconds(state.FirstSeenTimestamp, nowTs) >= timeout)
                 {
                     LocalizedString reasonLoc = TextManager.Get("rte.kick_reason").Fallback(
-                        "This server requires the 'Repair Tasks Evolved' client mod.");
+                        "Disconnected: Server requires the \"Repair Tasks Evolved\" mod.");
+                    ModLog.Info($"Kicking unmodded client '{client.Name}' after {timeout:F0}s handshake timeout.");
                     GameMain.Server.KickClient(client, reasonLoc.Value);
                     _clientStates.Remove(client.SessionId);
                 }

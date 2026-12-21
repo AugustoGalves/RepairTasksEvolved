@@ -5,12 +5,19 @@ using System.Linq;
 using System.Reflection;
 using Barotrauma;
 using HarmonyLib;
-using RepairTasksEvolved.Compatibility;
 using RepairTasksEvolved.Config;
 using RepairTasksEvolved.Networking;
 using RepairTasksEvolved.Server;
 #if CLIENT
 using RepairTasksEvolved.Client;
+using RepairTasksEvolved.Client.Minigames.Implementations.Battery;
+using RepairTasksEvolved.Client.Minigames.Implementations.LargePump;
+using RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal;
+using RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator;
+using RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor;
+using RepairTasksEvolved.Client.Minigames.Implementations.Reactor;
+using RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor;
+using RepairTasksEvolved.Client.UI;
 #endif
 
 namespace RepairTasksEvolved.Core
@@ -21,7 +28,7 @@ namespace RepairTasksEvolved.Core
     /// </summary>
     public sealed class PluginEntry : IAssemblyPlugin
     {
-        public const string HarmonyId = "com.repairtasksevolved.mod";
+        public const string HarmonyId = ModConstants.HarmonyId;
 
         public static PluginEntry? Instance { get; private set; }
 
@@ -34,14 +41,16 @@ namespace RepairTasksEvolved.Core
         public ClientSessionController ClientController { get; } = new ClientSessionController();
 #endif
 
+        private static string? _cachedModRootDir;
         private Harmony? _harmony;
         private readonly ModConsoleCommands _commands = new ModConsoleCommands();
 
         public void Initialize()
         {
             Instance = this;
+            _cachedModRootDir = null;
+
             ModSettings.Load();
-            NeurotraumaBridge.DetectLoadedPackages();
 
             ApplyHarmonyPatches();
             _commands.Register();
@@ -51,14 +60,12 @@ namespace RepairTasksEvolved.Core
             ClientController.Initialize();
 #endif
 
-            DebugConsole.NewMessage(
-                "[RepairTasksEvolved] Initialized (Engineering Minigames Ready).",
-                Microsoft.Xna.Framework.Color.Cyan);
+            ModLog.Info("Initialized (Engineering Minigames Ready).");
         }
 
         public void OnLoadCompleted()
         {
-            NeurotraumaBridge.DetectLoadedPackages();
+            _cachedModRootDir = null;
 #if CLIENT
             Network.SendClientHello();
 #endif
@@ -72,12 +79,27 @@ namespace RepairTasksEvolved.Core
         {
 #if CLIENT
             ClientController.Dispose();
+            CompactOverlayFrame.ResetStaticCaches();
+            CableRenderHelpers.DisposeCachedTextures();
+            MinigameRenderHelpers.DisposeCachedTextures();
+            BatteryBalanceCellsMinigame.ResetStaticCaches();
+            DistTightenTerminalsMinigame.ResetStaticCaches();
+            LargePumpCleanFilterMinigame.DisposeStaticTextures();
+            MonitorCalibrateSensorsMinigame.ResetStaticCaches();
+            NavAlignCoordinatesMinigame.DisposeStaticTextures();
+            NavCalibrateGyroscopeMinigame.DisposeStaticTextures();
+            NavReconnectComponentsMinigame.DisposeStaticTextures();
+            O2SealLeaksMinigame.DisposeStaticTextures();
+            ReactorMinesweeperMinigame.DisposeStaticTextures();
+            SharedTextureCache.DisposeAll();
 #endif
             Network.UnregisterReceivers();
             _commands.Unregister();
             UnpatchHarmony();
             Sessions.Clear();
             HandshakeGuard.Reset();
+            GameMainUpdatePatch.ResetState();
+            _cachedModRootDir = null;
             Instance = null;
         }
 
@@ -92,20 +114,28 @@ namespace RepairTasksEvolved.Core
 
         /// <summary>
         /// Resolve o diretório raiz do pacote do mod no Workshop ou em LocalMods.
+        /// Faz cache somente quando o pacote real é localizado em EnabledPackages.
         /// </summary>
         public static string GetModRootDirectory()
         {
+            if (!string.IsNullOrEmpty(_cachedModRootDir))
+            {
+                return _cachedModRootDir;
+            }
+
             ContentPackage? pkg = ContentPackageManager.EnabledPackages.All.FirstOrDefault(p =>
                 p != null &&
-                (p.Name.Equals("Repair Tasks Evolved", StringComparison.OrdinalIgnoreCase) ||
-                 p.Name.Contains("RepairTasksEvolved", StringComparison.OrdinalIgnoreCase)));
+                !string.IsNullOrEmpty(p.Name) &&
+                (p.Name.Equals(ModConstants.ModName, StringComparison.OrdinalIgnoreCase) ||
+                 p.Name.Contains(ModConstants.ModDirectoryFallback, StringComparison.OrdinalIgnoreCase)));
 
             if (pkg != null && !string.IsNullOrEmpty(pkg.Dir))
             {
+                _cachedModRootDir = pkg.Dir;
                 return pkg.Dir;
             }
 
-            return Path.Combine("LocalMods", "RepairTasksEvolved");
+            return Path.Combine("LocalMods", ModConstants.ModDirectoryFallback);
         }
 
         private void ApplyHarmonyPatches()
@@ -117,7 +147,7 @@ namespace RepairTasksEvolved.Core
             }
             catch (Exception ex)
             {
-                DebugConsole.ThrowError($"[RepairTasksEvolved] Harmony patching error: {ex}");
+                ModLog.Error("Harmony patching error", ex);
             }
         }
 
@@ -130,7 +160,7 @@ namespace RepairTasksEvolved.Core
             }
             catch (Exception ex)
             {
-                DebugConsole.ThrowError($"[RepairTasksEvolved] Harmony unpatch error: {ex}");
+                ModLog.Error("Harmony unpatch error", ex);
             }
         }
     }
@@ -141,11 +171,26 @@ namespace RepairTasksEvolved.Core
     [HarmonyPatch]
     internal static class GameMainUpdatePatch
     {
-        private static DateTime _lastTickUtc = DateTime.UtcNow;
+        private static long _lastTickTimestamp;
 #if CLIENT
+        private const int MaxFastHelloRetries = 5;
+        private const int MaxTotalHelloRetries = 8;
+        private const float SlowHelloRetryIntervalSeconds = 10.0f;
+
         private static object? _lastClientInstance;
         private static float _helloRetryTimer;
+        private static int _helloRetryCount;
 #endif
+
+        internal static void ResetState()
+        {
+            _lastTickTimestamp = 0;
+#if CLIENT
+            _lastClientInstance = null;
+            _helloRetryTimer = 0f;
+            _helloRetryCount = 0;
+#endif
+        }
 
         [HarmonyTargetMethod]
         private static MethodBase? TargetMethod()
@@ -157,20 +202,33 @@ namespace RepairTasksEvolved.Core
             }
 
 #if CLIENT
-            return typeof(Microsoft.Xna.Framework.Game).GetMethod(
+            MethodInfo? gameUpdate = typeof(Microsoft.Xna.Framework.Game).GetMethod(
                 "Update",
                 BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            if (gameUpdate == null)
+            {
+                ModLog.Warn("Could not resolve GameMain.FixedUpdate or Game.Update for tick patch.");
+            }
+
+            return gameUpdate;
 #else
-            return AccessTools.Method(typeof(GameMain), "Update");
+            MethodInfo? serverUpdate = AccessTools.Method(typeof(GameMain), "Update");
+            if (serverUpdate == null)
+            {
+                ModLog.Warn("Could not resolve GameMain.FixedUpdate or GameMain.Update for tick patch.");
+            }
+
+            return serverUpdate;
 #endif
         }
 
         [HarmonyPostfix]
         private static void Postfix()
         {
-            DateTime now = DateTime.UtcNow;
-            float dt = (float)Math.Clamp((now - _lastTickUtc).TotalSeconds, 0.001, 0.25);
-            _lastTickUtc = now;
+            float dt = MonotonicClock.ComputeClampedDelta(
+                ref _lastTickTimestamp,
+                ModConstants.MinFrameDeltaSeconds,
+                ModConstants.MaxFrameDeltaSeconds);
 
 #if CLIENT
             PluginEntry? plugin = PluginEntry.Instance;
@@ -178,18 +236,26 @@ namespace RepairTasksEvolved.Core
             {
                 _lastClientInstance = GameMain.Client;
                 _helloRetryTimer = 0f;
+                _helloRetryCount = 0;
                 plugin?.Network.ResetHandshakeState();
                 if (GameMain.Client != null)
                 {
                     plugin?.Network.SendClientHello();
                 }
             }
-            else if (GameMain.Client != null && plugin != null && !plugin.Network.IsClientHandshakeAcknowledged)
+            else if (GameMain.Client != null &&
+                     plugin != null &&
+                     !plugin.Network.IsClientHandshakeAcknowledged &&
+                     _helloRetryCount < MaxTotalHelloRetries)
             {
                 _helloRetryTimer += dt;
-                if (_helloRetryTimer >= 1.5f)
+                float interval = _helloRetryCount < MaxFastHelloRetries
+                    ? ModConstants.ClientHelloRetryIntervalSeconds
+                    : SlowHelloRetryIntervalSeconds;
+                if (_helloRetryTimer >= interval)
                 {
                     _helloRetryTimer = 0f;
+                    _helloRetryCount++;
                     plugin.Network.SendClientHello();
                 }
             }
@@ -222,12 +288,46 @@ namespace RepairTasksEvolved.Core
         private static void Postfix()
         {
             PluginEntry? plugin = PluginEntry.Instance;
-            if (plugin == null) return;
+            if (plugin == null)
+            {
+                return;
+            }
 
             plugin.Sessions.Clear();
 #if CLIENT
             plugin.ClientController.ResetForRound();
             plugin.Network.SendClientHello();
+#endif
+        }
+    }
+
+    /// <summary>
+    /// Limpa sessões ativas e overlays ao encerrar uma rodada (retorno ao lobby/menu).
+    /// </summary>
+    [HarmonyPatch]
+    internal static class RoundEndCleanupPatch
+    {
+        [HarmonyTargetMethods]
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            return typeof(GameSession)
+                .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+                .Where(m => m.Name == nameof(GameSession.EndRound));
+        }
+
+        [HarmonyPostfix]
+        private static void Postfix()
+        {
+            PluginEntry? plugin = PluginEntry.Instance;
+            if (plugin == null)
+            {
+                return;
+            }
+
+            plugin.Sessions.Clear();
+            plugin.HandshakeGuard.Reset();
+#if CLIENT
+            plugin.ClientController.ResetForRound();
 #endif
         }
     }

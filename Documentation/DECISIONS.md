@@ -10,12 +10,12 @@ Este documento separa decisões de design aprovadas anteriormente pelo responsá
 | D-002 | Seleção ocorre uma vez por tentativa e não muda durante a atividade | Implementado no código (`SessionManager` + `RepairSession`); validar em jogo |
 | D-003 | Minigames representam manutenção do equipamento | Implementado nas 16 atividades concretas; revisar equilíbrio em jogo |
 | D-004 | Sucesso recupera condição até o máximo | Implementado em `ServerSessionController.ApplySuccessOutcome` |
-| D-005 | Falha leva condição do equipamento a 0% | Implementado em `FailurePenaltyService` |
+| D-005 | Falha aplica o dobro das penalidades nativas | Implementado em `FailurePenaltyService` |
 | D-006 | Choque em falha somente se equipamento estiver energizado | Implementado em `ElectricalStateInspector`; validar limiares em jogo |
 | D-007 | Choque em falha elétrica aplica `ActionType.OnFailure` do `Repairable` quando presente e utiliza fallback nativo (`electricshock` + `stun`) via `FailurePenaltyService` quando o prefab não define efeito `OnFailure` | Aprovada e implementada em `FailurePenaltyService`; validar em execução na versão 1.6.18.1 |
 | D-008 | Habilidade altera parâmetros de dificuldade, com limites | Implementado em `DifficultyCalculator` (`0.15f` a `1.00f`) e consumido nos minigames |
 | D-009 | Movimento constante não deve gerar penalidade relevante | Implementada em `DifficultyCalculator.ComputeRawSubmarineInstability` (peso de velocidade constante removido; usa apenas aceleração linear e picos de impacto) |
-| D-010 | Acelerações e impactos elevam dificuldade | Implementada em `SubmarineMotionTracker` (aceleração linear + detecção de picos de impulso/impacto com decaimento) |
+| D-010 | Acelerações e impactos elevam dificuldade tornando cursor erratico | Implementada em `SubmarineMotionTracker` (aceleração linear + detecção de picos de impulso/impacto com decaimento) |
 | D-011 | Habilidade alta ajuda a compensar condições adversas sem trivializar | Implementado em `DifficultyCalculator.ComputeFinalDifficulty`; validar equilíbrio em jogo |
 | D-012 | Cancelamento mantém o mesmo minigame para o mesmo jogador/equipamento | Implementada em `SessionManager` (`_persistedSelections` por `(CharacterId, ItemId)`) e `ServerSessionController`; limpa apenas em sucesso, falha ou remoção do item |
 | D-013 | Seleção considera estado do equipamento quando há indicadores confiáveis | Implementado em `MinigameCatalog.SelectWeightedMinigame` (ponderação por `conditionFraction < 0.25f`) |

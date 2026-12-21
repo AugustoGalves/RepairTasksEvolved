@@ -1,18 +1,25 @@
 using System;
-using System.Linq;
 using Barotrauma;
 
 namespace RepairTasksEvolved.Compatibility
 {
     public static class NeurotraumaBridge
     {
-        public static bool IsNeurotraumaLoaded { get; private set; }
+        private const float StunDisableThreshold = 0.15f;
+        private const float MinAfflictionStrength = 0.01f;
+        private const float SeverePenaltyWeight = 0.25f;
+        private const float ModeratePenaltyWeight = 0.15f;
+        private const float MaxManualDexterityPenalty = 0.35f;
 
-        public static void DetectLoadedPackages()
+        private static readonly string[] SevereAfflictionTokens = new[]
         {
-            IsNeurotraumaLoaded = ContentPackageManager.EnabledPackages.All
-                .Any(p => p.Name.IndexOf("Neurotrauma", StringComparison.OrdinalIgnoreCase) >= 0);
-        }
+            "tremor", "seizure", "psychosis", "concussion", "drunk", "opiatewithdrawal"
+        };
+
+        private static readonly string[] ModerateAfflictionTokens = new[]
+        {
+            "fracture", "dislocation", "burn", "laceration"
+        };
 
         public static bool IsCharacterUnableToRepair(Character? character)
         {
@@ -21,7 +28,7 @@ namespace RepairTasksEvolved.Compatibility
                 return true;
             }
 
-            if (character.IsIncapacitated || character.Stun > 0.15f)
+            if (character.IsIncapacitated || character.Stun > StunDisableThreshold)
             {
                 return true;
             }
@@ -40,28 +47,37 @@ namespace RepairTasksEvolved.Compatibility
 
             foreach (Affliction affliction in character.CharacterHealth.GetAllAfflictions())
             {
-                if (affliction == null || affliction.Strength <= 0.01f)
+                if (affliction == null ||
+                    affliction.Prefab == null ||
+                    !float.IsFinite(affliction.Strength) ||
+                    affliction.Strength <= MinAfflictionStrength)
                 {
                     continue;
                 }
 
                 string id = affliction.Identifier.Value;
-                float normStrength = affliction.Strength / Math.Max(1f, affliction.Prefab.MaxStrength);
-
-                if (ContainsAny(id, "tremor", "seizure", "psychosis", "concussion", "drunk", "opiatewithdrawal"))
+                if (string.IsNullOrEmpty(id))
                 {
-                    penalty += 0.25f * normStrength;
+                    continue;
                 }
-                else if (ContainsAny(id, "fracture", "dislocation", "burn", "laceration"))
+
+                float maxStrength = Math.Max(1f, affliction.Prefab.MaxStrength);
+                float normStrength = Math.Clamp(affliction.Strength / maxStrength, 0f, 1f);
+
+                if (ContainsAny(id, SevereAfflictionTokens))
                 {
-                    penalty += 0.15f * normStrength;
+                    penalty += SeverePenaltyWeight * normStrength;
+                }
+                else if (ContainsAny(id, ModerateAfflictionTokens))
+                {
+                    penalty += ModeratePenaltyWeight * normStrength;
                 }
             }
 
-            return Math.Clamp(penalty, 0f, 0.35f);
+            return Math.Clamp(penalty, 0f, MaxManualDexterityPenalty);
         }
 
-        private static bool ContainsAny(string source, params string[] tokens)
+        private static bool ContainsAny(string source, string[] tokens)
         {
             for (int i = 0; i < tokens.Length; i++)
             {

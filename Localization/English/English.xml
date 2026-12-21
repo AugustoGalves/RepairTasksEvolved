@@ -4,68 +4,51 @@
   <!-- ===================================================================== -->
   <!-- 1. GENERAL UI, NETWORKING & SYSTEM MESSAGES                           -->
   <!-- ===================================================================== -->
-  <rte.mod_name>Repair Tasks Evolved</rte.mod_name>
   <rte.cancel_hint>RMB / ESC: Cancel</rte.cancel_hint>
   <rte.unmodded_blocked>This server requires the "Repair Tasks Evolved" mod to repair equipment.</rte.unmodded_blocked>
-  <rte.unmodded_kick>Disconnected: Server requires the "Repair Tasks Evolved" mod.</rte.unmodded_kick>
   <rte.kick_reason>Disconnected: Server requires the "Repair Tasks Evolved" mod.</rte.kick_reason>
   <rte.item_busy>This equipment is already being repaired by another crew member.</rte.item_busy>
 
   <!-- ===================================================================== -->
-  <!-- 2. EQUIPMENT CATEGORIES (Aligned with EquipmentCategory)              -->
-  <!-- ===================================================================== -->
-  <rte.cat.status_monitor>Status Monitor</rte.cat.status_monitor>
-  <rte.cat.navigation_terminal>Navigation Terminal</rte.cat.navigation_terminal>
-  <rte.cat.power_distributor>Power Distributor</rte.cat.power_distributor>
-  <rte.cat.engine>Engine</rte.cat.engine>
-  <rte.cat.small_pump>Small Pump</rte.cat.small_pump>
-  <rte.cat.large_pump>Ballast Pump</rte.cat.large_pump>
-  <rte.cat.ballast_pump>Ballast Pump</rte.cat.ballast_pump>
-  <rte.cat.battery>Batteries</rte.cat.battery>
-  <rte.cat.oxygen_generator>Oxygen Generator</rte.cat.oxygen_generator>
-  <rte.cat.junction_box>Junction Box</rte.cat.junction_box>
-  <rte.cat.nuclear_reactor>Nuclear Reactor</rte.cat.nuclear_reactor>
-
-  <!-- ===================================================================== -->
-  <!-- 3. TITLES OF THE 16 ACTIVE MINIGAMES (Aligned with MinigameCatalog)   -->
+  <!-- 2. TITLES OF THE 16 ACTIVE MINIGAMES (Aligned with MinigameCatalog)   -->
   <!-- ===================================================================== -->
 
-  <!-- 3.1 Status Monitor (2) -->
+  <!-- 2.1 Status Monitor (2) -->
   <rte.mg.monitor_calibrate>Signal Synthesis (A / f / φ)</rte.mg.monitor_calibrate>
   <rte.mg.monitor_cables>RS-485 Bus &amp; 120Ω Termination</rte.mg.monitor_cables>
 
-  <!-- 3.2 Navigation Terminal (3) -->
+  <!-- 2.2 Navigation Terminal (3) -->
   <rte.mg.nav_gyroscope>Gyroscopic Precession Trim (INS)</rte.mg.nav_gyroscope>
   <rte.mg.nav_coordinates>Hydroacoustic Sonar Triangulation</rte.mg.nav_coordinates>
   <rte.mg.nav_components>IC Orientation &amp; Eutectic Soldering</rte.mg.nav_components>
 
-  <!-- 3.3 Power Distributor / Junction Box (2) -->
+  <!-- 2.3 Power Distributor / Junction Box (2) -->
   <rte.mg.dist_wires>Three-Phase Busbar Interlock</rte.mg.dist_wires>
   <rte.mg.dist_terminals>Calibrated Torque Wrench Tightening (N·m)</rte.mg.dist_terminals>
 
-  <!-- 3.4 Engine (1) -->
+  <!-- 2.4 Engine (1) -->
   <rte.mg.engine_shaft_check>Shaft Coupling &amp; Phase Synchronization</rte.mg.engine_shaft_check>
 
-  <!-- 3.5 Small Pump (1) -->
+  <!-- 2.5 Small Pump (1) -->
   <rte.mg.spump_grid>5×5 Hydraulic Pipe Grid</rte.mg.spump_grid>
 
-  <!-- 3.6 Ballast / Large Pumps (2) -->
+  <!-- 2.6 Ballast / Large Pumps (2) -->
   <rte.mg.lpump_grid>5×5 Ballast Grid &amp; NRV Check Valve</rte.mg.lpump_grid>
   <rte.mg.lpump_filter>Ballast Tank Filter Cleaning</rte.mg.lpump_filter>
 
-  <!-- 3.7 Batteries (1) -->
+  <!-- 2.7 Batteries (1) -->
   <rte.mg.bat_cells>Cell Balancing &amp; Charge Control</rte.mg.bat_cells>
 
-  <!-- 3.8 Oxygen Generator (2) -->
+  <!-- 2.8 Oxygen Generator (2) -->
   <rte.mg.o2_mix>O₂ / N₂ Gas Mix Calibration</rte.mg.o2_mix>
   <rte.mg.o2_seals>High-Pressure O₂ Line Sealing</rte.mg.o2_seals>
 
-  <!-- 3.9 Nuclear Reactor (2) -->
+  <!-- 2.9 Nuclear Reactor (2) -->
   <rte.mg.rx_minesweeper>Core Sensor Grid Diagnostics</rte.mg.rx_minesweeper>
   <rte.mg.rx_pipe>7×7 Coolant Pipe Matrix</rte.mg.rx_pipe>
 
   <!-- ===================================================================== -->
-  <!-- 4. LOBBY UI & MULTIPLAYER SETTINGS                                    -->
+  <!-- 3. LOBBY UI & MULTIPLAYER SETTINGS                                    -->
   <!-- ===================================================================== -->
   <rte.lobby.unmodded_label>Repair Tasks Evolved — Unmodded Clients:</rte.lobby.unmodded_label>
   <rte.lobby.policy_allow>Allow Vanilla Repair</rte.lobby.policy_allow>
@@ -74,10 +57,11 @@
   <rte.lobby.skill_bypass>Skill Bypass (≥40% / +30)</rte.lobby.skill_bypass>
 
   <!-- ===================================================================== -->
-  <!-- 5. INTERNAL MINIGAME UI (Aligned with C# Implementations)             -->
+  <!-- 4. INTERNAL MINIGAME UI (Aligned with C# Implementations)             -->
   <!-- ===================================================================== -->
 
-  <!-- 5.1 Status Monitor: Signal Synthesis (MonitorCalibrateSensorsMinigame) -->
+  <!-- 4.1 Status Monitor: Signal Synthesis (MonitorCalibrateSensorsMinigame) -->
+  <rte.ui.overlay.default_status>SKL {0}% | VIB {1}%</rte.ui.overlay.default_status>
   <rte.ui.mon_cal.header>SIGNAL SYNTHESIS</rte.ui.mon_cal.header>
   <rte.ui.mon_cal.freq>FREQ [f]</rte.ui.mon_cal.freq>
   <rte.ui.mon_cal.amp>AMP [A]</rte.ui.mon_cal.amp>
@@ -85,18 +69,24 @@
   <rte.ui.mon_cal.confirm>LOCK SIGNAL</rte.ui.mon_cal.confirm>
   <rte.ui.mon_cal.locked>LOCKED</rte.ui.mon_cal.locked>
   <rte.ui.mon_cal.tuning>TUNING</rte.ui.mon_cal.tuning>
-  <rte.ui.mon_cal.status_sync>PHASE LOCKED — CONFIRM</rte.ui.mon_cal.status_sync>
-  <rte.ui.mon_cal.status_desync>ALIGN f={0:0.0}Hz A={1:0}% φ={2:0}°</rte.ui.mon_cal.status_desync>
+  <rte.ui.mon_cal.channel>CH {0}/{1}</rte.ui.mon_cal.channel>
+  <rte.ui.mon_cal.tgt>TGT</rte.ui.mon_cal.tgt>
+  <rte.ui.mon_cal.cal>CAL</rte.ui.mon_cal.cal>
+  <rte.ui.mon_cal.sync_lock>SYNC: LOCK</rte.ui.mon_cal.sync_lock>
+  <rte.ui.mon_cal.sync_pct>SYNC: {0}%</rte.ui.mon_cal.sync_pct>
 
-  <!-- 5.1 Status Monitor: RS-485 Bus (MonitorReconnectCablesMinigame) -->
-  <rte.ui.mon_cab.status_eol>BUS: END OF LINE</rte.ui.mon_cab.status_eol>
-  <rte.ui.mon_cab.status_stub>BUS: STUB DROP</rte.ui.mon_cab.status_stub>
-  <rte.ui.mon_cab.topo_eol>END OF LINE (120Ω)</rte.ui.mon_cab.topo_eol>
-  <rte.ui.mon_cab.topo_stub>STUB DROP (NO 120Ω)</rte.ui.mon_cab.topo_stub>
+  <!-- 4.1 Status Monitor: RS-485 Bus (MonitorReconnectCablesMinigame) -->
   <rte.ui.mon_cab.test>TEST BUS</rte.ui.mon_cab.test>
+  <rte.ui.mon_cab.ok>BUS VERIFIED [OK]</rte.ui.mon_cab.ok>
+  <rte.ui.mon_cab.fault_wire>WIRE FAULT (A/B)</rte.ui.mon_cab.fault_wire>
+  <rte.ui.mon_cab.fault_term>TERMINATION FAULT (120Ω)</rte.ui.mon_cab.fault_term>
+  <rte.ui.mon_cab.fault_both>WIRE &amp; 120Ω FAULT</rte.ui.mon_cab.fault_both>
+  <rte.ui.mon_cab.trig_fault>FAULT</rte.ui.mon_cab.trig_fault>
+  <rte.ui.mon_cab.trig_locked>LOCKED</rte.ui.mon_cab.trig_locked>
+  <rte.ui.mon_cab.trig_auto>TRIG: AUTO</rte.ui.mon_cab.trig_auto>
+  <rte.ui.mon_cab.trig_nosync>NO SYNC</rte.ui.mon_cab.trig_nosync>
 
-  <!-- 5.2 Navigation Terminal: INS Gyroscope (NavCalibrateGyroscopeMinigame) -->
-  <rte.ui.nav_gyro.status>DRIFT Δψ/Δt: {0:+0.0;-0.0;0.0}°/m</rte.ui.nav_gyro.status>
+  <!-- 4.2 Navigation Terminal: INS Gyroscope (NavCalibrateGyroscopeMinigame) -->
   <rte.ui.nav_gyro.dial_torque>TORQUE</rte.ui.nav_gyro.dial_torque>
   <rte.ui.nav_gyro.dial_pitch>PITCH</rte.ui.nav_gyro.dial_pitch>
   <rte.ui.nav_gyro.dial_roll>ROLL</rte.ui.nav_gyro.dial_roll>
@@ -105,16 +95,14 @@
   <rte.ui.nav_gyro.lock_ok>LOCK GIMBAL [OK]</rte.ui.nav_gyro.lock_ok>
   <rte.ui.nav_gyro.lock>LOCK GIMBAL</rte.ui.nav_gyro.lock>
 
-  <!-- 5.2 Navigation Terminal: Sonar Triangulation (NavAlignCoordinatesMinigame) -->
-  <rte.ui.nav_coord.echoes>T1:{0}ms | T2:{1}ms</rte.ui.nav_coord.echoes>
-  <rte.ui.nav_coord.status>c={0:0}m/s d=c·Δt/2</rte.ui.nav_coord.status>
+  <!-- 4.2 Navigation Terminal: Sonar Triangulation (NavAlignCoordinatesMinigame) -->
   <rte.ui.nav_coord.lock>LOCK FIX</rte.ui.nav_coord.lock>
 
-  <!-- 5.2 Navigation Terminal: IC Soldering (NavReconnectComponentsMinigame) -->
+  <!-- 4.2 Navigation Terminal: IC Soldering (NavReconnectComponentsMinigame) -->
   <rte.ui.nav_comp.status>EUTECTIC: 183-228°C</rte.ui.nav_comp.status>
   <rte.ui.nav_comp.hint>SCROLL/Q-E: ROTATE | HOLD: SOLDER</rte.ui.nav_comp.hint>
   <rte.ui.nav_comp.hint_fine>FINE HEAT (SHIFT) | 183-228°C</rte.ui.nav_comp.hint_fine>
-  <rte.ui.nav_comp.socket>SOCKET U{0}</rte.ui.nav_comp.socket>
+  <rte.ui.nav_comp.temp_lbl>TEMP</rte.ui.nav_comp.temp_lbl>
   <rte.ui.nav_comp.overheat_bar>TOO HOT!</rte.ui.nav_comp.overheat_bar>
   <rte.ui.nav_comp.release_bar>RELEASE NOW!</rte.ui.nav_comp.release_bar>
   <rte.ui.nav_comp.status_release>EUTECTIC LOCK: RELEASE!</rte.ui.nav_comp.status_release>
@@ -127,48 +115,53 @@
   <rte.ui.nav_comp.status_fail>BOARD DAMAGED</rte.ui.nav_comp.status_fail>
   <rte.ui.nav_comp.lbl_ready>READY</rte.ui.nav_comp.lbl_ready>
   <rte.ui.nav_comp.lbl_rotate>ROTATE</rte.ui.nav_comp.lbl_rotate>
+  <rte.ui.nav_comp.ok>OK</rte.ui.nav_comp.ok>
+  <rte.ui.nav_comp.not_chip>NOT U{0}</rte.ui.nav_comp.not_chip>
 
-  <!-- 5.3 Power Distributor: Three-Phase Busbar (DistReconnectWiresMinigame) -->
+  <!-- 4.3 Power Distributor: Three-Phase Busbar (DistReconnectWiresMinigame) -->
   <rte.ui.dist_wire.in_bus>IN BUS</rte.ui.dist_wire.in_bus>
   <rte.ui.dist_wire.out_bus>OUT BUS</rte.ui.dist_wire.out_bus>
-  <rte.ui.dist_wire.status>PHASES LOCKED: {0}/3</rte.ui.dist_wire.status>
+  <rte.ui.dist_wire.status>PHASES LOCKED: {0}/{1}</rte.ui.dist_wire.status>
+  <rte.ui.dist_wire.short>SHORT CIRCUIT!</rte.ui.dist_wire.short>
 
-  <!-- 5.3 Power Distributor: Torque Wrench (DistTightenTerminalsMinigame) -->
-  <rte.ui.dist_term.status>LUGS:{0}/4 | T{1}: {2:0}-{3:0}N·m</rte.ui.dist_term.status>
+  <!-- 4.3 Power Distributor: Torque Wrench (DistTightenTerminalsMinigame) -->
   <rte.ui.dist_term.complete>CROSS ORDER: 1 &gt; 3 &gt; 2 &gt; 4 (COMPLETE)</rte.ui.dist_term.complete>
-  <rte.ui.dist_term.target_lug>TARGET T{0}: {1:0.0} - {2:0.0} N·m</rte.ui.dist_term.target_lug>
   <rte.ui.dist_term.click>CLICK!</rte.ui.dist_term.click>
+  <rte.ui.dist_term.cross_header>CROSS ORDER: 1 &gt; 3 &gt; 2 &gt; 4 (NEXT: #{0})</rte.ui.dist_term.cross_header>
+  <rte.ui.dist_term.cross_status>CROSS 1&gt;3&gt;2&gt;4 · #{0} ({1}/4) {2}%</rte.ui.dist_term.cross_status>
+  <rte.ui.dist_term.cross_fail>WRONG ORDER! EXPECTED #{0}</rte.ui.dist_term.cross_fail>
 
-  <!-- 5.4 Engine: Shaft Coupling Skill Check (EngineShaftSkillCheckMinigame) -->
-  <rte.ui.eng_shaft.header>SHAFT COUPLING</rte.ui.eng_shaft.header>
+  <!-- 4.4 Engine: Shaft Coupling Skill Check (EngineShaftSkillCheckMinigame) -->
   <rte.ui.eng_shaft.status>LOCKS: {0}/{1}</rte.ui.eng_shaft.status>
   <rte.ui.eng_shaft.engage_ready>ENGAGE LOCK [SPACE]</rte.ui.eng_shaft.engage_ready>
   <rte.ui.eng_shaft.engage>WAIT PHASE...</rte.ui.eng_shaft.engage>
 
-  <!-- 5.5 & 5.6 Pipe Grids (PipeGridMinigameBase, SmallPump & LargePump) -->
+  <!-- 4.5 & 4.6 Pipe Grids (PipeGridMinigameBase, SmallPump & LargePump) -->
   <rte.ui.pipe.in>IN</rte.ui.pipe.in>
   <rte.ui.pipe.out>OUT</rte.ui.pipe.out>
+  <rte.ui.pipe.test_btn>TEST FLOW</rte.ui.pipe.test_btn>
+  <rte.ui.pipe.test_failed>FLOW TEST FAILED</rte.ui.pipe.test_failed>
   <rte.ui.spump_g.connect>ALIGN SUCTION -&gt; DISCHARGE</rte.ui.spump_g.connect>
   <rte.ui.spump_g.connected>HYDRAULIC FLOW VERIFIED</rte.ui.spump_g.connected>
   <rte.ui.lpump_g.connect>ALIGN BALLAST 5×5 + NRV</rte.ui.lpump_g.connect>
   <rte.ui.lpump_g.connected>BALLAST PRESSURIZED</rte.ui.lpump_g.connected>
 
-  <!-- 5.6 Ballast / Large Pump: Filter Cleaning (LargePumpCleanFilterMinigame) -->
-  <rte.ui.lpump_flt.header>BALLAST FILTER</rte.ui.lpump_flt.header>
+  <!-- 4.6 Ballast / Large Pump: Filter Cleaning (LargePumpCleanFilterMinigame) -->
   <rte.ui.lpump_flt.progress>CLEANED: {0:0}%</rte.ui.lpump_flt.progress>
   <rte.ui.lpump_flt.status>SCRUB DEBRIS: {0:0}%</rte.ui.lpump_flt.status>
+  <rte.ui.lpump_flt.ready>FILTER CLEAN</rte.ui.lpump_flt.ready>
+  <rte.ui.lpump_flt.finish>INSTALL FILTER</rte.ui.lpump_flt.finish>
+  <rte.ui.lpump_flt.finish_ok>INSTALL FILTER [OK]</rte.ui.lpump_flt.finish_ok>
+  <rte.ui.lpump_flt.status_ready>CLEANING COMPLETE — CONFIRM</rte.ui.lpump_flt.status_ready>
+  <rte.ui.lpump_flt.status_done>FILTER VERIFIED [OK]</rte.ui.lpump_flt.status_done>
 
-  <!-- 5.7 Batteries: Cell Balancing (BatteryBalanceCellsMinigame) -->
-  <rte.ui.bat_bal.header>CELL BALANCING</rte.ui.bat_bal.header>
-  <rte.ui.bat_bal.status>ΔV:{0:0.00}V | TEMP:{1:0.0}°C</rte.ui.bat_bal.status>
-  <rte.ui.bat_bal.confirm_ready>SEAL BMS [OK]</rte.ui.bat_bal.confirm_ready>
+  <!-- 4.7 Batteries: Cell Balancing (BatteryBalanceCellsMinigame) -->
+  <rte.ui.bat_bal.status>CELLS: {0}/{1} | ΔV: {2:0.00}V</rte.ui.bat_bal.status>
   <rte.ui.bat_bal.confirm>SEAL BMS</rte.ui.bat_bal.confirm>
 
-  <!-- 5.8 Oxygen Generator: O2 / N2 Gas Mix (O2CalibrateMixMinigame) -->
-  <rte.ui.o2_mix.o2>CABIN O2: {0:0.0}% (TARGET 21.0%)</rte.ui.o2_mix.o2>
+  <!-- 4.8 Oxygen Generator: O2 / N2 Gas Mix (O2CalibrateMixMinigame) -->
   <rte.ui.o2_mix.o2_short>O2: {0:0.0}% (21.0%)</rte.ui.o2_mix.o2_short>
   <rte.ui.o2_mix.o2_ok>O2: {0:0.0}% [OK]</rte.ui.o2_mix.o2_ok>
-  <rte.ui.o2_mix.h2>HYDROGEN H2: {0:0.0}% (LIM &lt;4.0%)</rte.ui.o2_mix.h2>
   <rte.ui.o2_mix.h2_short>H2: {0:0.0}% (&lt; 4.0%)</rte.ui.o2_mix.h2_short>
   <rte.ui.o2_mix.h2_hazard>H2: {0:0.0}% [HAZARD]</rte.ui.o2_mix.h2_hazard>
   <rte.ui.o2_mix.current>CURRENT</rte.ui.o2_mix.current>
@@ -189,21 +182,17 @@
   <rte.ui.o2_mix.status_done>MIX LOCKED [OK]</rte.ui.o2_mix.status_done>
   <rte.ui.o2_mix.status_fail>VENT FAILURE</rte.ui.o2_mix.status_fail>
 
-  <!-- 5.8 Oxygen Generator: High-Pressure Sealing (O2SealLeaksMinigame) -->
-  <rte.ui.o2_seal.status_init>STEP 1: PREPARE GASKET</rte.ui.o2_seal.status_init>
+  <!-- 4.8 Oxygen Generator: High-Pressure Sealing (O2SealLeaksMinigame) -->
   <rte.ui.o2_seal.status_test>LEAK TEST: {0:0.0}/20b</rte.ui.o2_seal.status_test>
-  <rte.ui.o2_seal.status_prog>GASKET:{0}/3 | BOLTS:{1}/4</rte.ui.o2_seal.status_prog>
   <rte.ui.o2_seal.st_scrape>SCRAPE: {0}/{1}</rte.ui.o2_seal.st_scrape>
   <rte.ui.o2_seal.st_clean>CLEAN: {0}/{1}</rte.ui.o2_seal.st_clean>
   <rte.ui.o2_seal.st_ptfe>SEAT PTFE RING</rte.ui.o2_seal.st_ptfe>
   <rte.ui.o2_seal.st_bolts>TORQUE: {0}/4</rte.ui.o2_seal.st_bolts>
-  <rte.ui.o2_seal.prep_0>1. SCRAPE OLD GASKET</rte.ui.o2_seal.prep_0>
-  <rte.ui.o2_seal.prep_1>2. DEGREASE FLANGE (O2)</rte.ui.o2_seal.prep_1>
-  <rte.ui.o2_seal.prep_2>3. SEAT PTFE RING</rte.ui.o2_seal.prep_2>
-  <rte.ui.o2_seal.prep_done>PTFE GASKET SEATED [OK]</rte.ui.o2_seal.prep_done>
-  <rte.ui.o2_seal.cross>CROSS</rte.ui.o2_seal.cross>
-  <rte.ui.o2_seal.testing>TESTING 20 BAR ({0:0.0}/1.5s)...</rte.ui.o2_seal.testing>
-  <rte.ui.o2_seal.test_btn>LEAK TEST (20 BAR)</rte.ui.o2_seal.test_btn>
+  <rte.ui.o2_seal.step_0>1. SCRAPE OLD GASKET</rte.ui.o2_seal.step_0>
+  <rte.ui.o2_seal.step_1>2. DEGREASE FLANGE (O2)</rte.ui.o2_seal.step_1>
+  <rte.ui.o2_seal.step_2>3. SEAT PTFE RING</rte.ui.o2_seal.step_2>
+  <rte.ui.o2_seal.step_3>4. TORQUE BOLTS (CROSS)</rte.ui.o2_seal.step_3>
+  <rte.ui.o2_seal.step_4>5. LEAK TEST (20 BAR)</rte.ui.o2_seal.step_4>
   <rte.ui.o2_seal.hint_scrape>HOLD &amp; SCRAPE OLD GASKET ({0})</rte.ui.o2_seal.hint_scrape>
   <rte.ui.o2_seal.hint_clean>HOLD &amp; SPRAY OIL RESIDUE ({0})</rte.ui.o2_seal.hint_clean>
   <rte.ui.o2_seal.hint_ptfe_move>MOVE PTFE RING TO FLANGE</rte.ui.o2_seal.hint_ptfe_move>
@@ -224,11 +213,9 @@
   <rte.ui.o2_seal.v_open>OPEN</rte.ui.o2_seal.v_open>
   <rte.ui.o2_seal.v_shut>VALVE</rte.ui.o2_seal.v_shut>
 
-  <!-- 5.9 Nuclear Reactor: Core Sensor Grid (ReactorMinesweeperMinigame) -->
-  <rte.ui.rx_minesweeper.header>MINESWEEPER</rte.ui.rx_minesweeper.header>
-  <rte.ui.rx_minesweeper.status>MINES: {0} | CLEARED: {1}/{2}</rte.ui.rx_minesweeper.status>
+  <!-- 4.9 Nuclear Reactor: Core Sensor Grid (ReactorMinesweeperMinigame) -->
 
-  <!-- 5.9 Nuclear Reactor: 7x7 Coolant Matrix (ReactorPipeGrid7x7Minigame) -->
+  <!-- 4.9 Nuclear Reactor: 7x7 Coolant Matrix (ReactorPipeGrid7x7Minigame) -->
   <rte.ui.rx_pipe.header>COOLANT PIPE MATRIX</rte.ui.rx_pipe.header>
   <rte.ui.rx_pipe.state_online>ONLINE</rte.ui.rx_pipe.state_online>
   <rte.ui.rx_pipe.state_open>OPEN</rte.ui.rx_pipe.state_open>

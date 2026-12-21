@@ -1,12 +1,11 @@
 #if CLIENT
 using System;
-using System.IO;
-using System.Linq;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Config;
 using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
@@ -31,6 +30,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         // 3 = Parafuso 4 (Inf-Esq)
         // Ordem cruzada em X: 1 -> 3 -> 2 -> 4
         private static readonly int[] CrossOrder = { 0, 2, 1, 3 };
+        private static readonly float[] NominalTorques = { 22.0f, 24.5f, 23.5f, 25.0f };
 
         // Frações relativas ao retângulo do corpo do SsrHeatsinkAssembly.png (1136x848 em 1536x1024),
         // ajustadas horizontalmente para o centro exato dos 4 furos das orelhas.
@@ -59,19 +59,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         private const float FailureFlashDuration = 0.62f;
         private const int MaxSparks = 36;
 
-        // Permite falhar ao clicar em uma orelha vazia fora da sequência cruzada.
-        private const bool AllowOutOfOrderHoleFail = true;
-
-        private static GraphicsDevice? _cachedDevice;
-        private static bool _assetsAttempted;
-        private static Texture2D? _cachedPanelTexture;
-        private static Texture2D? _cachedHeatsinkTexture;
-        private static Texture2D? _cachedScrewdriverTex1;
-        private static Texture2D? _cachedScrewdriverTex2;
+        // WeakReference evita reter texturas em static caso SharedTextureCache.DisposeAll() seja chamado.
+        private static WeakReference<Texture2D>? _cleanedHeatsinkRef;
         private static Vector2 _screwdriverOrigin1;
         private static Vector2 _screwdriverOrigin2;
         private static Sprite? _cachedStyleScrewSprite;
-        private static bool _fallbackScrewCreated;
 
         private readonly float[] _decorativeMaxTorqueNm = new float[4];
         private readonly float[] _boltProgress = new float[4];     // 0.0 (solto) -> 1.0 (torque nominal)
@@ -82,13 +74,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         private readonly Vector2[] _boltCenters = new Vector2[4];
         private readonly CableRenderHelpers.SparkParticle[] _sparks = new CableRenderHelpers.SparkParticle[MaxSparks];
 
-        // Cache simples para evitar alocações de string por frame
+        // Cache simples para evitar alocações de string e recálculos de layout por frame
         private readonly string[] _cachedBoltLabels = new string[4];
         private readonly int[] _cachedBoltLabelKeys = new int[4];
         private string _cachedStatusText = string.Empty;
         private int _cachedStatusKey = int.MinValue;
         private string _cachedHeaderText = string.Empty;
         private int _cachedHeaderKey = int.MinValue;
+        private string _txtClick = "CLICK!";
+
+        private Rectangle _lastLayoutCanvas = Rectangle.Empty;
+        private float _lastLayoutScale = -1f;
+        private Rectangle _cachedEnclosureRect = Rectangle.Empty;
+        private Rectangle _cachedBaseAssemblyRect = Rectangle.Empty;
+        private float _cachedBoltRadius;
+
+        // Referências de textura cacheadas por instância (evita GetOrLoad + normalização de string por frame).
+        private Texture2D? _cachedPanelTex;
+        private Texture2D? _cachedHeatsinkTex;
+        private Texture2D? _cachedScrewTex1;
+        private Texture2D? _cachedScrewTex2;
 
         private PendingVisualState _visualState;
         private float _visualStateTimer;
@@ -111,18 +116,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         private float _seatingPulseTimer;
         private float _crossTraceTimer;
         private float _animTime;
-        private bool _cursorHiddenByMinigame;
 
         protected override void OnInitialize()
         {
-            EnsureAssetsLoaded();
+            EnsureAssetsLoaded(out _, out _, out _, out _);
 
-            float[] nominalTorques = { 22.0f, 24.5f, 23.5f, 25.0f };
             int offset = Rng.Next(0, 4);
-
             for (int i = 0; i < 4; i++)
             {
-                _decorativeMaxTorqueNm[i] = nominalTorques[(i + offset) % 4];
+                _decorativeMaxTorqueNm[i] = NominalTorques[(i + offset) % 4];
                 _boltProgress[i] = 0f;
                 _boltCompleted[i] = false;
                 _boltSeatAnim[i] = 0f;
@@ -157,10 +159,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             _seatingPulseTimer = 0f;
             _crossTraceTimer = 0f;
             _animTime = 0f;
-            _cursorHiddenByMinigame = false;
 
+            _lastLayoutCanvas = Rectangle.Empty;
+            _lastLayoutScale = -1f;
             _cachedStatusKey = int.MinValue;
             _cachedHeaderKey = int.MinValue;
+            _txtClick = T("rte.ui.dist_term.click", "CLICK!");
 
             // Primeiro parafuso entra suavemente ao abrir o painel
             _boltAppearTimer[CrossOrder[0]] = BoltAppearAnimDuration;
@@ -170,178 +174,96 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         public override bool ShouldHideDefaultCursor(Rectangle canvasRect, Vector2 mousePos)
         {
-            bool hasTool = (_cachedScrewdriverTex1 != null && !_cachedScrewdriverTex1.IsDisposed) ||
-                           (_cachedScrewdriverTex2 != null && !_cachedScrewdriverTex2.IsDisposed);
-            return hasTool && PendingOutcome == null && canvasRect.Contains(mousePos);
+            if (PendingOutcome != null || !UiGeometry.ContainsPoint(canvasRect, mousePos))
+            {
+                return false;
+            }
+
+            if (!IsTextureUsable(_cachedScrewTex1) && !IsTextureUsable(_cachedScrewTex2))
+            {
+                EnsureAssetsLoaded(out _, out _, out _, out _);
+            }
+            return IsTextureUsable(_cachedScrewTex1) || IsTextureUsable(_cachedScrewTex2);
         }
 
-        private static void EnsureAssetsLoaded()
+        private static bool IsTextureUsable(Texture2D? tex) => tex != null && !tex.IsDisposed;
+
+        private static bool MatchesWeakRef(WeakReference<Texture2D>? weakRef, Texture2D tex)
         {
-            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd != null && !gd.IsDisposed && !ReferenceEquals(_cachedDevice, gd))
+            return weakRef != null &&
+                   weakRef.TryGetTarget(out Texture2D? target) &&
+                   ReferenceEquals(target, tex);
+        }
+
+        private void EnsureAssetsLoaded(
+            out Texture2D? panelTex,
+            out Texture2D? heatsinkTex,
+            out Texture2D? screwTex1,
+            out Texture2D? screwTex2)
+        {
+            if (!IsTextureUsable(_cachedPanelTex))
             {
-                // Se o GraphicsDevice mudou/resetou, invalida o cache para recarregar texturas válidas.
-                _cachedDevice = gd;
-                _assetsAttempted = false;
-                _cachedPanelTexture = null;
-                _cachedHeatsinkTexture = null;
-                _cachedScrewdriverTex1 = null;
-                _cachedScrewdriverTex2 = null;
+                Texture2D? loaded = SharedTextureCache.GetOrLoad(AssetManifest.ElectricPanelOpenedCropped, premultiplyAlpha: false);
+                _cachedPanelTex = IsTextureUsable(loaded) ? loaded : null;
             }
+            panelTex = _cachedPanelTex;
 
-            if (!_assetsAttempted)
+            if (!IsTextureUsable(_cachedHeatsinkTex))
             {
-                _assetsAttempted = true;
-                string modRoot = ResolveModRootDirectory();
-
-                string? panelPath = FindTextureFile(
-                    modRoot,
-                    "ElectricPanelOpenedCropped.png",
-                    "ElectricPanelOpenedCropped.jpg",
-                    "ElectricPanelOpened.png");
-                if (!string.IsNullOrEmpty(panelPath) && File.Exists(panelPath))
+                Texture2D? loaded = SharedTextureCache.GetOrLoad(AssetManifest.SsrHeatsinkAssembly, premultiplyAlpha: true);
+                if (IsTextureUsable(loaded))
                 {
-                    try
+                    if (!MatchesWeakRef(_cleanedHeatsinkRef, loaded!))
                     {
-                        _cachedPanelTexture = TextureLoader.FromFile(panelPath, compress: false);
+                        CleanHeatsinkTextureInPlace(loaded!);
+                        _cleanedHeatsinkRef = new WeakReference<Texture2D>(loaded!);
                     }
-                    catch (Exception ex)
-                    {
-                        DebugConsole.ThrowError($"[RepairTasksEvolved] Failed to load panel texture '{panelPath}': {ex.Message}");
-                    }
+                    _cachedHeatsinkTex = loaded;
                 }
-
-                string? heatsinkPath = FindTextureFile(modRoot, "SsrHeatsinkAssembly.png");
-                if (!string.IsNullOrEmpty(heatsinkPath) && File.Exists(heatsinkPath))
+                else
                 {
-                    _cachedHeatsinkTexture = LoadAndCleanHeatsinkTexture(heatsinkPath);
-                }
-
-                string? screwPath1 = FindTextureFile(modRoot, "Screwdriver.png", "Screwdriver_2.png");
-                string? screwPath2 = FindTextureFile(modRoot, "Screwdriver2.png", "Screwdriver2_2.png");
-
-                if (gd != null && !gd.IsDisposed)
-                {
-                    _cachedScrewdriverTex1 = LoadCursorSpriteWithTipOrigin(gd, screwPath1, out _screwdriverOrigin1);
-                    _cachedScrewdriverTex2 = LoadCursorSpriteWithTipOrigin(gd, screwPath2, out _screwdriverOrigin2);
+                    _cachedHeatsinkTex = null;
                 }
             }
+            heatsinkTex = _cachedHeatsinkTex;
+
+            if (!IsTextureUsable(_cachedScrewTex1))
+            {
+                _cachedScrewTex1 = CableRenderHelpers.GetOrLoadScrewdriverFrame(AssetManifest.Screwdriver, out _screwdriverOrigin1);
+            }
+            if (!IsTextureUsable(_cachedScrewTex2))
+            {
+                _cachedScrewTex2 = CableRenderHelpers.GetOrLoadScrewdriverFrame(AssetManifest.Screwdriver2, out _screwdriverOrigin2);
+            }
+            screwTex1 = _cachedScrewTex1;
+            screwTex2 = _cachedScrewTex2;
 
             if (_cachedStyleScrewSprite == null)
             {
-                _cachedStyleScrewSprite = ResolveScrewSpriteFromStyleXml();
+                _cachedStyleScrewSprite = MinigameRenderHelpers.GetStyleSprite("ConnectionPanelScrew");
             }
-        }
-
-        private static string ResolveModRootDirectory()
-        {
-            string primary = PluginEntry.GetModRootDirectory();
-            if (!string.IsNullOrEmpty(primary) &&
-                File.Exists(Path.Combine(primary, "Sprites", "PowerDistributor", "SsrHeatsinkAssembly.png")))
-            {
-                return primary;
-            }
-
-            try
-            {
-                foreach (ContentPackage pkg in ContentPackageManager.EnabledPackages.All)
-                {
-                    if (pkg == null) continue;
-                    string? dir = !string.IsNullOrEmpty(pkg.Dir)
-                        ? pkg.Dir
-                        : (!string.IsNullOrEmpty(pkg.Path) ? Path.GetDirectoryName(Path.GetFullPath(pkg.Path)) : null);
-
-                    if (string.IsNullOrEmpty(dir) || !Directory.Exists(dir)) continue;
-
-                    if (File.Exists(Path.Combine(dir, "Sprites", "PowerDistributor", "SsrHeatsinkAssembly.png")) ||
-                        File.Exists(Path.Combine(dir, "CSharp", "Client", "Minigames", "Implementations", "PowerDistributor", "DistTightenTerminalsMinigame.cs")))
-                    {
-                        return dir;
-                    }
-                }
-            }
-            catch
-            {
-            }
-
-            return primary;
-        }
-
-        private static string? FindTextureFile(string modRoot, params string[] fileNames)
-        {
-            if (string.IsNullOrEmpty(modRoot) || !Directory.Exists(modRoot))
-            {
-                return null;
-            }
-
-            string[] preferredFolders =
-            {
-                Path.Combine("Sprites", "PowerDistributor"),
-                Path.Combine("Sprites", "Items"),
-                Path.Combine("Sprites", "Cursors"),
-                Path.Combine("Sprites", "Tools"),
-                Path.Combine("Sprites", "UI"),
-                Path.Combine("Sprites", "Common"),
-                "Sprites"
-            };
-
-            foreach (string fileName in fileNames)
-            {
-                foreach (string folder in preferredFolders)
-                {
-                    string candidate = Path.Combine(modRoot, folder, fileName);
-                    if (File.Exists(candidate))
-                    {
-                        return candidate;
-                    }
-                }
-            }
-
-            string spritesDir = Path.Combine(modRoot, "Sprites");
-            if (Directory.Exists(spritesDir))
-            {
-                try
-                {
-                    foreach (string fullPath in Directory.EnumerateFiles(spritesDir, "*", SearchOption.AllDirectories))
-                    {
-                        string name = Path.GetFileName(fullPath);
-                        for (int i = 0; i < fileNames.Length; i++)
-                        {
-                            if (name.Equals(fileNames[i], StringComparison.OrdinalIgnoreCase))
-                            {
-                                return fullPath;
-                            }
-                        }
-                    }
-                }
-                catch
-                {
-                }
-            }
-
-            return null;
         }
 
         /// <summary>
-        /// Carrega o SsrHeatsinkAssembly.png e remove o fundo preto levemente transparente
-        /// conectado às bordas e a névoa de baixa opacidade, preservando o corpo opaco do SSR e dissipador.
+        /// Remove o fundo preto levemente transparente conectado às bordas e a névoa
+        /// de baixa opacidade, preservando o corpo opaco do SSR e dissipador.
+        /// Executado no máximo uma vez por instância de Texture2D em cache.
         /// </summary>
-        private static Texture2D? LoadAndCleanHeatsinkTexture(string path)
+        private static void CleanHeatsinkTextureInPlace(Texture2D tex)
         {
+            if (tex.Format != SurfaceFormat.Color)
+            {
+                return;
+            }
+
             try
             {
-                Texture2D tex = TextureLoader.FromFile(path, compress: false);
-                if (tex == null || tex.IsDisposed || tex.Format != SurfaceFormat.Color)
-                {
-                    return tex;
-                }
-
                 int width = tex.Width;
                 int height = tex.Height;
                 int total = width * height;
                 if (total <= 0)
                 {
-                    return tex;
+                    return;
                 }
 
                 var pixels = new Color[total];
@@ -513,159 +435,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 {
                     tex.SetData(pixels);
                 }
-
-                return tex;
             }
             catch (Exception ex)
             {
-                DebugConsole.ThrowError($"[RepairTasksEvolved] Failed to load heatsink texture '{path}': {ex.Message}");
-                return null;
+                ModLog.Error($"Failed to clean heatsink texture '{AssetManifest.SsrHeatsinkAssembly}'", ex);
             }
-        }
-
-        private static Texture2D? LoadCursorSpriteWithTipOrigin(GraphicsDevice gd, string? path, out Vector2 topLeftTipOrigin)
-        {
-            topLeftTipOrigin = Vector2.Zero;
-            if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            {
-                return null;
-            }
-
-            try
-            {
-                using FileStream fs = File.OpenRead(path);
-                Texture2D tex = Texture2D.FromStream(gd, fs);
-
-                int width = tex.Width;
-                int height = tex.Height;
-                int pixelCount = width * height;
-                var pixels = new Color[pixelCount];
-                tex.GetData(pixels);
-
-                bool alreadyHasAlpha = false;
-                for (int i = 0; i < pixelCount; i++)
-                {
-                    if (pixels[i].A < 250)
-                    {
-                        alreadyHasAlpha = true;
-                        break;
-                    }
-                }
-
-                // Se o sprite vier com fundo branco opaco, remove com borda suave
-                if (!alreadyHasAlpha)
-                {
-                    for (int i = 0; i < pixelCount; i++)
-                    {
-                        Color c = pixels[i];
-                        int minChannel = Math.Min(c.R, Math.Min(c.G, c.B));
-                        if (minChannel >= 244)
-                        {
-                            pixels[i] = Color.Transparent;
-                        }
-                        else if (minChannel >= 224)
-                        {
-                            float alpha = 1f - ((minChannel - 224f) / 20f);
-                            pixels[i] = new Color(
-                                (byte)MathF.Round(c.R * alpha),
-                                (byte)MathF.Round(c.G * alpha),
-                                (byte)MathF.Round(c.B * alpha),
-                                (byte)MathF.Round(alpha * 255f));
-                        }
-                    }
-                    tex.SetData(pixels);
-                }
-
-                // Detecta automaticamente a ponta metálica superior esquerda
-                int minDiag = int.MaxValue;
-                for (int y = 0; y < height; y++)
-                {
-                    int row = y * width;
-                    for (int x = 0; x < width; x++)
-                    {
-                        if (pixels[row + x].A > 90)
-                        {
-                            int diag = x + y;
-                            if (diag < minDiag) minDiag = diag;
-                        }
-                    }
-                }
-
-                if (minDiag < int.MaxValue)
-                {
-                    double sumX = 0.0;
-                    double sumY = 0.0;
-                    int count = 0;
-
-                    for (int y = 0; y < height; y++)
-                    {
-                        int row = y * width;
-                        for (int x = 0; x < width; x++)
-                        {
-                            if (pixels[row + x].A > 90 && (x + y) <= minDiag + 3)
-                            {
-                                sumX += x;
-                                sumY += y;
-                                count++;
-                            }
-                        }
-                    }
-
-                    topLeftTipOrigin = count > 0
-                        ? new Vector2((float)(sumX / count), (float)(sumY / count))
-                        : new Vector2(width * 0.112f, height * 0.175f);
-                }
-                else
-                {
-                    topLeftTipOrigin = new Vector2(width * 0.112f, height * 0.175f);
-                }
-
-                return tex;
-            }
-            catch (Exception ex)
-            {
-                DebugConsole.ThrowError($"[RepairTasksEvolved] Failed to load cursor sprite '{path}': {ex.Message}");
-                return null;
-            }
-        }
-
-        private static Sprite? ResolveScrewSpriteFromStyleXml()
-        {
-            GUIComponentStyle? style = GUIStyle.GetComponentStyle("ConnectionPanelScrew".ToIdentifier());
-            if (style != null)
-            {
-                Sprite? defaultSprite = style.GetDefaultSprite();
-                if (defaultSprite != null)
-                {
-                    return defaultSprite;
-                }
-
-                if (style.Sprites != null)
-                {
-                    foreach (var pair in style.Sprites)
-                    {
-                        UISprite? candidate = pair.Value?.FirstOrDefault(s => s?.Sprite != null);
-                        if (candidate?.Sprite != null)
-                        {
-                            return candidate.Sprite;
-                        }
-                    }
-                }
-            }
-
-            if (!_fallbackScrewCreated)
-            {
-                _fallbackScrewCreated = true;
-                try
-                {
-                    return new Sprite("Content/UI/UIAtlasDevices.png", new Rectangle(88, 92, 45, 45), new Vector2(0.5f, 0.5f));
-                }
-                catch
-                {
-                }
-            }
-
-            return null;
         }
 
         private int ExpectedBoltIndex => _sequenceStep < 4 ? CrossOrder[_sequenceStep] : -1;
@@ -720,13 +494,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             if (_visualState != PendingVisualState.None)
             {
                 _visualStateTimer -= dt;
-                UpdateCursorVisibility(canvasRect, mousePos);
 
                 if (_visualStateTimer <= 0f)
                 {
                     PendingVisualState finalState = _visualState;
                     _visualState = PendingVisualState.None;
-                    RestoreGameCursor();
 
                     if (finalState == PendingVisualState.SuccessFlash)
                     {
@@ -763,14 +535,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             {
                 if (holdingBolt != expected)
                 {
-                    UpdateLayout(canvasRect, out Rectangle baseAssemblyRect, out _);
-                    Rectangle animatedRect = ComputeAnimatedAssemblyRect(baseAssemblyRect);
+                    EnsureLayout(canvasRect);
+                    Rectangle animatedRect = ComputeAnimatedAssemblyRect(_cachedBaseAssemblyRect);
                     UpdateBoltCentersForRect(animatedRect);
                     TriggerFailureSequence(holdingBolt);
                     return;
                 }
 
-                float tightenDuration = MathHelper.Lerp(0.95f, 0.62f, Context.EffectiveSkillFactor);
+                float tightenDuration = MathHelper.Lerp(
+                    ModBalanceConfig.Minigames.DistTerminals.TightenDurationLowSkillSec,
+                    ModBalanceConfig.Minigames.DistTerminals.TightenDurationHighSkillSec,
+                    Context.EffectiveSkillFactor);
                 float p = _boltProgress[holdingBolt];
 
                 // Resistência mecânica suave nos últimos 30% (aperto contra a arruela de pressão)
@@ -791,11 +566,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
                 if (_boltProgress[holdingBolt] >= 1f)
                 {
-                    UpdateLayout(canvasRect, out Rectangle baseAssemblyRect, out _);
-                    Rectangle animatedRect = ComputeAnimatedAssemblyRect(baseAssemblyRect);
+                    EnsureLayout(canvasRect);
+                    Rectangle animatedRect = ComputeAnimatedAssemblyRect(_cachedBaseAssemblyRect);
                     UpdateBoltCentersForRect(animatedRect);
                     FinishBolt(holdingBolt);
-                    UpdateCursorVisibility(canvasRect, mousePos);
                     return;
                 }
 
@@ -809,8 +583,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 }
                 _ratchetTickAccumulator = 0f;
             }
-
-            UpdateCursorVisibility(canvasRect, mousePos);
         }
 
         private void FinishBolt(int boltIndex)
@@ -876,7 +648,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
             Vector2 origin = (wrongBoltIndex >= 0 && wrongBoltIndex < 4)
                 ? _boltCenters[wrongBoltIndex]
-                : (_boltCenters[Math.Max(0, ExpectedBoltIndex)]);
+                : _boltCenters[Math.Max(0, ExpectedBoltIndex)];
 
             CableRenderHelpers.SpawnSparks(_sparks, Rng, origin, MinigameRenderHelpers.AmberAlert, 16, Scale * 1.05f);
             CableRenderHelpers.SpawnSparks(_sparks, Rng, origin, MinigameRenderHelpers.CriticalRed, 10, Scale * 0.90f);
@@ -888,21 +660,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (button != MinigameMouseButton.Left || _visualState != PendingVisualState.None)
+            if (button != MinigameMouseButton.Left ||
+                canvasRect == Rectangle.Empty ||
+                _visualState != PendingVisualState.None)
             {
                 return;
             }
 
-            UpdateLayout(canvasRect, out Rectangle baseAssemblyRect, out float boltRadius);
-            Rectangle animatedAssemblyRect = ComputeAnimatedAssemblyRect(baseAssemblyRect);
+            EnsureLayout(canvasRect);
+            Rectangle animatedAssemblyRect = ComputeAnimatedAssemblyRect(_cachedBaseAssemblyRect);
             UpdateBoltCentersForRect(animatedAssemblyRect);
 
-            float hitRadius = boltRadius + S(6.5f);
-            float hitRadiusSq = hitRadius * hitRadius;
+            float hitRadius = _cachedBoltRadius + S(6.5f);
 
             for (int i = 0; i < 4; i++)
             {
-                if (Vector2.DistanceSquared(mousePos, _boltCenters[i]) > hitRadiusSq)
+                if (!UiGeometry.IsPointInCircle(mousePos, _boltCenters[i], hitRadius))
                 {
                     continue;
                 }
@@ -921,18 +694,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     return;
                 }
 
-                if (AllowOutOfOrderHoleFail)
-                {
-                    TriggerFailureSequence(i);
-                }
-                else
-                {
-                    Context.Audio.PlayDialTick();
-                }
+                TriggerFailureSequence(i);
                 return;
             }
 
-            if (animatedAssemblyRect.Contains(mousePos))
+            if (UiGeometry.ContainsPoint(animatedAssemblyRect, mousePos))
             {
                 Context.Audio.PlayDialTick();
             }
@@ -998,19 +764,21 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            EnsureAssetsLoaded();
-            UpdateLayout(canvasRect, out Rectangle baseAssemblyRect, out float boltRadius);
+            if (canvasRect == Rectangle.Empty)
+            {
+                return;
+            }
+
+            EnsureAssetsLoaded(out Texture2D? panelTex, out Texture2D? heatsinkTex, out Texture2D? screwTex1, out Texture2D? screwTex2);
+            EnsureLayout(canvasRect);
+
+            Rectangle enclosureRect = _cachedEnclosureRect;
+            float boltRadius = _cachedBoltRadius;
 
             // 1. Painel elétrico aberto
-            var enclosureRect = new Rectangle(
-                canvasRect.X + Si(4),
-                canvasRect.Y + Si(15),
-                canvasRect.Width - Si(8),
-                canvasRect.Height - Si(19));
-
-            if (_cachedPanelTexture != null && !_cachedPanelTexture.IsDisposed)
+            if (panelTex != null)
             {
-                sb.Draw(_cachedPanelTexture, enclosureRect, Color.White);
+                sb.Draw(panelTex, enclosureRect, Color.White);
             }
             else
             {
@@ -1032,12 +800,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 GUI.DrawRectangle(sb, enclosureRect, MinigameRenderHelpers.NominalGreen * (0.45f * u), isFilled: false, thickness: 1);
             }
 
-            // 2. Conjunto SSR + dissipador com perspectiva, cinch suave e sombra de silhueta (sem caixa preta!)
-            Rectangle animatedAssemblyRect = ComputeAnimatedAssemblyRect(baseAssemblyRect);
+            // 2. Conjunto SSR + dissipador com perspectiva, cinch suave e sombra de silhueta
+            Rectangle animatedAssemblyRect = ComputeAnimatedAssemblyRect(_cachedBaseAssemblyRect);
             Rectangle fullTextureRect = ComputeFullTextureRect(animatedAssemblyRect);
             float unseatedAmount = Math.Clamp(1f - _seatingVisualProgress, 0f, 1f);
 
-            if (_cachedHeatsinkTexture != null && !_cachedHeatsinkTexture.IsDisposed)
+            if (heatsinkTex != null)
             {
                 if (unseatedAmount > 0.03f)
                 {
@@ -1048,7 +816,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                         fullTextureRect.Y + shadowDy,
                         fullTextureRect.Width,
                         fullTextureRect.Height);
-                    sb.Draw(_cachedHeatsinkTexture, shadowRect, Color.Black * (0.48f * unseatedAmount));
+                    sb.Draw(heatsinkTex, shadowRect, Color.Black * (0.48f * unseatedAmount));
                 }
 
                 Color assemblyTint = Color.White;
@@ -1058,7 +826,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     assemblyTint = Color.Lerp(Color.White, MinigameRenderHelpers.CriticalRed, 0.14f * u);
                 }
 
-                sb.Draw(_cachedHeatsinkTexture, fullTextureRect, assemblyTint);
+                sb.Draw(heatsinkTex, fullTextureRect, assemblyTint);
             }
             else
             {
@@ -1074,7 +842,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             // Cabeçalho com estado da ordem cruzada 1 > 3 > 2 > 4
             DrawHeader(sb, canvasRect, expectedBolt);
 
-            // 3. Furos das orelhas (sutis quando vazios), parafusos visíveis e animações de lock/falha
+            // 3. Furos das orelhas, parafusos visíveis e animações de lock/falha
+            float hoverRadius = boltRadius + S(6.5f);
             for (int i = 0; i < 4; i++)
             {
                 Vector2 c = _boltCenters[i];
@@ -1083,7 +852,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 bool active = (_activeBolt == i || (_spaceHoldingBolt && i == expectedBolt)) && _visualState == PendingVisualState.None;
                 bool nextInSeq = !done && i == expectedBolt;
                 bool isFailedHole = _visualState == PendingVisualState.FailureFlash && i == _failedBoltIndex;
-                bool hovered = _visualState == PendingVisualState.None && Vector2.DistanceSquared(mousePos, c) <= (boltRadius + S(6.5f)) * (boltRadius + S(6.5f));
+                bool hovered = _visualState == PendingVisualState.None && UiGeometry.IsPointInCircle(mousePos, c, hoverRadius);
 
                 if (!visibleScrew)
                 {
@@ -1094,7 +863,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 float appearT = _boltAppearTimer[i] > 0f
                     ? 1f - (_boltAppearTimer[i] / BoltAppearAnimDuration)
                     : 1f;
-                float appearEase = EaseOutCubic(Math.Clamp(appearT, 0f, 1f));
+                float appearEase = UiGeometry.EaseOutCubic(Math.Clamp(appearT, 0f, 1f));
 
                 float finishT = _boltFinishTimer[i] > 0f
                     ? 1f - (_boltFinishTimer[i] / BoltFinishAnimDuration)
@@ -1141,7 +910,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             CableRenderHelpers.DrawSparks(sb, _sparks, Scale);
 
             // 5. Chave Phillips animada (2 frames) por cima de tudo
-            DrawScrewdriverCursor(sb, canvasRect, mousePos, expectedBolt);
+            DrawScrewdriverCursor(sb, canvasRect, mousePos, expectedBolt, screwTex1, screwTex2);
         }
 
         private void DrawHeader(SpriteBatch sb, Rectangle canvasRect, int expectedBolt)
@@ -1211,7 +980,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             if (_crossTraceTimer > 0f && _lastCompletedBolt >= 0 && expectedBolt >= 0)
             {
                 float u = Math.Clamp(_crossTraceTimer / CrossTraceDuration, 0f, 1f);
-                Color traceCol = MinigameRenderHelpers.AmberAlert * (0.42f * EaseOutCubic(u));
+                Color traceCol = MinigameRenderHelpers.AmberAlert * (0.42f * UiGeometry.EaseOutCubic(u));
                 MinigameRenderHelpers.DrawDashedLine(sb, _boltCenters[_lastCompletedBolt], _boltCenters[expectedBolt], traceCol, S(4f), S(3.5f), 1);
             }
         }
@@ -1395,7 +1164,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 return;
             }
 
-            float eased = EaseOutCubic(finishT);
+            float eased = UiGeometry.EaseOutCubic(finishT);
             float inv = 1f - finishT;
 
             // Anel verde dessaturado expandindo como confirmação tátil do torque
@@ -1403,22 +1172,25 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             MinigameRenderHelpers.DrawCircleOutline(sb, center, ringR, MinigameRenderHelpers.NominalGreen * (0.85f * inv), 24, 2);
 
             // Texto curto "CLICK!" / "ESTALO!" subindo e esmaecendo
-            string clickLabel = T("rte.ui.dist_term.click", "CLICK!");
             Vector2 badgePos = center + new Vector2(0f, -radius * 1.45f - S(8f) * eased);
-            DrawCrispCenteredText(sb, clickLabel, badgePos, MinigameRenderHelpers.NominalGreen * Math.Clamp(inv * 1.4f, 0f, 1f), 0.46f);
+            DrawCrispCenteredText(sb, _txtClick, badgePos, MinigameRenderHelpers.NominalGreen * Math.Clamp(inv * 1.4f, 0f, 1f), 0.46f);
         }
 
-        private void DrawScrewdriverCursor(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos, int expectedBolt)
+        private void DrawScrewdriverCursor(
+            SpriteBatch sb,
+            Rectangle canvasRect,
+            Vector2 mousePos,
+            int expectedBolt,
+            Texture2D? screwTex1,
+            Texture2D? screwTex2)
         {
-            bool hasAnyTool = (_cachedScrewdriverTex1 != null && !_cachedScrewdriverTex1.IsDisposed) ||
-                              (_cachedScrewdriverTex2 != null && !_cachedScrewdriverTex2.IsDisposed);
-            if (!hasAnyTool)
+            if (screwTex1 == null && screwTex2 == null)
             {
                 return;
             }
 
             bool isHolding = (_activeBolt >= 0 || (_spaceHoldingBolt && expectedBolt >= 0)) && _visualState == PendingVisualState.None;
-            bool insideCanvas = canvasRect.Contains(mousePos);
+            bool insideCanvas = UiGeometry.ContainsPoint(canvasRect, mousePos);
 
             if (!insideCanvas && !isHolding && _visualState == PendingVisualState.None)
             {
@@ -1455,15 +1227,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             // Alterna entre Screwdriver.png e Screwdriver2.png sincronizado com o giro
             bool useSecondFrame = isHolding && (((int)(_screwdriverTwistTime / 0.068f)) % 2 == 1);
             Texture2D? tex = useSecondFrame
-                ? (_cachedScrewdriverTex2 ?? _cachedScrewdriverTex1)
-                : (_cachedScrewdriverTex1 ?? _cachedScrewdriverTex2);
+                ? (screwTex2 ?? screwTex1)
+                : (screwTex1 ?? screwTex2);
 
-            if (tex == null || tex.IsDisposed)
+            if (tex == null)
             {
                 return;
             }
 
-            Vector2 origin = (useSecondFrame && _cachedScrewdriverTex2 != null)
+            Vector2 origin = (useSecondFrame && screwTex2 != null)
                 ? _screwdriverOrigin2
                 : _screwdriverOrigin1;
 
@@ -1478,7 +1250,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             {
                 // Escapada/cam-out da ponta no parafuso errado
                 float u = Math.Clamp(_visualStateTimer / FailureFlashDuration, 0f, 1f);
-                float slip = EaseOutCubic(1f - u);
+                float slip = UiGeometry.EaseOutCubic(1f - u);
                 animOffset = shaftBackDir * (S(11f) * slip) + new Vector2(MathF.Sin(_animTime * 55f) * S(2.0f) * u, 0f);
                 animRot = -0.22f * slip + MathF.Sin(_animTime * 48f) * 0.09f * u;
                 shadowLift = S(5.2f);
@@ -1525,29 +1297,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 scale,
                 SpriteEffects.None,
                 0f);
-        }
-
-        private void UpdateCursorVisibility(Rectangle canvasRect, Vector2 mousePos)
-        {
-            bool shouldHide = ShouldHideDefaultCursor(canvasRect, mousePos) && GUIContextMenu.CurrentContextMenu == null;
-            if (shouldHide)
-            {
-                GUI.HideCursor = true;
-                _cursorHiddenByMinigame = true;
-            }
-            else if (_cursorHiddenByMinigame)
-            {
-                RestoreGameCursor();
-            }
-        }
-
-        private void RestoreGameCursor()
-        {
-            if (_cursorHiddenByMinigame)
-            {
-                GUI.HideCursor = false;
-                _cursorHiddenByMinigame = false;
-            }
         }
 
         private string GetCachedBoltLabel(int boltIndex, float torqueNm, bool isDone)
@@ -1622,12 +1371,23 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             }
         }
 
-        private void UpdateLayout(Rectangle canvas, out Rectangle assemblyRect, out float boltRadius)
+        private void EnsureLayout(Rectangle canvas)
         {
+            float scale = Scale;
+            if (canvas == Rectangle.Empty ||
+                (canvas == _lastLayoutCanvas && MathF.Abs(_lastLayoutScale - scale) < 0.0001f))
+            {
+                return;
+            }
+
+            _lastLayoutCanvas = canvas;
+            _lastLayoutScale = scale;
+
             int enclosureX = canvas.X + Si(4);
             int enclosureY = canvas.Y + Si(15);
             int enclosureW = canvas.Width - Si(8);
             int enclosureH = canvas.Height - Si(19);
+            _cachedEnclosureRect = new Rectangle(enclosureX, enclosureY, enclosureW, enclosureH);
 
             int cavityX = enclosureX + (int)MathF.Round(enclosureW * 0.0332f);
             int cavityY = enclosureY + (int)MathF.Round(enclosureH * 0.0410f);
@@ -1650,20 +1410,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             int asmX = cavityCenterX - asmW / 2;
             int asmY = cavityCenterY - asmH / 2;
 
-            assemblyRect = new Rectangle(asmX, asmY, asmW, asmH);
-            boltRadius = S(5.6f);
-        }
-
-        private static float EaseOutCubic(float t)
-        {
-            float inv = 1f - Math.Clamp(t, 0f, 1f);
-            return 1f - inv * inv * inv;
+            _cachedBaseAssemblyRect = new Rectangle(asmX, asmY, asmW, asmH);
+            _cachedBoltRadius = S(5.6f);
         }
 
         public void Dispose()
         {
-            RestoreGameCursor();
-            GUI.HideCursor = false;
+            _cachedPanelTex = null;
+            _cachedHeatsinkTex = null;
+            _cachedScrewTex1 = null;
+            _cachedScrewTex2 = null;
+        }
+
+        internal static void ResetStaticCaches()
+        {
+            _cleanedHeatsinkRef = null;
+            _cachedStyleScrewSprite = null;
         }
     }
 }

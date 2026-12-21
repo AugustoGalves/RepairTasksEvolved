@@ -4,12 +4,13 @@ using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Config;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 {
     public sealed class ReactorMinesweeperMinigame : RepairMinigameBase
     {
-        private const int GridSize = 9;
+        private const int GridSize = ModBalanceConfig.Minigames.ReactorMinesweeper.GridSize;
         private const int TotalCells = GridSize * GridSize;
 
         private readonly struct CellMask
@@ -65,6 +66,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             }
         }
 
+        private static readonly string[] NumberStrings = { "", "1", "2", "3", "4", "5", "6", "7", "8" };
+
         private static Texture2D? _circleTex;
         private static Texture2D? _flagPennantTex;
 
@@ -74,6 +77,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         private readonly bool[] _flagged = new bool[TotalCells];
         private readonly Rectangle[] _cellRects = new Rectangle[TotalCells];
         private readonly CellMask[] _neighborMasks = new CellMask[TotalCells];
+
+        private Rectangle _lastLayoutCanvas = Rectangle.Empty;
+        private float _lastLayoutScale = -1f;
+        private Rectangle _cachedGridRect = Rectangle.Empty;
 
         private int _mineCount;
         private int _safeCellsTotal;
@@ -98,11 +105,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
             // 10 a 14 minas na grade 9x9 conforme dificuldade e perícia
             float difficultyRatio = Math.Clamp(diff * 0.65f + (1f - skill) * 0.35f, 0f, 1f);
-            _mineCount = (int)MathF.Round(MathHelper.Lerp(10f, 14f, difficultyRatio));
+            _mineCount = (int)MathF.Round(MathHelper.Lerp(
+                ModBalanceConfig.Minigames.ReactorMinesweeper.MinMines,
+                ModBalanceConfig.Minigames.ReactorMinesweeper.MaxMines,
+                difficultyRatio));
             _safeCellsTotal = TotalCells - _mineCount;
 
             _detonatedCellIndex = -1;
             _animTime = 0f;
+            _lastLayoutCanvas = Rectangle.Empty;
+            _lastLayoutScale = -1f;
 
             GenerateNoGuessBoard();
             UpdateStatusReadout();
@@ -746,7 +758,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 Color numColor = GetNumberColor(adj);
                 MinigameRenderHelpers.DrawCenteredText(
                     sb,
-                    adj.ToString(),
+                    adj < NumberStrings.Length ? NumberStrings[adj] : adj.ToString(),
                     new Vector2(cell.Center.X, cell.Center.Y - S(0.5f)),
                     numColor,
                     0.54f * Scale);
@@ -856,6 +868,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 0f);
         }
 
+        internal static void DisposeStaticTextures()
+        {
+            if (_flagPennantTex != null && !_flagPennantTex.IsDisposed) _flagPennantTex.Dispose();
+            _circleTex = null;
+            _flagPennantTex = null;
+        }
+
         private static void EnsureRenderTextures()
         {
             GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
@@ -864,26 +883,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 return;
             }
 
-            if (_circleTex == null || _circleTex.IsDisposed)
-            {
-                const int size = 32;
-                _circleTex = new Texture2D(gd, size, size);
-                var data = new Color[size * size];
-                float center = (size - 1) * 0.5f;
-                float maxR = size * 0.5f - 1f;
-
-                for (int y = 0; y < size; y++)
-                {
-                    for (int x = 0; x < size; x++)
-                    {
-                        float dist = Vector2.Distance(new Vector2(x, y), new Vector2(center, center));
-                        float alpha = Math.Clamp(maxR - dist + 0.5f, 0f, 1f);
-                        data[y * size + x] = new Color((byte)255, (byte)255, (byte)255, (byte)(alpha * 255f));
-                    }
-                }
-
-                _circleTex.SetData(data);
-            }
+            _circleTex = SharedTextureCache.GetCircleTexture(premultiplied: false);
 
             if (_flagPennantTex == null || _flagPennantTex.IsDisposed)
             {
@@ -913,6 +913,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         private void GetLayout(Rectangle canvas, out Rectangle gridRect)
         {
+            if (canvas == _lastLayoutCanvas && MathF.Abs(Scale - _lastLayoutScale) < 0.001f)
+            {
+                gridRect = _cachedGridRect;
+                return;
+            }
+
+            _lastLayoutCanvas = canvas;
+            _lastLayoutScale = Scale;
+
             int padX = Si(8);
             int padY = Si(6);
 
@@ -926,6 +935,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             int gridX = canvas.Center.X - gridW / 2;
             int gridY = canvas.Center.Y - gridH / 2;
             gridRect = new Rectangle(gridX, gridY, gridW, gridH);
+            _cachedGridRect = gridRect;
 
             for (int r = 0; r < GridSize; r++)
             {

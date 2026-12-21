@@ -1,14 +1,15 @@
 #if CLIENT
 using System;
+using System.Globalization;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
-using Microsoft.Xna.Framework.Input;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Config;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 {
-    public sealed class NavCalibrateGyroscopeMinigame : RepairMinigameBase
+    public sealed class NavCalibrateGyroscopeMinigame : RepairMinigameBase, IDisposable
     {
         private const int DialPitch = 0;
         private const int DialTorque = 1;
@@ -27,25 +28,23 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private const int MinTexSize = 16;
 
         // Cache estático double-buffered para o ADI.
-        private static GraphicsDevice _adiDevice;
-        private static readonly Texture2D[] _adiTextures = new Texture2D[2];
-        private static Color[] _adiPixels;
+        private static GraphicsDevice? _adiDevice;
+        private static readonly Texture2D?[] _adiTextures = new Texture2D?[2];
+        private static Color[]? _adiPixels;
         private static int _adiTexW;
         private static int _adiTexH;
         private static int _adiBufIndex;
-        private static NavCalibrateGyroscopeMinigame _adiLastOwner;
+        private static NavCalibrateGyroscopeMinigame? _adiLastOwner;
 
         // Cache estático apenas para o fundo (cápsula + safezone verde) das barras verticais.
-        private static GraphicsDevice _barBgDevice;
-        private static readonly Texture2D[] _barBgTextures = new Texture2D[2];
-        private static Color[] _barBgPixels;
+        // Slot 0 = não alinhado, Slot 1 = alinhado (evita thrashing entre Pitch e Roll).
+        private static GraphicsDevice? _barBgDevice;
+        private static readonly Texture2D?[] _barBgTextures = new Texture2D?[2];
+        private static Color[]? _barBgPixels;
         private static int _barBgTexW;
         private static int _barBgTexH;
-        private static int _barBgBufIndex;
-        private static int _barBgLastHash;
-
-        private static Texture2D _pixelTex;
-        private static Color? _cachedVanillaTextColor;
+        private static int _barBgBaseHash;
+        private static int _barBgBuiltMask;
 
         private float _pitchOffsetDeg;
         private float _rollOffsetDeg;
@@ -69,7 +68,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private bool _isClamping;
         private bool _isFailed;
 
-        // Caches de texto.
+        // Caches de texto e localização.
         private int _lastPitchDeci = int.MinValue;
         private int _lastRollDeci = int.MinValue;
         private int _lastTorqueDeci = int.MinValue;
@@ -78,6 +77,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private string _pitchDialText = "0.0°";
         private string _rollDialText = "0.0°";
         private string _torqueDialText = "0.0";
+
+        private string _txtDialPitch = "PITCH";
+        private string _txtDialTorque = "TORQUE";
+        private string _txtDialRoll = "ROLL";
+        private string _txtClamping = "CLAMPING...";
+        private string _txtSlip = "GIMBAL SLIP";
+        private string _txtLockOk = "LOCK GIMBAL";
+        private string _txtLock = "LOCK GIMBAL";
 
         // Caches para invalidar a rasterização SDF do ADI.
         private bool _adiDirty = true;
@@ -89,7 +96,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private float _lastRenderDamp;
         private int _lastRenderFlags = -1;
 
+        // Cache de layout.
+        private Rectangle _lastLayoutCanvas = Rectangle.Empty;
+        private float _lastLayoutScale = -1f;
+        private Rectangle _layoutHorizonRect = Rectangle.Empty;
+        private Rectangle _layoutPitchBarRect = Rectangle.Empty;
+        private Rectangle _layoutRollBarRect = Rectangle.Empty;
+        private float _layoutDialRadius;
+        private Rectangle _layoutLockBtn = Rectangle.Empty;
         private readonly Vector2[] _dialCenters = new Vector2[3];
+        private Action<int, int>? _stepDialAction;
 
         // Paleta neutra/quente alinhada ao estilo vanilla do Barotrauma.
         private static readonly Vector3 BezelOuter = new(32f, 36f, 36f);
@@ -107,14 +123,29 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private static readonly Vector3 ColSlipRed = new(212f, 86f, 76f);
         private static readonly Vector3 ColGrid = new(146f, 152f, 138f);
 
+        private static readonly Color VanillaFallback = new(228, 217, 167, 255);
         private static readonly Color SlipRed = new(212, 86, 76);
 
         private float ResidualDrift => _driftRateDegPerMin + _counterTorqueDegPerMin;
-        private float AngleToleranceDeg => MathHelper.Lerp(1.2f, 2.4f, Context.EffectiveSkillFactor);
-        private float DriftToleranceDegPerMin => MathHelper.Lerp(0.32f, 0.60f, Context.EffectiveSkillFactor);
+        private float AngleToleranceDeg => MathHelper.Lerp(
+            ModBalanceConfig.Minigames.NavGyroscope.AngleToleranceLowSkillDeg,
+            ModBalanceConfig.Minigames.NavGyroscope.AngleToleranceHighSkillDeg,
+            Context.EffectiveSkillFactor);
+        private float DriftToleranceDegPerMin => MathHelper.Lerp(
+            ModBalanceConfig.Minigames.NavGyroscope.DriftToleranceLowSkillDegPerMin,
+            ModBalanceConfig.Minigames.NavGyroscope.DriftToleranceHighSkillDegPerMin,
+            Context.EffectiveSkillFactor);
 
         protected override void OnInitialize()
         {
+            _txtDialPitch = T("rte.ui.nav_gyro.dial_pitch", "PITCH");
+            _txtDialTorque = T("rte.ui.nav_gyro.dial_torque", "TORQUE");
+            _txtDialRoll = T("rte.ui.nav_gyro.dial_roll", "ROLL");
+            _txtClamping = T("rte.ui.nav_gyro.clamping", "CLAMPING...");
+            _txtSlip = T("rte.ui.nav_gyro.slip", "GIMBAL SLIP");
+            _txtLockOk = T("rte.ui.nav_gyro.lock_ok", "LOCK GIMBAL");
+            _txtLock = T("rte.ui.nav_gyro.lock", "LOCK GIMBAL");
+
             _pitchOffsetDeg = (Rng.Next(0, 2) == 0 ? -1f : 1f) * Rng.Next(7, 16);
             _rollOffsetDeg = (Rng.Next(0, 2) == 0 ? -1f : 1f) * Rng.Next(7, 16);
             _driftRateDegPerMin = (Rng.Next(0, 2) == 0 ? -1f : 1f) * (Rng.Next(5, 16) * 0.5f);
@@ -143,16 +174,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             _lastPitchDeci = int.MinValue;
             _lastRollDeci = int.MinValue;
             _lastTorqueDeci = int.MinValue;
+            _lastLayoutCanvas = Rectangle.Empty;
+            _lastLayoutScale = -1f;
             _adiDirty = true;
-            _barBgLastHash = 0;
+            _stepDialAction ??= StepDial;
             StatusReadout = string.Empty;
 
             UpdateReadoutCaches();
         }
 
+        public void Dispose()
+        {
+            if (ReferenceEquals(_adiLastOwner, this))
+            {
+                _adiLastOwner = null;
+            }
+        }
+
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            if (_isFailed) return;
+            if (_isFailed || PendingOutcome.HasValue) return;
 
             float dt = Math.Clamp(deltaTime, 0f, 0.1f);
             _elapsed += dt;
@@ -162,12 +203,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             if (_dampTimer > 0f) _dampTimer = MathF.Max(0f, _dampTimer - dt);
             if (_dampCooldown > 0f) _dampCooldown = MathF.Max(0f, _dampCooldown - dt);
 
-            if (!_isClamping)
+            if (!_isClamping && _stepDialAction != null)
             {
-                UpdateDialDrag(mousePos, StepDial);
+                UpdateDialDrag(mousePos, _stepDialAction);
             }
 
-            Vector2 rawAccel = Context.MotionTracker.LinearAcceleration;
+            Vector2 rawAccel = Context?.MotionTracker?.LinearAcceleration ?? Vector2.Zero;
             float accelAlpha = 1f - MathF.Exp(-6.5f * dt);
             _smoothedAccel = Vector2.Lerp(_smoothedAccel, rawAccel, accelAlpha);
             float accelMag = _smoothedAccel.Length();
@@ -239,15 +280,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (button != MinigameMouseButton.Left || _isClamping || _isFailed) return;
+            if (button != MinigameMouseButton.Left || _isClamping || _isFailed || PendingOutcome.HasValue) return;
 
-            GetLayout(canvasRect, out Rectangle horizonRect, out _, out _, out float dialRadius, out Rectangle lockBtn);
-            if (TryBeginDialDrag(mousePos, _dialCenters, dialRadius))
+            EnsureLayout(canvasRect);
+            if (TryBeginDialDrag(mousePos, _dialCenters, _layoutDialRadius))
             {
                 return;
             }
 
-            if (lockBtn.Contains(mousePos))
+            if (UiGeometry.ContainsPoint(_layoutLockBtn, mousePos))
             {
                 OnConfirmShortcut();
                 return;
@@ -255,13 +296,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             if (_dampCooldown <= 0f)
             {
-                Rectangle inner = GetInnerRect(horizonRect);
+                Rectangle inner = GetInnerRect(_layoutHorizonRect);
                 if (inner.Width >= MinTexSize && inner.Height >= MinTexSize)
                 {
                     ComputeAdiMetrics(inner.Width, inner.Height, out float cx, out float cy, out _, out _, out float rOut);
-                    float dx = mousePos.X - (inner.X + cx);
-                    float dy = mousePos.Y - (inner.Y + cy);
-                    if (dx * dx + dy * dy <= rOut * rOut)
+                    if (UiGeometry.IsPointInCircle(mousePos, new Vector2(inner.X + cx, inner.Y + cy), rOut))
                     {
                         _dampTimer = DampDurationSec;
                         _dampCooldown = DampCooldownSec;
@@ -274,15 +313,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         public override void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_isClamping || _isFailed) return;
+            if (_isClamping || _isFailed || PendingOutcome.HasValue) return;
 
-            GetLayout(canvasRect, out _, out _, out _, out float dialRadius, out _);
-            HandleDialScroll(scrollDelta, mousePos, _dialCenters, dialRadius, StepDial);
+            EnsureLayout(canvasRect);
+            HandleDialScroll(scrollDelta, mousePos, _dialCenters, _layoutDialRadius, StepDial);
         }
 
         protected override void OnConfirmShortcut()
         {
-            if (_isClamping || _isFailed) return;
+            if (_isClamping || _isFailed || PendingOutcome.HasValue) return;
 
             if (IsGyroAligned())
             {
@@ -306,7 +345,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             _slipFlashTimer = 0.65f;
             _shakeTimer = 0.28f;
             _adiDirty = true;
-            StatusReadout = T("rte.ui.nav_gyro.slip_status", "GIMBAL SLIP");
+            StatusReadout = _txtSlip;
             Context.Audio.PlayDialTick();
             CompleteFailure();
         }
@@ -332,54 +371,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             Context.Audio.PlayDialTick();
         }
 
-        private static bool IsFineMode()
-        {
-            KeyboardState ks = Keyboard.GetState();
-            return ks.IsKeyDown(Keys.LeftShift) || ks.IsKeyDown(Keys.RightShift);
-        }
-
         private bool IsPitchAligned() => MathF.Abs(_pitchOffsetDeg) <= AngleToleranceDeg;
         private bool IsRollAligned() => MathF.Abs(_rollOffsetDeg) <= AngleToleranceDeg;
         private bool IsDriftAligned() => MathF.Abs(ResidualDrift) <= DriftToleranceDegPerMin;
         private bool IsGyroAligned() => IsPitchAligned() && IsRollAligned() && IsDriftAligned();
 
-        private static Texture2D GetPixelTexture(GraphicsDevice gd)
-        {
-            if (_pixelTex != null && !_pixelTex.IsDisposed && _pixelTex.GraphicsDevice == gd)
-                return _pixelTex;
-
-            _pixelTex?.Dispose();
-            _pixelTex = new Texture2D(gd, 1, 1, false, SurfaceFormat.Color);
-            _pixelTex.SetData(new[] { Color.White });
-            return _pixelTex;
-        }
-
         private static Color GetVanillaTextColor()
         {
-            if (_cachedVanillaTextColor.HasValue)
-            {
-                return _cachedVanillaTextColor.Value;
-            }
-
-            Color fallback = new Color(228, 217, 167, 255);
-            object raw = GUIStyle.TextColorNormal;
-            if (raw is Color c && c != default)
-            {
-                _cachedVanillaTextColor = c;
-                return c;
-            }
-
-            if (raw != null)
-            {
-                var prop = raw.GetType().GetProperty("Color") ?? raw.GetType().GetProperty("Value");
-                if (prop?.GetValue(raw) is Color extracted && extracted != default)
-                {
-                    _cachedVanillaTextColor = extracted;
-                    return extracted;
-                }
-            }
-
-            return fallback;
+            Color c = GUIStyle.TextColorNormal;
+            return c != default ? c : VanillaFallback;
         }
 
         private void UpdateReadoutCaches()
@@ -389,8 +389,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             if (pitchDeci != _lastPitchDeci)
             {
                 _lastPitchDeci = pitchDeci;
-                _pitchText = $"P:{displayPitch:+0.0;-0.0;0.0}°";
-                _pitchDialText = $"{displayPitch:+0.0;-0.0;0.0}°";
+                string formatted = displayPitch.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + "°";
+                _pitchText = "P:" + formatted;
+                _pitchDialText = formatted;
             }
 
             float displayRoll = SnapZero(_rollOffsetDeg);
@@ -398,8 +399,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             if (rollDeci != _lastRollDeci)
             {
                 _lastRollDeci = rollDeci;
-                _rollText = $"R:{displayRoll:+0.0;-0.0;0.0}°";
-                _rollDialText = $"{displayRoll:+0.0;-0.0;0.0}°";
+                string formatted = displayRoll.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture) + "°";
+                _rollText = "R:" + formatted;
+                _rollDialText = formatted;
             }
 
             float displayTorque = SnapZero(_counterTorqueDegPerMin);
@@ -407,19 +409,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             if (torqueDeci != _lastTorqueDeci)
             {
                 _lastTorqueDeci = torqueDeci;
-                _torqueDialText = $"{displayTorque:+0.0;-0.0;0.0}";
+                _torqueDialText = displayTorque.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture);
             }
         }
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            GetLayout(
-                canvasRect,
-                out Rectangle horizonRect,
-                out Rectangle pitchBarRect,
-                out Rectangle rollBarRect,
-                out float dialRadius,
-                out Rectangle lockBtn);
+            EnsureLayout(canvasRect);
 
             bool pitchOk = IsPitchAligned();
             bool rollOk = IsRollAligned();
@@ -441,10 +437,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
 
             Rectangle drawHorizon = new Rectangle(
-                horizonRect.X + (int)MathF.Round(shake.X),
-                horizonRect.Y + (int)MathF.Round(shake.Y),
-                horizonRect.Width,
-                horizonRect.Height);
+                _layoutHorizonRect.X + (int)MathF.Round(shake.X),
+                _layoutHorizonRect.Y + (int)MathF.Round(shake.Y),
+                _layoutHorizonRect.Width,
+                _layoutHorizonRect.Height);
 
             Rectangle inner = GetInnerRect(drawHorizon);
 
@@ -465,8 +461,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
 
             // Barras verticais: fundo SDF cacheado + linha fina contínua.
-            DrawAxisBar(sb, pitchBarRect, _smoothApparentPitch, pitchOk, slipActive);
-            DrawAxisBar(sb, rollBarRect, _smoothApparentRoll, rollOk, slipActive);
+            DrawAxisBar(sb, _layoutPitchBarRect, _smoothApparentPitch, pitchOk, slipActive);
+            DrawAxisBar(sb, _layoutRollBarRect, _smoothApparentRoll, rollOk, slipActive);
 
             // Pitch e Roll no canto superior esquerdo.
             float textScale = Math.Clamp(0.66f * Scale, 0.58f * Scale, 0.76f * Scale);
@@ -491,9 +487,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             MinigameRenderHelpers.DrawRotaryDial(
                 sb,
                 _dialCenters[DialPitch],
-                dialRadius,
+                _layoutDialRadius,
                 (_pitchOffsetDeg + MaxAngleDeg) / (MaxAngleDeg * 2f),
-                T("rte.ui.nav_gyro.dial_pitch", "PITCH"),
+                _txtDialPitch,
                 _pitchDialText,
                 pitchOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
                 ActiveDialIndex == DialPitch);
@@ -501,9 +497,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             MinigameRenderHelpers.DrawRotaryDial(
                 sb,
                 _dialCenters[DialTorque],
-                dialRadius,
+                _layoutDialRadius,
                 (_counterTorqueDegPerMin + MaxTorqueDegPerMin) / (MaxTorqueDegPerMin * 2f),
-                T("rte.ui.nav_gyro.dial_torque", "TORQUE"),
+                _txtDialTorque,
                 _torqueDialText,
                 driftOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
                 ActiveDialIndex == DialTorque);
@@ -511,9 +507,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             MinigameRenderHelpers.DrawRotaryDial(
                 sb,
                 _dialCenters[DialRoll],
-                dialRadius,
+                _layoutDialRadius,
                 (_rollOffsetDeg + MaxAngleDeg) / (MaxAngleDeg * 2f),
-                T("rte.ui.nav_gyro.dial_roll", "ROLL"),
+                _txtDialRoll,
                 _rollDialText,
                 rollOk ? MinigameRenderHelpers.NominalGreen : vanillaText,
                 ActiveDialIndex == DialRoll);
@@ -522,26 +518,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             Color btnColor;
             if (_isClamping)
             {
-                btnText = T("rte.ui.nav_gyro.clamping", "CLAMPING...");
+                btnText = _txtClamping;
                 btnColor = MinigameRenderHelpers.NominalGreen;
             }
             else if (slipActive)
             {
-                btnText = T("rte.ui.nav_gyro.slip", "GIMBAL SLIP");
+                btnText = _txtSlip;
                 btnColor = SlipRed;
             }
             else if (aligned)
             {
-                btnText = T("rte.ui.nav_gyro.lock_ok", "LOCK GIMBAL");
+                btnText = _txtLockOk;
                 btnColor = MinigameRenderHelpers.NominalGreen;
             }
             else
             {
-                btnText = T("rte.ui.nav_gyro.lock", "LOCK GIMBAL");
+                btnText = _txtLock;
                 btnColor = vanillaText;
             }
 
-            MinigameRenderHelpers.DrawActionButton(sb, lockBtn, btnText, mousePos, btnColor);
+            MinigameRenderHelpers.DrawActionButton(sb, _layoutLockBtn, btnText, mousePos, btnColor);
         }
 
         private void DrawAxisBar(
@@ -561,24 +557,34 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             EnsureBarBgTextures(gd, texW, texH);
 
             int tolCenti = (int)MathF.Round(AngleToleranceDeg * 100f);
-            int hash = HashCode.Combine(barRect.Width, barRect.Height, tolCenti, isAligned ? 1 : 0);
-
-            if (hash != _barBgLastHash)
+            int baseHash = HashCode.Combine(barRect.Width, barRect.Height, tolCenti);
+            if (baseHash != _barBgBaseHash)
             {
-                _barBgBufIndex ^= 1;
-                RasterizeBarBackgroundSdf(texW, texH, barRect.Width, barRect.Height, isAligned);
-                _barBgTextures[_barBgBufIndex].SetData(_barBgPixels);
-                _barBgLastHash = hash;
+                _barBgBaseHash = baseHash;
+                _barBgBuiltMask = 0;
             }
 
-            Rectangle drawRect = new Rectangle(
-                barRect.Center.X - texW / 2,
-                barRect.Center.Y - texH / 2,
-                texW,
-                texH);
-            sb.Draw(_barBgTextures[_barBgBufIndex], drawRect, Color.White);
+            int slot = isAligned ? 1 : 0;
+            int slotBit = 1 << slot;
+            if ((_barBgBuiltMask & slotBit) == 0 && _barBgPixels != null)
+            {
+                RasterizeBarBackgroundSdf(texW, texH, barRect.Width, barRect.Height, isAligned);
+                _barBgTextures[slot]?.SetData(_barBgPixels);
+                _barBgBuiltMask |= slotBit;
+            }
 
-            // Linha flutuante fina (1px–1.25px), sem jumps de SetData.
+            Texture2D? bgTex = _barBgTextures[slot];
+            if (bgTex != null && !bgTex.IsDisposed)
+            {
+                Rectangle drawRect = new Rectangle(
+                    barRect.Center.X - texW / 2,
+                    barRect.Center.Y - texH / 2,
+                    texW,
+                    texH);
+                sb.Draw(bgTex, drawRect, Color.White);
+            }
+
+            // Linha flutuante fina (0.75px–1.0px), sem jumps de SetData.
             float halfW = barRect.Width * 0.5f;
             float halfH = barRect.Height * 0.5f;
             float cornerR = Math.Min(halfW, halfH);
@@ -593,37 +599,61 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             float thumbH = Math.Clamp(S(0.85f), 0.75f, 1.0f);
 
             Color thumbCol = slipActive
-                ? new Color(212, 86, 76)
-                : (isAligned ? new Color(115, 198, 132) : new Color(228, 217, 167));
+                ? SlipRed
+                : (isAligned ? new Color(115, 198, 132) : VanillaFallback);
 
-            Texture2D px = GetPixelTexture(gd);
-            sb.Draw(
-                px,
-                new Vector2(centerX, centerY),
-                null,
-                thumbCol,
-                0f,
-                new Vector2(0.5f, 0.5f),
-                new Vector2(thumbW, thumbH),
-                SpriteEffects.None,
-                0f);
+            Texture2D? px = SharedTextureCache.GetPixelTexture();
+            if (px != null)
+            {
+                sb.Draw(
+                    px,
+                    new Vector2(centerX, centerY),
+                    null,
+                    thumbCol,
+                    0f,
+                    new Vector2(0.5f, 0.5f),
+                    new Vector2(thumbW, thumbH),
+                    SpriteEffects.None,
+                    0f);
+            }
+        }
+
+        internal static void DisposeStaticTextures()
+        {
+            DisposeAdiTextures();
+            for (int b = 0; b < 2; b++)
+            {
+                if (_barBgTextures[b] != null && !_barBgTextures[b]!.IsDisposed)
+                {
+                    _barBgTextures[b]!.Dispose();
+                }
+                _barBgTextures[b] = null;
+            }
+            _barBgDevice = null;
+            _barBgPixels = null;
+            _barBgTexW = 0;
+            _barBgTexH = 0;
+            _barBgBaseHash = 0;
+            _barBgBuiltMask = 0;
         }
 
         private static void EnsureBarBgTextures(GraphicsDevice gd, int texW, int texH)
         {
-            if (_barBgDevice == gd
+            if (ReferenceEquals(_barBgDevice, gd)
                 && _barBgTexW == texW
                 && _barBgTexH == texH
-                && _barBgTextures[0] != null && !_barBgTextures[0].IsDisposed
-                && _barBgTextures[1] != null && !_barBgTextures[1].IsDisposed)
+                && _barBgTextures[0] != null && !_barBgTextures[0]!.IsDisposed
+                && _barBgTextures[1] != null && !_barBgTextures[1]!.IsDisposed)
             {
                 return;
             }
 
             for (int b = 0; b < 2; b++)
             {
-                if (_barBgTextures[b] != null && !_barBgTextures[b].IsDisposed)
-                    _barBgTextures[b].Dispose();
+                if (_barBgTextures[b] != null && !_barBgTextures[b]!.IsDisposed)
+                {
+                    _barBgTextures[b]!.Dispose();
+                }
                 _barBgTextures[b] = new Texture2D(gd, texW, texH, false, SurfaceFormat.Color);
             }
 
@@ -631,12 +661,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             _barBgTexW = texW;
             _barBgTexH = texH;
             _barBgPixels = new Color[texW * texH];
-            _barBgBufIndex = 0;
-            _barBgLastHash = 0;
+            _barBgBaseHash = 0;
+            _barBgBuiltMask = 0;
         }
 
         private void RasterizeBarBackgroundSdf(int texW, int texH, int trackW, int trackH, bool isAligned)
         {
+            if (_barBgPixels == null) return;
+
             float cx = texW * 0.5f;
             float cy = texH * 0.5f;
 
@@ -736,16 +768,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 | (_isClamping ? 128 : 0);
 
             bool animated = (!driftOk && !_isClamping) || dampActive || (highAccel && !dampActive);
-            bool needsRedraw = recreated || _adiDirty || _adiLastOwner != this
+            bool needsRedraw = recreated || _adiDirty || !ReferenceEquals(_adiLastOwner, this)
                 || flags != _lastRenderFlags
-                || MathF.Abs(apparentPitch - _lastRenderPitch) > 0.005f
-                || MathF.Abs(apparentRoll - _lastRenderRoll) > 0.005f
-                || MathF.Abs(ResidualDrift - _lastRenderDrift) > 0.01f
-                || MathF.Abs(_settleProgress - _lastRenderSettle) > 0.004f
-                || MathF.Abs(_dampTimer - _lastRenderDamp) > 0.02f
-                || (animated && MathF.Abs(_elapsed - _lastRenderAnimTime) >= 0.016f);
+                || MathF.Abs(apparentPitch - _lastRenderPitch) > 0.04f
+                || MathF.Abs(apparentRoll - _lastRenderRoll) > 0.04f
+                || MathF.Abs(ResidualDrift - _lastRenderDrift) > 0.02f
+                || MathF.Abs(_settleProgress - _lastRenderSettle) > 0.008f
+                || MathF.Abs(_dampTimer - _lastRenderDamp) > 0.03f
+                || (animated && MathF.Abs(_elapsed - _lastRenderAnimTime) >= 0.033f);
 
-            if (needsRedraw)
+            if (needsRedraw && _adiPixels != null)
             {
                 _adiBufIndex ^= 1;
                 RasterizeAdiFrame(
@@ -760,7 +792,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     slipActive,
                     dampActive,
                     highAccel);
-                _adiTextures[_adiBufIndex].SetData(_adiPixels);
+                _adiTextures[_adiBufIndex]?.SetData(_adiPixels);
 
                 _adiDirty = false;
                 _adiLastOwner = this;
@@ -773,16 +805,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 _lastRenderDamp = _dampTimer;
             }
 
-            sb.Draw(_adiTextures[_adiBufIndex], inner, Color.White);
+            Texture2D? adiTex = _adiTextures[_adiBufIndex];
+            if (adiTex != null && !adiTex.IsDisposed)
+            {
+                sb.Draw(adiTex, inner, Color.White);
+            }
         }
 
         private static bool EnsureAdiTextures(GraphicsDevice gd, int texW, int texH)
         {
-            if (_adiDevice == gd
+            if (ReferenceEquals(_adiDevice, gd)
                 && _adiTexW == texW
                 && _adiTexH == texH
-                && _adiTextures[0] != null && !_adiTextures[0].IsDisposed
-                && _adiTextures[1] != null && !_adiTextures[1].IsDisposed)
+                && _adiTextures[0] != null && !_adiTextures[0]!.IsDisposed
+                && _adiTextures[1] != null && !_adiTextures[1]!.IsDisposed)
             {
                 return false;
             }
@@ -801,10 +837,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         private static void DisposeAdiTextures()
         {
-            if (_adiTextures[0] != null && !_adiTextures[0].IsDisposed) _adiTextures[0].Dispose();
-            if (_adiTextures[1] != null && !_adiTextures[1].IsDisposed) _adiTextures[1].Dispose();
+            if (_adiTextures[0] != null && !_adiTextures[0]!.IsDisposed) _adiTextures[0]!.Dispose();
+            if (_adiTextures[1] != null && !_adiTextures[1]!.IsDisposed) _adiTextures[1]!.Dispose();
             _adiTextures[0] = null;
             _adiTextures[1] = null;
+            _adiPixels = null;
             _adiDevice = null;
             _adiLastOwner = null;
             _adiTexW = 0;
@@ -849,6 +886,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             bool dampActive,
             bool highAccel)
         {
+            if (_adiPixels == null) return;
+
             ComputeAdiMetrics(w, h, out float cx, out float cy, out float R, out float bezelW, out float rOut);
             float invR = 1f / MathF.Max(1f, R);
 
@@ -944,8 +983,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                             if (_settleProgress > 0.005f)
                             {
                                 float arcNorm = MathF.Abs(MathF.Atan2(dx, -dy)) / MathF.PI;
-                                float settleCov = Smooth(1.35f, 0.35f, MathF.Abs(dist - settleRingR))
-                                    - Smooth(settleThreshold + 0.012f, settleThreshold - 0.012f, arcNorm);
+                                float ringMask = Smooth(1.35f, 0.35f, MathF.Abs(dist - settleRingR));
+                                float arcMask = Smooth(settleThreshold + 0.012f, settleThreshold - 0.012f, arcNorm);
+                                float settleCov = ringMask * arcMask;
                                 if (settleCov > 0f)
                                 {
                                     BlendPixel(ref br, ref bg, ref bb, ColNominal.X, ColNominal.Y, ColNominal.Z, settleCov * 0.88f);
@@ -1056,8 +1096,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                                     float sideDist = MathF.Abs(ang - ptrAng) * dist;
                                     float maxSide = MathF.Max(0f, tPtr) * ptrHalfW;
                                     float ptrCov = Smooth(maxSide + 0.65f, maxSide - 0.55f, sideDist)
-                                        - Smooth(-0.04f, 0.08f, tPtr)
-                                        - Smooth(1.04f, 0.90f, tPtr);
+                                        * Smooth(-0.04f, 0.08f, tPtr)
+                                        * Smooth(1.04f, 0.90f, tPtr);
                                     Vector3 pCol = rollOk ? ColNominal : ColAmber;
                                     BlendPixel(ref sr, ref sg, ref sbCol, pCol.X, pCol.Y, pCol.Z, ptrCov);
                                 }
@@ -1191,32 +1231,35 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private static float SnapZero(float value, float epsilon = 0.05f)
             => MathF.Abs(value) < epsilon ? 0f : value;
 
-        private void GetLayout(
-            Rectangle canvas,
-            out Rectangle horizonRect,
-            out Rectangle pitchBarRect,
-            out Rectangle rollBarRect,
-            out float dialRadius,
-            out Rectangle lockBtn)
+        private void EnsureLayout(Rectangle canvas)
         {
+            float currentScale = Scale;
+            if (canvas == _lastLayoutCanvas && MathF.Abs(currentScale - _lastLayoutScale) < 0.0001f)
+            {
+                return;
+            }
+
+            _lastLayoutCanvas = canvas;
+            _lastLayoutScale = currentScale;
+
             int pad = Si(4);
             int btnH = Si(20);
             int btnY = canvas.Bottom - pad - btnH;
 
             float maxByWidth = (canvas.Width / 3f) * 0.36f;
-            dialRadius = Math.Min(
+            _layoutDialRadius = Math.Min(
                 Math.Clamp(canvas.Height * 0.072f, S(12f), S(19f)),
                 Math.Max(S(11f), maxByWidth));
 
-            float dialBottomReserve = dialRadius + S(12f);
+            float dialBottomReserve = _layoutDialRadius + S(12f);
             float dialY = btnY - S(4f) - dialBottomReserve;
-            float dialTop = dialY - dialRadius - S(7f);
+            float dialTop = dialY - _layoutDialRadius - S(7f);
             int horizonHeight = Math.Max(Si(100), (int)(dialTop - (canvas.Y + pad) - Si(2)));
 
             // Mantém o preview quadrado e centralizado; barras colam na borda real do círculo.
             int horizonSize = Math.Min(horizonHeight, Math.Max(0, canvas.Width - pad * 2));
             int horizonX = canvas.X + (canvas.Width - horizonSize) / 2;
-            horizonRect = new Rectangle(horizonX, canvas.Y + pad, horizonSize, horizonHeight);
+            _layoutHorizonRect = new Rectangle(horizonX, canvas.Y + pad, horizonSize, horizonHeight);
 
             ComputeAdiMetrics(
                 Math.Max(MinTexSize, horizonSize - 2),
@@ -1230,18 +1273,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             int barW = Math.Clamp(Si(5f), 4, 7);
             int barGap = Math.Clamp(Si(6f), 4, 10);
             int barH = Math.Max(Si(48f), (int)(rOut * 1.65f));
-            int barY = (int)MathF.Round((horizonRect.Y + 1 + adiCy) - barH * 0.5f);
+            int barY = (int)MathF.Round((_layoutHorizonRect.Y + 1 + adiCy) - barH * 0.5f);
 
-            float circleLeft = (horizonRect.X + 1 + horizonSize * 0.5f) - rOut;
-            float circleRight = (horizonRect.X + 1 + horizonSize * 0.5f) + rOut;
+            float circleLeft = (_layoutHorizonRect.X + 1 + horizonSize * 0.5f) - rOut;
+            float circleRight = (_layoutHorizonRect.X + 1 + horizonSize * 0.5f) + rOut;
 
-            pitchBarRect = new Rectangle(
+            _layoutPitchBarRect = new Rectangle(
                 Math.Max(canvas.X + pad, (int)MathF.Round(circleLeft - barGap - barW)),
                 barY,
                 barW,
                 barH);
 
-            rollBarRect = new Rectangle(
+            _layoutRollBarRect = new Rectangle(
                 Math.Min(canvas.Right - pad - barW, (int)MathF.Round(circleRight + barGap)),
                 barY,
                 barW,
@@ -1252,7 +1295,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             _dialCenters[DialTorque] = new Vector2(canvas.X + spacing * 1.5f, dialY);
             _dialCenters[DialRoll] = new Vector2(canvas.X + spacing * 2.5f, dialY);
 
-            lockBtn = new Rectangle(canvas.X + Si(24), btnY, Math.Max(0, canvas.Width - Si(48)), btnH);
+            _layoutLockBtn = new Rectangle(canvas.X + Si(24), btnY, Math.Max(0, canvas.Width - Si(48)), btnH);
         }
     }
 }

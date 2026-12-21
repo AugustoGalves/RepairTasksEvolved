@@ -14,6 +14,11 @@ namespace RepairTasksEvolved.Config
 
         public void Register()
         {
+            if (DebugConsole.Commands == null)
+            {
+                return;
+            }
+
             AddCommand("rte_policy", "rte_policy [AllowVanilla|BlockRepair|KickClient]: Sets how unmodded players are handled.", args =>
             {
                 if (!CanConfigure()) return;
@@ -25,7 +30,7 @@ namespace RepairTasksEvolved.Config
 
                 ModSettings.Current.UnmoddedPolicy = policy;
                 SaveAndSync();
-                DebugConsole.NewMessage($"[RepairTasksEvolved] UnmoddedPolicy set to {policy}.", Color.LightGreen);
+                DebugConsole.NewMessage($"{ModConstants.LogPrefix} UnmoddedPolicy set to {policy}.", Color.LightGreen);
             });
 
             AddCommand("rte_bypass", "rte_bypass [true|false]: Toggles high-skill quick vanilla repair bypass.", args =>
@@ -39,21 +44,30 @@ namespace RepairTasksEvolved.Config
 
                 ModSettings.Current.EnableHighSkillBypass = enabled;
                 SaveAndSync();
-                DebugConsole.NewMessage($"[RepairTasksEvolved] EnableHighSkillBypass set to {enabled}.", Color.LightGreen);
+                DebugConsole.NewMessage($"{ModConstants.LogPrefix} EnableHighSkillBypass set to {enabled}.", Color.LightGreen);
             });
 
             AddCommand("rte_motion", "rte_motion [0.0 - 2.0]: Sets submarine motion perturbation multiplier.", args =>
             {
                 if (!CanConfigure()) return;
-                if (args.Length == 0 || !float.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float mult))
+                if (args.Length == 0 ||
+                    !float.TryParse(args[0], NumberStyles.Float, CultureInfo.InvariantCulture, out float mult) ||
+                    !float.IsFinite(mult))
                 {
-                    DebugConsole.NewMessage($"Current SubmarineMotionMultiplier: {ModSettings.Current.SubmarineMotionMultiplier:F2}.", Color.Yellow);
+                    DebugConsole.NewMessage(
+                        $"Current SubmarineMotionMultiplier: {ModSettings.Current.SubmarineMotionMultiplier:F2}. Valid range: {ModSettings.MinSubmarineMotionMultiplier:F1} - {ModSettings.MaxSubmarineMotionMultiplier:F1}.",
+                        Color.Yellow);
                     return;
                 }
 
-                ModSettings.Current.SubmarineMotionMultiplier = Math.Clamp(mult, 0f, 2f);
+                ModSettings.Current.SubmarineMotionMultiplier = Math.Clamp(
+                    mult,
+                    ModSettings.MinSubmarineMotionMultiplier,
+                    ModSettings.MaxSubmarineMotionMultiplier);
                 SaveAndSync();
-                DebugConsole.NewMessage($"[RepairTasksEvolved] SubmarineMotionMultiplier set to {ModSettings.Current.SubmarineMotionMultiplier:F2}.", Color.LightGreen);
+                DebugConsole.NewMessage(
+                    $"{ModConstants.LogPrefix} SubmarineMotionMultiplier set to {ModSettings.Current.SubmarineMotionMultiplier:F2}.",
+                    Color.LightGreen);
             });
 
             AddCommand("rte_shock", "rte_shock [true|false]: Toggles real electrical shock on energized repair failure.", args =>
@@ -67,16 +81,20 @@ namespace RepairTasksEvolved.Config
 
                 ModSettings.Current.EnableElectricalShockOnFailure = shock;
                 SaveAndSync();
-                DebugConsole.NewMessage($"[RepairTasksEvolved] EnableElectricalShockOnFailure set to {shock}.", Color.LightGreen);
+                DebugConsole.NewMessage($"{ModConstants.LogPrefix} EnableElectricalShockOnFailure set to {shock}.", Color.LightGreen);
             });
         }
 
         public void Unregister()
         {
-            foreach (DebugConsole.Command cmd in _registered)
+            if (DebugConsole.Commands != null)
             {
-                DebugConsole.Commands.Remove(cmd);
+                for (int i = 0; i < _registered.Count; i++)
+                {
+                    DebugConsole.Commands.Remove(_registered[i]);
+                }
             }
+
             _registered.Clear();
         }
 
@@ -91,7 +109,7 @@ namespace RepairTasksEvolved.Config
         {
             if (!ServerSessionController.IsAuthoritative)
             {
-                DebugConsole.NewMessage("[RepairTasksEvolved] Only the host or server can change mod settings.", Color.OrangeRed);
+                DebugConsole.NewMessage($"{ModConstants.LogPrefix} Only the host or server can change mod settings.", Color.OrangeRed);
                 return false;
             }
             return true;

@@ -4,11 +4,14 @@ using System.Collections.Generic;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
+using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.UI
 {
     public static class MinigameRenderHelpers
     {
+        private const int MaxCachedRustFaceTextures = 8;
+
         public struct AnalogDialStyle
         {
             public float StartAngleRad;
@@ -43,23 +46,24 @@ namespace RepairTasksEvolved.Client.UI
             };
         }
 
-        // Tom vermelho/coral-avermelhado da agulha na segunda imagem de referência
         public static readonly Color ReferenceNeedleRed = new Color(226, 76, 56, 255);
         public static readonly Color ReferenceNeedleHighlight = new Color(252, 148, 124, 255);
-
-        private static readonly Dictionary<string, ItemPrefab?> ItemPrefabCache =
-            new Dictionary<string, ItemPrefab?>(StringComparer.OrdinalIgnoreCase);
 
         private static readonly Dictionary<string, GUIComponentStyle?> StyleCache =
             new Dictionary<string, GUIComponentStyle?>(StringComparer.OrdinalIgnoreCase);
 
+        private static readonly Dictionary<(string Parent, string Child), GUIComponentStyle?> ChildStyleCache =
+            new Dictionary<(string Parent, string Child), GUIComponentStyle?>();
+
+        private static readonly Dictionary<int, Texture2D> DialRustFaceCache =
+            new Dictionary<int, Texture2D>();
+        private static readonly Queue<int> DialRustFaceOrder = new Queue<int>();
+
+        private static GraphicsDevice? _dialDevice;
         private static Texture2D? _dialPixelTex;
         private static Texture2D? _dialCircleTex;
-        private static Texture2D? _dialRustFaceTex;
-        private static int _dialRustSeed = int.MinValue;
 
         // Paleta vinculada diretamente ao Content/UI/style.xml via GUIStyle
-        public static Color ChassisDark => GetStyle("ItemUI")?.Color ?? new Color(18, 23, 28, 246);
         public static Color ChassisHeader => GetStyle("GUIFrame")?.Color ?? new Color(28, 36, 44, 252);
         public static Color RecessBg => GetStyle("InnerFrame")?.Color ?? new Color(11, 15, 19, 248);
         public static Color BorderSteel => GetStyle("InnerFrame")?.OutlineColor
@@ -67,20 +71,52 @@ namespace RepairTasksEvolved.Client.UI
                                            ?? new Color(76, 94, 110, 255);
         public static Color BorderHighlight => GUIStyle.TextColorDim;
 
-        // Cores de texto nativas do style.xml
         public static Color TextPrimary => GUIStyle.TextColorBright;
         public static Color TextMuted => GUIStyle.TextColorDim;
         public static Color HeadingVanilla => GUIStyle.TextColorNormal;
         public static Color ButtonDarkText => GetChildStyle("GUIButton", "GUITextBlock")?.TextColor
                                               ?? GUIStyle.TextColorDark;
 
-        // Cores semânticas nativas do style.xml
         public static Color NominalGreen => GUIStyle.Green;
         public static Color AmberAlert => GUIStyle.Orange;
         public static Color CriticalRed => GUIStyle.Red;
         public static Color CyanTelemetry => GUIStyle.Blue;
 
         private static float UiBoost => Math.Clamp(GUI.Scale, 0.85f, 1.5f) * CompactOverlayFrame.EffectiveDisplayBoost;
+
+        public static void DisposeCachedTextures()
+        {
+            _dialPixelTex = null;
+            _dialCircleTex = null;
+
+            ClearRustFaceCache();
+            StyleCache.Clear();
+            ChildStyleCache.Clear();
+            _dialDevice = null;
+        }
+
+        private static void ClearRustFaceCache()
+        {
+            foreach (Texture2D tex in DialRustFaceCache.Values)
+            {
+                SafeDispose(tex);
+            }
+            DialRustFaceCache.Clear();
+            DialRustFaceOrder.Clear();
+        }
+
+        private static void SafeDispose(Texture2D? tex)
+        {
+            if (tex == null || tex.IsDisposed) return;
+            try
+            {
+                tex.Dispose();
+            }
+            catch (Exception ex)
+            {
+                ModLog.Warn($"Failed to dispose cached texture in MinigameRenderHelpers: {ex.Message}");
+            }
+        }
 
         public static GUIComponentStyle? GetStyle(string styleName)
         {
@@ -104,6 +140,17 @@ namespace RepairTasksEvolved.Client.UI
 
         public static GUIComponentStyle? GetChildStyle(string parentStyleName, string childStyleName)
         {
+            if (string.IsNullOrWhiteSpace(parentStyleName) || string.IsNullOrWhiteSpace(childStyleName))
+            {
+                return null;
+            }
+
+            var key = (parentStyleName, childStyleName);
+            if (ChildStyleCache.TryGetValue(key, out GUIComponentStyle? cached))
+            {
+                return cached;
+            }
+
             GUIComponentStyle? parent = GetStyle(parentStyleName);
             if (parent?.ChildStyles == null)
             {
@@ -111,12 +158,13 @@ namespace RepairTasksEvolved.Client.UI
             }
 
             parent.ChildStyles.TryGetValue(childStyleName.ToIdentifier(), out GUIComponentStyle? child);
+            if (child != null)
+            {
+                ChildStyleCache[key] = child;
+            }
             return child;
         }
 
-        /// <summary>
-        /// Obtém o primeiro Sprite válido de um estilo do style.xml para o estado solicitado (com fallback para None).
-        /// </summary>
         public static Sprite? GetStyleSprite(
             string styleName,
             GUIComponent.ComponentState state = GUIComponent.ComponentState.None)
@@ -158,9 +206,6 @@ namespace RepairTasksEvolved.Client.UI
             return null;
         }
 
-        /// <summary>
-        /// Desenha um estilo do style.xml respeitando 9-slice, tiling e estados (None, Hover, Pressed, Selected, HoverSelected).
-        /// </summary>
         public static bool DrawComponentStyle(
             SpriteBatch sb,
             string styleName,
@@ -178,9 +223,6 @@ namespace RepairTasksEvolved.Client.UI
             return TryDrawStyleSprite(sb, style, state, rect, tint);
         }
 
-        /// <summary>
-        /// Desenha o Sprite de um estilo do style.xml ajustado proporcionalmente dentro de destRect (ideal para ícones, botões redondos, chaves e LEDs).
-        /// </summary>
         public static bool DrawStyleSpriteFit(
             SpriteBatch sb,
             string styleName,
@@ -218,203 +260,6 @@ namespace RepairTasksEvolved.Client.UI
             };
 
             return (c == Color.Transparent || c.A == 0) ? Color.White : c;
-        }
-
-        public static ItemPrefab? ResolveItemPrefab(string? itemIdentifier)
-        {
-            if (string.IsNullOrWhiteSpace(itemIdentifier))
-            {
-                return null;
-            }
-
-            if (ItemPrefabCache.TryGetValue(itemIdentifier, out ItemPrefab? cached))
-            {
-                return cached;
-            }
-
-            Identifier id = itemIdentifier.ToIdentifier();
-            ItemPrefab? found = ItemPrefab.Prefabs.Find(m => m.Identifier == id)
-                                ?? ItemPrefab.Find(null, id);
-
-            if (found != null || ItemPrefab.Prefabs.Find(_ => true) != null)
-            {
-                ItemPrefabCache[itemIdentifier] = found;
-            }
-
-            return found;
-        }
-
-        public static bool DrawNativeItemIcon(
-            SpriteBatch sb,
-            string itemIdentifier,
-            Vector2 center,
-            float maxSize,
-            Color? tint = null,
-            float rotation = 0f,
-            bool preferInventoryIcon = true)
-        {
-            return DrawNativeItemIcon(sb, ResolveItemPrefab(itemIdentifier), center, maxSize, tint, rotation, SpriteEffects.None, preferInventoryIcon);
-        }
-
-        public static bool DrawNativeItemIcon(
-            SpriteBatch sb,
-            string itemIdentifier,
-            Vector2 center,
-            float maxSize,
-            float rotation,
-            Color? tint = null,
-            bool preferInventoryIcon = true)
-        {
-            return DrawNativeItemIcon(sb, ResolveItemPrefab(itemIdentifier), center, maxSize, tint, rotation, SpriteEffects.None, preferInventoryIcon);
-        }
-
-        public static bool DrawNativeItemIcon(
-            SpriteBatch sb,
-            string itemIdentifier,
-            Vector2 center,
-            float maxSize,
-            Color? tint,
-            float rotation,
-            SpriteEffects spriteEffects,
-            bool preferInventoryIcon = true)
-        {
-            return DrawNativeItemIcon(sb, ResolveItemPrefab(itemIdentifier), center, maxSize, tint, rotation, spriteEffects, preferInventoryIcon);
-        }
-
-        public static bool DrawNativeItemIcon(
-            SpriteBatch sb,
-            string itemIdentifier,
-            Rectangle destRect,
-            Color? tint = null,
-            float rotation = 0f,
-            bool preferInventoryIcon = true)
-        {
-            return DrawNativeItemIcon(sb, ResolveItemPrefab(itemIdentifier), destRect, tint, rotation, preferInventoryIcon);
-        }
-
-        public static bool DrawNativeItemIcon(
-            SpriteBatch sb,
-            Identifier itemIdentifier,
-            Vector2 center,
-            float maxSize,
-            Color? tint = null,
-            float rotation = 0f,
-            bool preferInventoryIcon = true)
-        {
-            return DrawNativeItemIcon(sb, itemIdentifier.IsEmpty ? null : ResolveItemPrefab(itemIdentifier.Value), center, maxSize, tint, rotation, SpriteEffects.None, preferInventoryIcon);
-        }
-
-        public static bool DrawNativeItemIcon(
-            SpriteBatch sb,
-            Identifier itemIdentifier,
-            Vector2 center,
-            float maxSize,
-            float rotation,
-            Color? tint = null,
-            bool preferInventoryIcon = true)
-        {
-            return DrawNativeItemIcon(sb, itemIdentifier.IsEmpty ? null : ResolveItemPrefab(itemIdentifier.Value), center, maxSize, tint, rotation, SpriteEffects.None, preferInventoryIcon);
-        }
-
-        public static bool DrawNativeItemIcon(
-            SpriteBatch sb,
-            Identifier itemIdentifier,
-            Rectangle destRect,
-            Color? tint = null,
-            float rotation = 0f,
-            bool preferInventoryIcon = true)
-        {
-            return DrawNativeItemIcon(sb, itemIdentifier.IsEmpty ? null : ResolveItemPrefab(itemIdentifier.Value), destRect, tint, rotation, preferInventoryIcon);
-        }
-
-        public static bool DrawNativeItemIcon(
-            SpriteBatch sb,
-            ItemPrefab? prefab,
-            Vector2 center,
-            float maxSize,
-            Color? tint = null,
-            float rotation = 0f,
-            bool preferInventoryIcon = true)
-        {
-            return DrawNativeItemIcon(sb, prefab, center, maxSize, tint, rotation, SpriteEffects.None, preferInventoryIcon);
-        }
-
-        public static bool DrawNativeItemIcon(
-            SpriteBatch sb,
-            ItemPrefab? prefab,
-            Vector2 center,
-            float maxSize,
-            Color? tint,
-            float rotation,
-            SpriteEffects spriteEffects,
-            bool preferInventoryIcon = true)
-        {
-            if (prefab == null || maxSize <= 0.5f)
-            {
-                return false;
-            }
-
-            Sprite? sprite = preferInventoryIcon
-                ? (prefab.InventoryIcon ?? prefab.Sprite)
-                : (prefab.Sprite ?? prefab.InventoryIcon);
-
-            if (sprite == null)
-            {
-                return false;
-            }
-
-            Color baseColor = (preferInventoryIcon && prefab.InventoryIcon != null)
-                ? prefab.InventoryIconColor
-                : prefab.SpriteColor;
-
-            Color finalTint = tint.HasValue
-                ? MultiplyColors(baseColor, tint.Value)
-                : baseColor;
-
-            float srcW = Math.Max(1f, sprite.size.X);
-            float srcH = Math.Max(1f, sprite.size.Y);
-            float fitScale = Math.Min(maxSize / srcW, maxSize / srcH);
-
-            sprite.Draw(sb, center, finalTint, sprite.Origin, rotate: rotation, scale: fitScale, spriteEffect: spriteEffects);
-            return true;
-        }
-
-        public static bool DrawNativeItemIcon(
-            SpriteBatch sb,
-            ItemPrefab? prefab,
-            Rectangle destRect,
-            Color? tint = null,
-            float rotation = 0f,
-            bool preferInventoryIcon = true)
-        {
-            if (prefab == null || destRect.Width <= 0 || destRect.Height <= 0)
-            {
-                return false;
-            }
-
-            Sprite? sprite = preferInventoryIcon
-                ? (prefab.InventoryIcon ?? prefab.Sprite)
-                : (prefab.Sprite ?? prefab.InventoryIcon);
-
-            if (sprite == null)
-            {
-                return false;
-            }
-
-            Color baseColor = (preferInventoryIcon && prefab.InventoryIcon != null)
-                ? prefab.InventoryIconColor
-                : prefab.SpriteColor;
-
-            Color finalTint = tint.HasValue
-                ? MultiplyColors(baseColor, tint.Value)
-                : baseColor;
-
-            float srcW = Math.Max(1f, sprite.size.X);
-            float srcH = Math.Max(1f, sprite.size.Y);
-            float fitScale = Math.Min(destRect.Width / srcW, destRect.Height / srcH);
-
-            sprite.Draw(sb, destRect.Center.ToVector2(), finalTint, sprite.Origin, rotate: rotation, scale: fitScale);
-            return true;
         }
 
         public static bool DrawNativeSprite(
@@ -480,9 +325,6 @@ namespace RepairTasksEvolved.Client.UI
             }
         }
 
-        /// <summary>
-        /// Desenha LED indicador usando diretamente IndicatorLightGreen / IndicatorLightRed / IndicatorLightYellow do style.xml.
-        /// </summary>
         public static void DrawStatusLed(SpriteBatch sb, Vector2 center, float radius, Color color, bool lit)
         {
             int d = Math.Max(8, (int)MathF.Round(radius * 2.6f));
@@ -511,28 +353,26 @@ namespace RepairTasksEvolved.Client.UI
             int inset = Math.Max(4, (int)MathF.Round(5f * scale));
             int size = Math.Max(4, (int)MathF.Round(6f * scale));
 
-            Rectangle[] corners =
-            {
-                new Rectangle(boxRect.Left + inset, boxRect.Top + inset, size, size),
-                new Rectangle(boxRect.Right - inset - size, boxRect.Top + inset, size, size),
-                new Rectangle(boxRect.Left + inset, boxRect.Bottom - inset - size, size, size),
-                new Rectangle(boxRect.Right - inset - size, boxRect.Bottom - inset - size, size, size)
-            };
+            var c0 = new Rectangle(boxRect.Left + inset, boxRect.Top + inset, size, size);
+            var c1 = new Rectangle(boxRect.Right - inset - size, boxRect.Top + inset, size, size);
+            var c2 = new Rectangle(boxRect.Left + inset, boxRect.Bottom - inset - size, size, size);
+            var c3 = new Rectangle(boxRect.Right - inset - size, boxRect.Bottom - inset - size, size, size);
 
             Sprite? screwSprite = GetStyleSprite("ConnectionPanelScrew");
             if (screwSprite != null)
             {
-                for (int i = 0; i < corners.Length; i++)
-                {
-                    DrawNativeSprite(sb, screwSprite, corners[i], new Color(190, 200, 205, 220));
-                }
+                Color tint = new Color(190, 200, 205, 220);
+                DrawNativeSprite(sb, screwSprite, c0, tint);
+                DrawNativeSprite(sb, screwSprite, c1, tint);
+                DrawNativeSprite(sb, screwSprite, c2, tint);
+                DrawNativeSprite(sb, screwSprite, c3, tint);
                 return;
             }
 
-            for (int i = 0; i < corners.Length; i++)
-            {
-                GUI.DrawRectangle(sb, corners[i], BorderSteel, isFilled: true);
-            }
+            GUI.DrawRectangle(sb, c0, BorderSteel, isFilled: true);
+            GUI.DrawRectangle(sb, c1, BorderSteel, isFilled: true);
+            GUI.DrawRectangle(sb, c2, BorderSteel, isFilled: true);
+            GUI.DrawRectangle(sb, c3, BorderSteel, isFilled: true);
         }
 
         public static bool DrawActionButton(
@@ -545,7 +385,7 @@ namespace RepairTasksEvolved.Client.UI
             string styleName = "GUIButton")
         {
             bool hovered = enabled && rect.Contains(mousePos);
-            bool pressed = hovered && PlayerInput.PrimaryMouseButtonDown();
+            bool pressed = hovered && (GameMain.Instance == null || GameMain.Instance.IsActive) && PlayerInput.PrimaryMouseButtonDown();
 
             GUIComponent.ComponentState state = !enabled
                 ? GUIComponent.ComponentState.None
@@ -585,7 +425,6 @@ namespace RepairTasksEvolved.Client.UI
             return hovered;
         }
 
-        // Assinatura original preservada para não exigir alterações nos minigames existentes
         public static void DrawRotaryDial(
             SpriteBatch sb,
             Vector2 center,
@@ -607,114 +446,116 @@ namespace RepairTasksEvolved.Client.UI
                 bottomReadout,
                 needleColor,
                 isFocused,
-                isFocused,
                 styleOverride ?? AnalogDialStyle.Default,
                 jitterOffset ?? Vector2.Zero);
         }
 
-        private static void EnsureDialTextures(int weatherSeed)
+        private static GraphicsDevice? EnsureBasicDialTextures()
         {
             GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd == null) return;
-
-            if (_dialPixelTex == null || _dialPixelTex.IsDisposed)
+            if (gd == null || gd.IsDisposed)
             {
-                _dialPixelTex = new Texture2D(gd, 1, 1);
-                _dialPixelTex.SetData(new[] { Color.White });
+                return null;
             }
 
-            if (_dialCircleTex == null || _dialCircleTex.IsDisposed)
+            if (_dialDevice != gd)
             {
-                const int size = 64;
-                _dialCircleTex = new Texture2D(gd, size, size);
-                Color[] data = new Color[size * size];
-                float c = (size - 1) * 0.5f;
-                float maxR = size * 0.5f - 1f;
-
-                for (int y = 0; y < size; y++)
-                {
-                    for (int x = 0; x < size; x++)
-                    {
-                        float d = Vector2.Distance(new Vector2(x, y), new Vector2(c, c));
-                        float a = Math.Clamp(maxR - d + 0.5f, 0f, 1f);
-                        data[y * size + x] = new Color((byte)255, (byte)255, (byte)255, (byte)(a * 255f));
-                    }
-                }
-                _dialCircleTex.SetData(data);
+                ClearRustFaceCache();
+                _dialDevice = gd;
             }
 
-            if (_dialRustFaceTex == null || _dialRustFaceTex.IsDisposed || _dialRustSeed != weatherSeed)
+            _dialPixelTex = SharedTextureCache.GetPixelTexture();
+            _dialCircleTex = SharedTextureCache.GetCircleTexture(premultiplied: false);
+            return gd;
+        }
+
+        private static Texture2D? GetOrCreateRustFaceTexture(GraphicsDevice gd, int weatherSeed)
+        {
+            if (DialRustFaceCache.TryGetValue(weatherSeed, out Texture2D? existing))
             {
-                _dialRustFaceTex?.Dispose();
-                _dialRustSeed = weatherSeed;
-
-                const int size = 128;
-                _dialRustFaceTex = new Texture2D(gd, size, size);
-                Color[] data = new Color[size * size];
-                var rng = new Random(weatherSeed);
-
-                // Base metálica azulada/ardósia do mostrador da referência
-                var steelBase = new Vector3(68f, 84f, 94f);
-                var rustColor = new Vector3(136f, 78f, 54f);
-                var darkGrime = new Vector3(30f, 34f, 38f);
-
-                float half = size * 0.5f;
-                for (int y = 0; y < size; y++)
+                if (existing != null && !existing.IsDisposed)
                 {
-                    for (int x = 0; x < size; x++)
-                    {
-                        float dx = (x - half) / half;
-                        float dy = (y - half) / half;
-                        float r = MathF.Sqrt(dx * dx + dy * dy);
-
-                        float grain = (float)(rng.NextDouble() - 0.5) * 18f;
-                        float rustMask = Math.Clamp(
-                            0.5f * MathF.Sin(dx * 5.2f + weatherSeed) * MathF.Cos(dy * 4.7f - weatherSeed * 0.5f)
-                            + 0.35f * MathF.Sin((dx + dy) * 11f)
-                            + (float)(rng.NextDouble() * 0.35),
-                            0f, 1f);
-
-                        Vector3 col = Vector3.Lerp(steelBase, rustColor, Math.Clamp((rustMask - 0.48f) * 2.1f, 0f, 0.85f));
-                        col += new Vector3(grain);
-
-                        // Vinheta de borda e sombra interna do bisel
-                        float vignette = Math.Clamp((r - 0.45f) / 0.55f, 0f, 1f);
-                        col = Vector3.Lerp(col, darkGrime, vignette * 0.72f);
-
-                        float alpha = r <= 1.0f ? Math.Clamp((1.0f - r) * 18f, 0f, 1f) : 0f;
-                        data[y * size + x] = new Color(
-                            (byte)Math.Clamp(col.X, 0f, 255f),
-                            (byte)Math.Clamp(col.Y, 0f, 255f),
-                            (byte)Math.Clamp(col.Z, 0f, 255f),
-                            (byte)(alpha * 255f));
-                    }
+                    return existing;
                 }
-
-                // Riscos finos de uso naval no mostrador
-                for (int s = 0; s < 14; s++)
-                {
-                    int x0 = rng.Next(12, size - 12);
-                    int y0 = rng.Next(12, size - 12);
-                    float ang = (float)(rng.NextDouble() * Math.PI * 2.0);
-                    int len = rng.Next(10, 34);
-                    for (int k = 0; k < len; k++)
-                    {
-                        int px = (int)(x0 + MathF.Cos(ang) * k);
-                        int py = (int)(y0 + MathF.Sin(ang) * k);
-                        if (px >= 0 && px < size && py >= 0 && py < size)
-                        {
-                            Color prev = data[py * size + px];
-                            data[py * size + px] = new Color(
-                                (byte)Math.Min(255, prev.R + 28),
-                                (byte)Math.Min(255, prev.G + 28),
-                                (byte)Math.Min(255, prev.B + 26),
-                                prev.A);
-                        }
-                    }
-                }
-
-                _dialRustFaceTex.SetData(data);
+                DialRustFaceCache.Remove(weatherSeed);
             }
+
+            while (DialRustFaceCache.Count >= MaxCachedRustFaceTextures && DialRustFaceOrder.Count > 0)
+            {
+                int oldestSeed = DialRustFaceOrder.Dequeue();
+                if (DialRustFaceCache.TryGetValue(oldestSeed, out Texture2D? oldTex))
+                {
+                    SafeDispose(oldTex);
+                    DialRustFaceCache.Remove(oldestSeed);
+                }
+            }
+
+            const int size = 128;
+            var tex = new Texture2D(gd, size, size);
+            Color[] data = new Color[size * size];
+            var rng = new Random(weatherSeed);
+
+            var steelBase = new Vector3(68f, 84f, 94f);
+            var rustColor = new Vector3(136f, 78f, 54f);
+            var darkGrime = new Vector3(30f, 34f, 38f);
+
+            float half = size * 0.5f;
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = MathF.Sqrt(dx * dx + dy * dy);
+
+                    float grain = (float)(rng.NextDouble() - 0.5) * 18f;
+                    float rustMask = Math.Clamp(
+                        0.5f * MathF.Sin(dx * 5.2f + weatherSeed) * MathF.Cos(dy * 4.7f - weatherSeed * 0.5f)
+                        + 0.35f * MathF.Sin((dx + dy) * 11f)
+                        + (float)(rng.NextDouble() * 0.35),
+                        0f, 1f);
+
+                    Vector3 col = Vector3.Lerp(steelBase, rustColor, Math.Clamp((rustMask - 0.48f) * 2.1f, 0f, 0.85f));
+                    col += new Vector3(grain);
+
+                    float vignette = Math.Clamp((r - 0.45f) / 0.55f, 0f, 1f);
+                    col = Vector3.Lerp(col, darkGrime, vignette * 0.72f);
+
+                    float alpha = r <= 1.0f ? Math.Clamp((1.0f - r) * 18f, 0f, 1f) : 0f;
+                    data[y * size + x] = new Color(
+                        (byte)Math.Clamp(col.X, 0f, 255f),
+                        (byte)Math.Clamp(col.Y, 0f, 255f),
+                        (byte)Math.Clamp(col.Z, 0f, 255f),
+                        (byte)(alpha * 255f));
+                }
+            }
+
+            for (int s = 0; s < 14; s++)
+            {
+                int x0 = rng.Next(12, size - 12);
+                int y0 = rng.Next(12, size - 12);
+                float ang = (float)(rng.NextDouble() * Math.PI * 2.0);
+                int len = rng.Next(10, 34);
+                for (int k = 0; k < len; k++)
+                {
+                    int px = (int)(x0 + MathF.Cos(ang) * k);
+                    int py = (int)(y0 + MathF.Sin(ang) * k);
+                    if (px >= 0 && px < size && py >= 0 && py < size)
+                    {
+                        Color prev = data[py * size + px];
+                        data[py * size + px] = new Color(
+                            (byte)Math.Min(255, prev.R + 28),
+                            (byte)Math.Min(255, prev.G + 28),
+                            (byte)Math.Min(255, prev.B + 26),
+                            prev.A);
+                    }
+                }
+            }
+
+            tex.SetData(data);
+            DialRustFaceCache[weatherSeed] = tex;
+            DialRustFaceOrder.Enqueue(weatherSeed);
+            return tex;
         }
 
         private static void DrawAnalogDialCore(
@@ -726,17 +567,22 @@ namespace RepairTasksEvolved.Client.UI
             string bottomReadout,
             Color needleColor,
             bool isFocused,
-            bool isHovered,
             AnalogDialStyle style,
             Vector2 jitterOffset)
         {
-            EnsureDialTextures(style.WeatherSeed);
-            if (_dialPixelTex == null || _dialCircleTex == null || radius < 6f) return;
+            GraphicsDevice? gd = EnsureBasicDialTextures();
+            if (gd == null || _dialPixelTex == null || _dialCircleTex == null || !float.IsFinite(radius) || radius < 6f)
+            {
+                return;
+            }
 
-            float tVal = MathHelper.Clamp(normalizedValue, 0f, 1f);
+            Texture2D? rustFaceTex = style.ShowRustWeathering
+                ? GetOrCreateRustFaceTexture(gd, style.WeatherSeed)
+                : null;
+
+            float tVal = float.IsFinite(normalizedValue) ? MathHelper.Clamp(normalizedValue, 0f, 1f) : 0f;
             Vector2 c = center + jitterOffset;
 
-            // 1. Sombra projetada e bisel metálico oxidado (referência Barotrauma)
             DrawDialCircle(sb, c + new Vector2(0f, Math.Max(2f, radius * 0.10f)), radius * 1.18f, new Color(0, 0, 0, 145));
 
             Color bezelOuter = isFocused
@@ -749,28 +595,27 @@ namespace RepairTasksEvolved.Client.UI
                 DrawDialKnurl(sb, c, radius * 1.07f, radius * 1.18f, 32, new Color(16, 18, 20, 210));
             }
 
-            if (style.ShowRustWeathering && _dialRustFaceTex != null)
+            if (rustFaceTex != null)
             {
                 var bezelRect = new Rectangle(
                     (int)MathF.Round(c.X - radius * 1.12f),
                     (int)MathF.Round(c.Y - radius * 1.12f),
                     (int)MathF.Round(radius * 2.24f),
                     (int)MathF.Round(radius * 2.24f));
-                sb.Draw(_dialRustFaceTex, bezelRect, new Color(165, 148, 134, 155));
+                sb.Draw(rustFaceTex, bezelRect, new Color(165, 148, 134, 155));
             }
 
             DrawDialCircle(sb, c, radius * 1.02f, new Color(24, 28, 32, 255));
 
-            // 2. Mostrador interno com desgaste metálico e borda chanfrada
             float faceR = radius * 0.92f;
-            if (style.ShowRustWeathering && _dialRustFaceTex != null)
+            if (rustFaceTex != null)
             {
                 var faceRect = new Rectangle(
                     (int)MathF.Round(c.X - faceR),
                     (int)MathF.Round(c.Y - faceR),
                     (int)MathF.Round(faceR * 2f),
                     (int)MathF.Round(faceR * 2f));
-                sb.Draw(_dialRustFaceTex, faceRect, Color.White);
+                sb.Draw(rustFaceTex, faceRect, Color.White);
             }
             else
             {
@@ -779,7 +624,6 @@ namespace RepairTasksEvolved.Client.UI
 
             DrawCircleOutline(sb, c, faceR, new Color(12, 15, 18, 220), segments: 36, width: 2);
 
-            // 3. Zonas de arco (âmbar/vermelho) e escala graduada
             int totalMajor = Math.Max(2, style.MajorTicks);
             int subDiv = Math.Max(1, style.MinorTicksPerMajor);
             int totalSteps = (totalMajor - 1) * subDiv;
@@ -803,14 +647,12 @@ namespace RepairTasksEvolved.Client.UI
                 DrawDialSegment(sb, c, drawAng, rInner, rOuter, thick, tickColor);
             }
 
-            // 4. Ponteiro cônico vermelho (com olhal na base e sombra)
             float needleAngle = (style.StartAngleRad + tVal * style.SweepAngleRad) - MathHelper.PiOver2;
             Color needleFill = style.UseReferenceRedNeedle ? ReferenceNeedleRed : needleColor;
 
             DrawTaperedNeedle(sb, c + new Vector2(1.8f, 2.4f), needleAngle, faceR, new Color(0, 0, 0, 140), new Color(0, 0, 0, 140));
             DrawTaperedNeedle(sb, c, needleAngle, faceR, needleFill, ReferenceNeedleHighlight);
 
-            // 5. Pivô central / parafuso
             if (style.ShowScrewCap)
             {
                 Sprite? screwSprite = GetStyleSprite("ConnectionPanelScrew");
@@ -826,7 +668,6 @@ namespace RepairTasksEvolved.Client.UI
                 }
             }
 
-            // 6. Reflexo de vidro + risco sutil (estilo vidro trincado do Barotrauma)
             if (style.ShowGlassHighlight)
             {
                 DrawDialCircle(sb, c + new Vector2(-faceR * 0.30f, -faceR * 0.34f), faceR * 0.26f, new Color(255, 255, 255, 22));
@@ -840,7 +681,6 @@ namespace RepairTasksEvolved.Client.UI
                 }
             }
 
-            // 7. Rótulos mantendo o espaçamento e UiBoost originais
             if (!string.IsNullOrEmpty(topLabel))
             {
                 DrawCenteredText(sb, topLabel, new Vector2(c.X, c.Y - radius * 1.16f - 9.5f * UiBoost), isFocused ? TextPrimary : TextMuted, 0.66f * UiBoost);
@@ -861,12 +701,10 @@ namespace RepairTasksEvolved.Client.UI
             Color bodyColor,
             Color eyeColor)
         {
-            if (_dialPixelTex == null) return;
+            if (_dialPixelTex == null || _dialPixelTex.IsDisposed) return;
 
             Vector2 dir = new Vector2(MathF.Cos(angleRad), MathF.Sin(angleRad));
-            Vector2 perp = new Vector2(-dir.Y, dir.X);
 
-            // Haste cônica (mais larga perto do pivô, afilada na ponta)
             const int slices = 12;
             float startDist = -faceR * 0.14f;
             float endDist = faceR * 0.90f;
@@ -885,12 +723,10 @@ namespace RepairTasksEvolved.Client.UI
                 sb.Draw(_dialPixelTex, p0, null, bodyColor, angleRad, new Vector2(0f, 0.5f), new Vector2(segLen, thick), SpriteEffects.None, 0f);
             }
 
-            // Base circular / olhal da agulha como na referência
             Vector2 hubPos = center - dir * (faceR * 0.08f);
             float hubR = Math.Max(3.6f, faceR * 0.15f);
             DrawDialCircle(sb, hubPos, hubR, bodyColor);
             DrawDialCircle(sb, hubPos, hubR * 0.48f, eyeColor);
-            _ = perp;
         }
 
         private static void DrawDialZones(SpriteBatch sb, Vector2 c, float arcR, AnalogDialStyle style)
@@ -926,7 +762,7 @@ namespace RepairTasksEvolved.Client.UI
 
         private static void DrawDialSegment(SpriteBatch sb, Vector2 origin, float angleRad, float rStart, float rEnd, float thickness, Color color)
         {
-            if (_dialPixelTex == null) return;
+            if (_dialPixelTex == null || _dialPixelTex.IsDisposed) return;
             Vector2 dir = new Vector2(MathF.Cos(angleRad), MathF.Sin(angleRad));
             Vector2 start = origin + dir * rStart;
             float len = Math.Max(0.5f, rEnd - rStart);
@@ -936,64 +772,20 @@ namespace RepairTasksEvolved.Client.UI
 
         private static void DrawDialCircle(SpriteBatch sb, Vector2 center, float radius, Color color)
         {
-            if (_dialCircleTex == null || radius <= 0.1f) return;
+            if (_dialCircleTex == null || _dialCircleTex.IsDisposed || radius <= 0.1f) return;
             float scale = (radius * 2f) / _dialCircleTex.Width;
             sb.Draw(_dialCircleTex, center, null, color, 0f, new Vector2(_dialCircleTex.Width * 0.5f, _dialCircleTex.Height * 0.5f), scale, SpriteEffects.None, 0f);
         }
 
-        public static void DrawLinearGauge(
-            SpriteBatch sb,
-            Rectangle rect,
-            float normalizedValue,
-            float? targetMin,
-            float? targetMax,
-            Color barColor,
-            bool vertical = false)
-        {
-            normalizedValue = MathHelper.Clamp(normalizedValue, 0f, 1f);
-
-            if (!DrawComponentStyle(sb, "DeviceProgressBar", rect, GUIComponent.ComponentState.None, RecessBg) &&
-                !DrawComponentStyle(sb, "GUIProgressBar", rect, GUIComponent.ComponentState.None, RecessBg))
-            {
-                DrawPanelBox(sb, rect, RecessBg, BorderSteel, 1);
-            }
-
-            if (targetMin.HasValue && targetMax.HasValue)
-            {
-                float t0 = MathHelper.Clamp(targetMin.Value, 0f, 1f);
-                float t1 = MathHelper.Clamp(targetMax.Value, 0f, 1f);
-                Rectangle band = vertical
-                    ? new Rectangle(rect.X + 2, rect.Bottom - (int)(rect.Height * t1), rect.Width - 4, Math.Max(2, (int)(rect.Height * (t1 - t0))))
-                    : new Rectangle(rect.X + (int)(rect.Width * t0), rect.Y + 2, Math.Max(2, (int)(rect.Width * (t1 - t0))), rect.Height - 4);
-
-                GUI.DrawRectangle(sb, band, new Color(NominalGreen.R, NominalGreen.G, NominalGreen.B, (byte)65), isFilled: true);
-                GUI.DrawRectangle(sb, band, NominalGreen, isFilled: false);
-            }
-
-            GUIComponentStyle? sliderStyle = GetChildStyle("DeviceProgressBar", "Slider") ?? GetStyle("GUIProgressBar");
-            if (vertical)
-            {
-                int fillH = (int)((rect.Height - 4) * normalizedValue);
-                var fillRect = new Rectangle(rect.X + 2, rect.Bottom - 2 - fillH, rect.Width - 4, Math.Max(0, fillH));
-                if (fillRect.Height > 0 && (sliderStyle == null || !TryDrawStyleSprite(sb, sliderStyle, GUIComponent.ComponentState.None, fillRect, barColor)))
-                {
-                    GUI.DrawRectangle(sb, fillRect, barColor, isFilled: true);
-                }
-            }
-            else
-            {
-                int fillW = (int)((rect.Width - 4) * normalizedValue);
-                var fillRect = new Rectangle(rect.X + 2, rect.Y + 2, Math.Max(0, fillW), rect.Height - 4);
-                if (fillRect.Width > 0 && (sliderStyle == null || !TryDrawStyleSprite(sb, sliderStyle, GUIComponent.ComponentState.None, fillRect, barColor)))
-                {
-                    GUI.DrawRectangle(sb, fillRect, barColor, isFilled: true);
-                }
-            }
-        }
-
         public static void DrawFilledCircle(SpriteBatch sb, Vector2 center, float radius, Color color)
         {
-            if (radius <= 0.2f) return;
+            if (!float.IsFinite(radius) || radius <= 0.2f) return;
+
+            if (EnsureBasicDialTextures() != null && _dialCircleTex != null && !_dialCircleTex.IsDisposed)
+            {
+                DrawDialCircle(sb, center, radius, color);
+                return;
+            }
 
             int r = (int)MathF.Ceiling(radius);
             float rSq = radius * radius;
@@ -1012,7 +804,7 @@ namespace RepairTasksEvolved.Client.UI
 
         public static void DrawCircleOutline(SpriteBatch sb, Vector2 center, float radius, Color color, int segments = 24, int width = 1)
         {
-            if (radius <= 1f) return;
+            if (!float.IsFinite(radius) || radius <= 1f || segments < 3) return;
 
             Vector2 prev = center + new Vector2(radius, 0f);
             for (int i = 1; i <= segments; i++)
@@ -1028,7 +820,7 @@ namespace RepairTasksEvolved.Client.UI
         {
             Vector2 delta = end - start;
             float totalLen = delta.Length();
-            if (totalLen <= 0.5f) return;
+            if (!float.IsFinite(totalLen) || totalLen <= 0.5f) return;
 
             Vector2 dir = delta / totalLen;
             float step = Math.Max(2f, dashLength + gapLength);
@@ -1037,22 +829,6 @@ namespace RepairTasksEvolved.Client.UI
                 float segEnd = Math.Min(totalLen, d + dashLength);
                 GUI.DrawLine(sb, start + dir * d, start + dir * segEnd, color, width: width);
             }
-        }
-
-        public static void DrawArrow(SpriteBatch sb, Vector2 start, Vector2 end, Color color, float headSize = 6f, int width = 2)
-        {
-            Vector2 delta = end - start;
-            float len = delta.Length();
-            if (len <= 0.5f) return;
-
-            GUI.DrawLine(sb, start, end, color, width: width);
-
-            Vector2 dir = delta / len;
-            Vector2 perp = new Vector2(-dir.Y, dir.X);
-            Vector2 basePt = end - dir * headSize;
-
-            GUI.DrawLine(sb, end, basePt + perp * (headSize * 0.55f), color, width: width);
-            GUI.DrawLine(sb, end, basePt - perp * (headSize * 0.55f), color, width: width);
         }
 
         public static void DrawPipeSegment(SpriteBatch sb, Vector2 start, Vector2 end, float thickness, Color pipeColor, Color? highlightColor = null)
@@ -1066,23 +842,6 @@ namespace RepairTasksEvolved.Client.UI
             {
                 GUI.DrawLine(sb, start, end, highlightColor.Value, width: Math.Max(1, innerW / 3));
             }
-        }
-
-        public static void DrawBoltHead(SpriteBatch sb, Vector2 center, float radius, float angleRadians, Color metalColor, Color slotColor)
-        {
-            Sprite? screwSprite = GetStyleSprite("ConnectionPanelScrew");
-            if (screwSprite != null)
-            {
-                float scale = (radius * 2f) / Math.Max(1f, screwSprite.size.X);
-                screwSprite.Draw(sb, center, metalColor, screwSprite.Origin, rotate: angleRadians, scale: scale);
-                return;
-            }
-
-            DrawFilledCircle(sb, center, radius, metalColor);
-            DrawCircleOutline(sb, center, radius, BorderSteel, segments: 14, width: 1);
-
-            Vector2 dir = new Vector2(MathF.Cos(angleRadians), MathF.Sin(angleRadians)) * (radius * 0.68f);
-            GUI.DrawLine(sb, center - dir, center + dir, slotColor, width: Math.Max(1, (int)MathF.Round(radius * 0.28f)));
         }
 
         public static void DrawToggleSwitch(SpriteBatch sb, Rectangle rect, bool isOn, Color onColor, Color offColor, string? label = null)
@@ -1110,57 +869,9 @@ namespace RepairTasksEvolved.Client.UI
             }
         }
 
-        // --- Tipografia unificada vinculada ao style.xml ---
-
         public static GUIFont? SelectCrispFont(float desiredPixelHeight, out float drawScale)
         {
-            GUIFont?[] candidates =
-            {
-                GUIStyle.SmallFont,
-                GUIStyle.Font,
-                GUIStyle.SubHeadingFont,
-                GUIStyle.LargeFont
-            };
-
-            GUIFont? chosen = null;
-            float chosenHeight = 0f;
-
-            for (int i = 0; i < candidates.Length; i++)
-            {
-                GUIFont? candidate = candidates[i];
-                if (candidate == null) continue;
-
-                float nativeHeight = candidate.MeasureString("Ag").Y;
-                if (nativeHeight <= 1f) continue;
-
-                if (chosen == null)
-                {
-                    chosen = candidate;
-                    chosenHeight = nativeHeight;
-                }
-
-                if (nativeHeight >= desiredPixelHeight * 0.96f)
-                {
-                    chosen = candidate;
-                    chosenHeight = nativeHeight;
-                    break;
-                }
-
-                if (nativeHeight > chosenHeight)
-                {
-                    chosen = candidate;
-                    chosenHeight = nativeHeight;
-                }
-            }
-
-            if (chosen == null || chosenHeight <= 1f)
-            {
-                drawScale = 1f;
-                return GUIStyle.Font ?? GUIStyle.SmallFont;
-            }
-
-            drawScale = Math.Clamp(desiredPixelHeight / chosenHeight, 0.45f, 1.05f);
-            return chosen;
+            return CompactOverlayFrame.SelectNativeFontForHeight(desiredPixelHeight, out drawScale);
         }
 
         public static Vector2 MeasureSmallText(string text, float scale = 0.70f)
@@ -1210,24 +921,278 @@ namespace RepairTasksEvolved.Client.UI
             font.DrawString(sb, text, new Vector2(MathF.Round(topRight.X - size.X), MathF.Round(topRight.Y)), color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
         }
 
-        public static void DrawShadowedText(SpriteBatch sb, string text, Vector2 center, Color color, float scale = 0.72f)
+        public static UISprite? GetFirstStyleUiSprite(
+            GUIComponentStyle? style,
+            GUIComponent.ComponentState state = GUIComponent.ComponentState.None)
         {
-            GUIFont? font = GUIStyle.SmallFont ?? GUIStyle.Font;
-            if (font == null || string.IsNullOrEmpty(text)) return;
+            if (style?.Sprites == null)
+            {
+                return null;
+            }
 
-            Vector2 size = font.MeasureString(text) * scale;
-            Vector2 pos = new Vector2(MathF.Round(center.X - size.X * 0.5f), MathF.Round(center.Y - size.Y * 0.5f));
-            font.DrawString(sb, text, pos + new Vector2(1f, 1f), GUIStyle.TextColorDark, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
-            font.DrawString(sb, text, pos, color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+            if (!style.Sprites.TryGetValue(state, out var spriteList) || spriteList == null || spriteList.Count == 0)
+            {
+                if (!style.Sprites.TryGetValue(GUIComponent.ComponentState.None, out spriteList) || spriteList == null || spriteList.Count == 0)
+                {
+                    return null;
+                }
+            }
+
+            return spriteList[0];
         }
 
-        private static Color MultiplyColors(Color a, Color b)
+        public static bool DrawStyleNode(
+            SpriteBatch sb,
+            GUIComponentStyle? style,
+            Rectangle rect,
+            GUIComponent.ComponentState state,
+            Color color)
         {
-            return new Color(
-                (byte)((a.R * b.R) / 255),
-                (byte)((a.G * b.G) / 255),
-                (byte)((a.B * b.B) / 255),
-                (byte)((a.A * b.A) / 255));
+            if (style?.Sprites == null || rect.Width <= 0 || rect.Height <= 0)
+            {
+                return false;
+            }
+
+            if (!style.Sprites.TryGetValue(state, out var spriteList) || spriteList == null || spriteList.Count == 0)
+            {
+                if (!style.Sprites.TryGetValue(GUIComponent.ComponentState.None, out spriteList) || spriteList == null || spriteList.Count == 0)
+                {
+                    return false;
+                }
+            }
+
+            bool drew = false;
+            for (int i = 0; i < spriteList.Count; i++)
+            {
+                UISprite uiSprite = spriteList[i];
+                if (uiSprite?.Sprite != null)
+                {
+                    uiSprite.Draw(sb, rect, color);
+                    drew = true;
+                }
+            }
+            return drew;
+        }
+
+        public static bool TryGetDeviceProgressBarSprites(out UISprite? frameUi, out UISprite? sliderUi)
+        {
+            GUIComponentStyle? frameStyle = GetChildStyle("DeviceProgressBar", "GUIFrame");
+            GUIComponentStyle? sliderStyle = GetChildStyle("DeviceProgressBar", "Slider");
+            frameUi = GetFirstStyleUiSprite(frameStyle);
+            sliderUi = GetFirstStyleUiSprite(sliderStyle);
+            return frameUi?.Sprite?.Texture != null
+                && !frameUi.Sprite.Texture.IsDisposed
+                && sliderUi?.Sprite?.Texture != null
+                && !sliderUi.Sprite.Texture.IsDisposed;
+        }
+
+        public static Rectangle GetDeviceProgressBarTrackRect(UISprite frameUi, Rectangle barRect, int insetY = 0)
+        {
+            Rectangle fSrc = frameUi.Sprite!.SourceRect;
+            int sliceL = fSrc.Width == 134 ? 30 : Math.Max(4, fSrc.Width / 5);
+            int sliceR = fSrc.Width == 134 ? 30 : Math.Max(4, fSrc.Width / 5);
+            float capScale = Math.Min(1f, Math.Min(barRect.Height / (float)Math.Max(1, fSrc.Height), barRect.Width / (float)Math.Max(1, sliceL + sliceR)));
+            int leftCapW = (int)MathF.Round(sliceL * capScale);
+            int rightCapW = (int)MathF.Round(sliceR * capScale);
+
+            int trackInsetL = Math.Max(4, (int)MathF.Round(leftCapW * 0.42f));
+            int trackInsetR = Math.Max(4, (int)MathF.Round(rightCapW * 0.42f));
+            return new Rectangle(
+                barRect.X + trackInsetL,
+                barRect.Y + insetY,
+                Math.Max(4, barRect.Width - trackInsetL - trackInsetR),
+                Math.Max(4, barRect.Height - insetY * 2));
+        }
+
+        /// <summary>
+        /// Desenha uma barra DeviceProgressBar vanilla (style.xml) com recorte horizontal preciso no 9-slice,
+        /// sem alterar o ScissorRectangle ativo do SpriteBatch. Inclui fallback para GUIProgressBar.
+        /// </summary>
+        public static void DrawDeviceProgressBar(
+            SpriteBatch sb,
+            Rectangle barRect,
+            float valueNorm,
+            Color fillColor,
+            Color? frameTint = null)
+        {
+            if (barRect.Width <= 4 || barRect.Height <= 4)
+            {
+                return;
+            }
+
+            float clampedVal = Math.Clamp(valueNorm, 0f, 1f);
+            if (TryGetDeviceProgressBarSprites(out UISprite? frameUi, out UISprite? sliderUi))
+            {
+                DrawHorizontalClippedDeviceBarSprite(sb, frameUi!, barRect, barRect.X, barRect.Right, frameTint ?? Color.White);
+                Rectangle trackRect = GetDeviceProgressBarTrackRect(frameUi!, barRect);
+                if (clampedVal > 0.001f)
+                {
+                    int needleX = Math.Clamp(trackRect.X + (int)MathF.Round(trackRect.Width * clampedVal), trackRect.X, trackRect.Right);
+                    int clipFillEnd = clampedVal >= 0.999f ? barRect.Right : needleX;
+                    DrawHorizontalClippedDeviceBarSprite(sb, sliderUi!, barRect, barRect.X, clipFillEnd, fillColor);
+                }
+                return;
+            }
+
+            GUIComponentStyle? barStyle = GetStyle("GUIProgressBar");
+            GUIComponentStyle? frameStyle = GetChildStyle("GUIProgressBar", "GUIFrame");
+            GUIComponentStyle? sliderStyle = GetChildStyle("GUIProgressBar", "Slider");
+
+            if (!DrawStyleNode(sb, frameStyle, barRect, GUIComponent.ComponentState.None, frameTint ?? Color.White))
+            {
+                DrawPanelBox(sb, barRect, new Color(14, 18, 20, 250), BorderSteel, 1);
+            }
+
+            Vector4 pad = barStyle?.Padding ?? new Vector4(3f, 3f, 3f, 3f);
+            int padL = Math.Clamp((int)MathF.Round(pad.X), 1, Math.Max(1, barRect.Width / 6));
+            int padT = Math.Clamp((int)MathF.Round(pad.Y), 1, Math.Max(1, barRect.Height / 4));
+            int padR = Math.Clamp((int)MathF.Round(pad.Z), 1, Math.Max(1, barRect.Width / 6));
+            int padB = Math.Clamp((int)MathF.Round(pad.W), 1, Math.Max(1, barRect.Height / 4));
+
+            Rectangle innerRect = new Rectangle(
+                barRect.X + padL,
+                barRect.Y + padT,
+                Math.Max(2, barRect.Width - padL - padR),
+                Math.Max(2, barRect.Height - padT - padB));
+
+            int fillW = (int)MathF.Round(innerRect.Width * clampedVal);
+            if (fillW > 0)
+            {
+                Rectangle fillRect = new Rectangle(innerRect.X, innerRect.Y, fillW, innerRect.Height);
+                if (!DrawStyleNode(sb, sliderStyle, fillRect, GUIComponent.ComponentState.None, fillColor))
+                {
+                    GUI.DrawRectangle(sb, fillRect, fillColor, isFilled: true);
+                }
+            }
+        }
+
+        public static void DrawHorizontalClippedDeviceBarSprite(
+            SpriteBatch sb,
+            UISprite uiSprite,
+            Rectangle destRect,
+            int clipX0,
+            int clipX1,
+            Color color)
+        {
+            Sprite? sprite = uiSprite.Sprite;
+            Texture2D? tex = sprite?.Texture;
+            if (sprite == null || tex == null || tex.IsDisposed || destRect.Width <= 0 || destRect.Height <= 0)
+            {
+                return;
+            }
+
+            int cx0 = Math.Clamp(clipX0, destRect.X, destRect.Right);
+            int cx1 = Math.Clamp(clipX1, destRect.X, destRect.Right);
+            if (cx1 <= cx0)
+            {
+                return;
+            }
+
+            Rectangle src = sprite.SourceRect;
+            if (src.Width <= 0 || src.Height <= 0)
+            {
+                return;
+            }
+
+            // Geometria 9-slice do DeviceProgressBar no Content/UI/style.xml (134x67 | X: 30/74/30 | Y: 32/3/32).
+            if (src.Width != 134 || src.Height != 67)
+            {
+                if (cx0 == destRect.X && cx1 == destRect.Right)
+                {
+                    uiSprite.Draw(sb, destRect, color);
+                }
+                else
+                {
+                    float u0 = (cx0 - destRect.X) / (float)destRect.Width;
+                    float u1 = (cx1 - destRect.X) / (float)destRect.Width;
+                    int sx0 = src.X + (int)MathF.Round(src.Width * u0);
+                    int sx1 = src.X + (int)MathF.Round(src.Width * u1);
+                    int sw = Math.Max(1, sx1 - sx0);
+                    if (sx0 + sw > src.Right) sw = Math.Max(1, src.Right - sx0);
+                    sb.Draw(tex, new Rectangle(cx0, destRect.Y, cx1 - cx0, destRect.Height), new Rectangle(sx0, src.Y, sw, src.Height), color);
+                }
+                return;
+            }
+
+            const int sL = 30;
+            const int sM = 74;
+            const int sR = 30;
+            const int sT = 32;
+            const int sMH = 3;
+            const int sB = 32;
+
+            float capScale = Math.Min(1f, Math.Min(destRect.Height / (float)src.Height, destRect.Width / (float)(sL + sR)));
+            int dL = Math.Max(1, (int)MathF.Round(sL * capScale));
+            int dR = Math.Max(1, (int)MathF.Round(sR * capScale));
+            if (dL + dR > destRect.Width)
+            {
+                dL = destRect.Width / 2;
+                dR = destRect.Width - dL;
+            }
+            int dM = destRect.Width - dL - dR;
+
+            float vScale = destRect.Height / (float)src.Height;
+            int dT = Math.Clamp((int)MathF.Round(sT * vScale), 1, Math.Max(1, destRect.Height / 2));
+            int dB = Math.Clamp((int)MathF.Round(sB * vScale), 1, Math.Max(1, destRect.Height - dT));
+            int dMH = Math.Max(0, destRect.Height - dT - dB);
+
+            int dx0 = destRect.X;
+            int dx1 = dx0 + dL;
+            int dx2 = dx1 + dM;
+
+            DrawClippedDeviceBarRowBand(sb, tex, dx0, dL, src.X, sL, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
+            if (dM > 0)
+            {
+                DrawClippedDeviceBarRowBand(sb, tex, dx1, dM, src.X + sL, sM, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
+            }
+            DrawClippedDeviceBarRowBand(sb, tex, dx2, dR, src.X + sL + sM, sR, destRect.Y, dT, dMH, dB, src.Y, sT, sMH, sB, cx0, cx1, color);
+        }
+
+        private static void DrawClippedDeviceBarRowBand(
+            SpriteBatch sb,
+            Texture2D tex,
+            int bandDestX,
+            int bandDestW,
+            int bandSrcX,
+            int bandSrcW,
+            int destY,
+            int dT,
+            int dMH,
+            int dB,
+            int srcY,
+            int sT,
+            int sMH,
+            int sB,
+            int clipX0,
+            int clipX1,
+            Color color)
+        {
+            if (bandDestW <= 0) return;
+
+            int ov0 = Math.Max(bandDestX, clipX0);
+            int ov1 = Math.Min(bandDestX + bandDestW, clipX1);
+            if (ov1 <= ov0) return;
+
+            float u0 = (ov0 - bandDestX) / (float)bandDestW;
+            float u1 = (ov1 - bandDestX) / (float)bandDestW;
+            int maxSx = bandSrcX + bandSrcW;
+            int sx0 = Math.Clamp(bandSrcX + (int)MathF.Round(bandSrcW * u0), bandSrcX, maxSx - 1);
+            int sx1 = Math.Clamp(bandSrcX + (int)MathF.Round(bandSrcW * u1), sx0 + 1, maxSx);
+            int sw = sx1 - sx0;
+            int dw = ov1 - ov0;
+
+            if (dT > 0)
+            {
+                sb.Draw(tex, new Rectangle(ov0, destY, dw, dT), new Rectangle(sx0, srcY, sw, sT), color);
+            }
+            if (dMH > 0)
+            {
+                sb.Draw(tex, new Rectangle(ov0, destY + dT, dw, dMH), new Rectangle(sx0, srcY + sT, sw, sMH), color);
+            }
+            if (dB > 0)
+            {
+                sb.Draw(tex, new Rectangle(ov0, destY + dT + dMH, dw, dB), new Rectangle(sx0, srcY + sT + sMH, sw, sB), color);
+            }
         }
 
         private static bool TryDrawStyleSprite(
@@ -1247,9 +1212,9 @@ namespace RepairTasksEvolved.Client.UI
                 }
             }
 
-            foreach (UISprite uiSprite in spriteList)
+            foreach (UISprite? uiSprite in spriteList)
             {
-                uiSprite.Draw(sb, rect, color);
+                uiSprite?.Draw(sb, rect, color);
             }
             return true;
         }

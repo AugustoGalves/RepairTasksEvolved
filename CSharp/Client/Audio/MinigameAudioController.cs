@@ -2,40 +2,45 @@
 using System;
 using System.Collections.Generic;
 using Barotrauma;
+using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Audio
 {
     public sealed class MinigameAudioController
     {
-        private readonly Dictionary<string, DateTime> _lastPlayedUtc = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+        private readonly Dictionary<string, long> _lastPlayedTickMs = new Dictionary<string, long>(StringComparer.Ordinal);
+        private bool _audioErrorLogged;
 
-        public void PlayDialTick() => PlayNativeUi("dial_tick", 0.045, GUISoundType.Increase);
-        public void PlaySwitchToggle() => PlayNativeUi("switch_toggle", 0.050, GUISoundType.TickBox);
-        public void PlayWireSnap() => PlayNativeUi("wire_snap", 0.060, GUISoundType.PickItem);
-        public void PlayTorqueClick() => PlayNativeUi("torque_click", 0.055, GUISoundType.Select);
-        public void PlayLiquidOrAir() => PlayNativeUi("liquid_air", 0.350, GUISoundType.Decrease);
-        public void PlayWeldPulse() => PlayNativeUi("weld_pulse", 0.300, GUISoundType.Select);
-        public void PlayBeepSuccess() => PlayNativeUi("beep_ok", 0.120, GUISoundType.ConfirmTransaction);
-        public void PlayBuzzError() => PlayNativeUi("buzz_err", 0.140, GUISoundType.PickItemFail);
-        public void PlayScrapeTick() => PlayNativeUi("scrape_tick", 0.065, GUISoundType.Decrease);
-        public void PlayNotification() => PlayNativeUi("ui_msg", 0.150, GUISoundType.UIMessage);
+        public void PlayDialTick() => PlayNativeUi("dial_tick", 45, GUISoundType.Increase);
+        public void PlaySwitchToggle() => PlayNativeUi("switch_toggle", 50, GUISoundType.TickBox);
+        public void PlayWireSnap() => PlayNativeUi("wire_snap", 60, GUISoundType.PickItem);
+        public void PlayTorqueClick() => PlayNativeUi("torque_click", 55, GUISoundType.Select);
+        public void PlayLiquidOrAir() => PlayNativeUi("liquid_air", 350, GUISoundType.Decrease);
+        public void PlayWeldPulse() => PlayNativeUi("weld_pulse", 300, GUISoundType.Select);
+        public void PlayBeepSuccess() => PlayNativeUi("beep_ok", 120, GUISoundType.ConfirmTransaction);
+        public void PlayBuzzError() => PlayNativeUi("buzz_err", 140, GUISoundType.PickItemFail);
+        public void PlayScrapeTick() => PlayNativeUi("scrape_tick", 65, GUISoundType.Decrease);
 
-        private void PlayNativeUi(string key, double minIntervalSeconds, GUISoundType soundType)
+        private void PlayNativeUi(string key, long minIntervalMs, GUISoundType soundType)
         {
-            DateTime now = DateTime.UtcNow;
-            if (_lastPlayedUtc.TryGetValue(key, out DateTime last) &&
-                (now - last).TotalSeconds < minIntervalSeconds)
+            long nowMs = Environment.TickCount64;
+            if (_lastPlayedTickMs.TryGetValue(key, out long lastMs) && (nowMs - lastMs) < minIntervalMs)
             {
                 return;
             }
 
-            _lastPlayedUtc[key] = now;
+            _lastPlayedTickMs[key] = nowMs;
             try
             {
                 SoundPlayer.PlayUISound(soundType);
             }
-            catch
+            catch (Exception ex)
             {
+                if (!_audioErrorLogged)
+                {
+                    _audioErrorLogged = true;
+                    ModLog.Warn($"Failed to play native UI sound '{soundType}': {ex.Message}");
+                }
             }
         }
     }

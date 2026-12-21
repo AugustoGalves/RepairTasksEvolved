@@ -1,5 +1,6 @@
 #if CLIENT
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using Barotrauma;
 using Barotrauma.Networking;
@@ -13,114 +14,183 @@ namespace RepairTasksEvolved.UI
     [HarmonyPatch(typeof(ServerSettings))]
     public static class ServerLobbySettingsPatch
     {
+        private const string LobbyRowTag = "rte.lobby.settings_row";
+
+        private static bool _listBoxReflectionResolved;
+        private static FieldInfo? _cachedListBoxField;
+        private static PropertyInfo? _cachedListBoxProp;
+        private static FieldInfo? _cachedComponentField;
+
         [HarmonyPostfix]
         [HarmonyPatch(nameof(ServerSettings.CreateSettingsFrame))]
         public static void CreateSettingsFramePostfix(ServerSettings __instance)
         {
-            if (GameMain.Client == null)
+            if (__instance == null || GameMain.Client == null)
             {
                 return;
             }
 
-            GUIListBox? listBox = FindSettingsListBox(__instance);
-            if (listBox == null)
+            try
             {
-                return;
-            }
-
-            bool canManage = GameMain.Client.HasPermission(ClientPermissions.ManageSettings);
-
-            var container = new GUIFrame(new RectTransform(new Vector2(1.0f, 0.14f), listBox.Content.RectTransform), style: "GUIFrameListBox")
-            {
-                CanBeFocused = false
-            };
-
-            var layout = new GUILayoutGroup(new RectTransform(new Vector2(0.96f, 0.90f), container.RectTransform, Anchor.Center), isHorizontal: true)
-            {
-                Stretch = true,
-                RelativeSpacing = 0.02f
-            };
-
-            new GUITextBlock(new RectTransform(new Vector2(0.42f, 1.0f), layout.RectTransform),
-                TextManager.Get("rte.lobby.unmodded_label").Fallback("Repair Tasks Evolved — Unmodded Clients:"),
-                font: GUIStyle.SmallFont,
-                textAlignment: Alignment.CenterLeft);
-
-            var policyDropdown = new GUIDropDown(new RectTransform(new Vector2(0.32f, 0.85f), layout.RectTransform))
-            {
-                Enabled = canManage
-            };
-            policyDropdown.AddItem(TextManager.Get("rte.lobby.policy_allow").Fallback("Allow Vanilla Repair"), UnmoddedClientPolicy.AllowVanilla);
-            policyDropdown.AddItem(TextManager.Get("rte.lobby.policy_block").Fallback("Block Repair"), UnmoddedClientPolicy.BlockRepair);
-            policyDropdown.AddItem(TextManager.Get("rte.lobby.policy_kick").Fallback("Kick Unmodded Client"), UnmoddedClientPolicy.KickClient);
-            policyDropdown.SelectItem(ModSettings.Current.UnmoddedPolicy);
-
-            policyDropdown.OnSelected = (selected, userData) =>
-            {
-                if (!canManage)
+                GUIListBox? listBox = FindSettingsListBox(__instance);
+                if (listBox?.Content?.RectTransform == null)
                 {
-                    return false;
+                    return;
                 }
 
-                if (userData is UnmoddedClientPolicy chosen)
-                {
-                    PluginEntry.Instance?.Network.SendUpdateSettings(chosen, ModSettings.Current.EnableHighSkillBypass);
-                }
-                return true;
-            };
+                RemoveExistingRows(listBox.Content);
 
-            new GUITickBox(new RectTransform(new Vector2(0.24f, 0.85f), layout.RectTransform),
-                TextManager.Get("rte.lobby.skill_bypass").Fallback("Skill Bypass (≥40% / +30)"))
-            {
-                Enabled = canManage,
-                Selected = ModSettings.Current.EnableHighSkillBypass,
-                OnSelected = (box) =>
+                bool canManage = GameMain.Client.HasPermission(ClientPermissions.ManageSettings);
+
+                var container = new GUIFrame(new RectTransform(new Vector2(1.0f, 0.14f), listBox.Content.RectTransform), style: "GUIFrameListBox")
                 {
-                    if (!canManage)
+                    CanBeFocused = false,
+                    UserData = LobbyRowTag
+                };
+
+                var layout = new GUILayoutGroup(new RectTransform(new Vector2(0.96f, 0.90f), container.RectTransform, Anchor.Center), isHorizontal: true)
+                {
+                    Stretch = true,
+                    RelativeSpacing = 0.02f
+                };
+
+                new GUITextBlock(new RectTransform(new Vector2(0.42f, 1.0f), layout.RectTransform),
+                    TextManager.Get("rte.lobby.unmodded_label").Fallback("Repair Tasks Evolved - Unmodded Clients:"),
+                    font: GUIStyle.SmallFont,
+                    textAlignment: Alignment.CenterLeft);
+
+                var policyDropdown = new GUIDropDown(new RectTransform(new Vector2(0.32f, 0.85f), layout.RectTransform))
+                {
+                    Enabled = canManage
+                };
+                policyDropdown.AddItem(TextManager.Get("rte.lobby.policy_allow").Fallback("Allow Vanilla Repair"), UnmoddedClientPolicy.AllowVanilla);
+                policyDropdown.AddItem(TextManager.Get("rte.lobby.policy_block").Fallback("Block Repair"), UnmoddedClientPolicy.BlockRepair);
+                policyDropdown.AddItem(TextManager.Get("rte.lobby.policy_kick").Fallback("Kick Unmodded Client"), UnmoddedClientPolicy.KickClient);
+                policyDropdown.SelectItem(ModSettings.Current.UnmoddedPolicy);
+
+                policyDropdown.OnSelected = (selected, userData) =>
+                {
+                    var network = PluginEntry.Instance?.Network;
+                    if (!canManage || network == null)
                     {
-                        box.Selected = ModSettings.Current.EnableHighSkillBypass;
                         return false;
                     }
 
-                    PluginEntry.Instance?.Network.SendUpdateSettings(ModSettings.Current.UnmoddedPolicy, box.Selected);
-                    return true;
+                    if (userData is UnmoddedClientPolicy chosen)
+                    {
+                        network.SendUpdateSettings(chosen, ModSettings.Current.EnableHighSkillBypass);
+                        return true;
+                    }
+                    return false;
+                };
+
+                new GUITickBox(new RectTransform(new Vector2(0.24f, 0.85f), layout.RectTransform),
+                    TextManager.Get("rte.lobby.skill_bypass").Fallback("Skill Bypass (>=40% / +30)"))
+                {
+                    Enabled = canManage,
+                    Selected = ModSettings.Current.EnableHighSkillBypass,
+                    OnSelected = (box) =>
+                    {
+                        var network = PluginEntry.Instance?.Network;
+                        if (!canManage || network == null)
+                        {
+                            box.Selected = ModSettings.Current.EnableHighSkillBypass;
+                            return false;
+                        }
+
+                        network.SendUpdateSettings(ModSettings.Current.UnmoddedPolicy, box.Selected);
+                        return true;
+                    }
+                };
+            }
+            catch (Exception ex)
+            {
+                ModLog.Error("Failed to inject Repair Tasks Evolved settings into ServerSettings frame", ex);
+            }
+        }
+
+        private static void RemoveExistingRows(GUIComponent content)
+        {
+            List<GUIComponent>? toRemove = null;
+            foreach (GUIComponent child in content.Children)
+            {
+                if (child?.UserData as string == LobbyRowTag)
+                {
+                    toRemove ??= new List<GUIComponent>();
+                    toRemove.Add(child);
                 }
-            };
+            }
+
+            if (toRemove == null)
+            {
+                return;
+            }
+
+            for (int i = 0; i < toRemove.Count; i++)
+            {
+                content.RemoveChild(toRemove[i]);
+            }
         }
 
         private static GUIListBox? FindSettingsListBox(ServerSettings instance)
         {
-            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
-            Type type = instance.GetType();
-
-            foreach (FieldInfo field in type.GetFields(flags))
+            if (!_listBoxReflectionResolved)
             {
-                if (typeof(GUIListBox).IsAssignableFrom(field.FieldType) && field.GetValue(instance) is GUIListBox lb)
-                {
-                    return lb;
-                }
-            }
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+                Type type = instance.GetType();
 
-            foreach (PropertyInfo prop in type.GetProperties(flags))
-            {
-                if (prop.GetIndexParameters().Length == 0 &&
-                    typeof(GUIListBox).IsAssignableFrom(prop.PropertyType) &&
-                    prop.GetValue(instance) is GUIListBox lb)
+                foreach (FieldInfo field in type.GetFields(flags))
                 {
-                    return lb;
-                }
-            }
-
-            foreach (FieldInfo field in type.GetFields(flags))
-            {
-                if (typeof(GUIComponent).IsAssignableFrom(field.FieldType) && field.GetValue(instance) is GUIComponent comp)
-                {
-                    GUIListBox? childList = comp.GetAnyChild<GUIListBox>();
-                    if (childList != null)
+                    if (typeof(GUIListBox).IsAssignableFrom(field.FieldType))
                     {
-                        return childList;
+                        _cachedListBoxField = field;
+                        break;
                     }
                 }
+
+                if (_cachedListBoxField == null)
+                {
+                    foreach (PropertyInfo prop in type.GetProperties(flags))
+                    {
+                        if (prop.GetIndexParameters().Length == 0 &&
+                            typeof(GUIListBox).IsAssignableFrom(prop.PropertyType))
+                        {
+                            _cachedListBoxProp = prop;
+                            break;
+                        }
+                    }
+                }
+
+                if (_cachedListBoxField == null && _cachedListBoxProp == null)
+                {
+                    foreach (FieldInfo field in type.GetFields(flags))
+                    {
+                        if (typeof(GUIComponent).IsAssignableFrom(field.FieldType) &&
+                            field.GetValue(instance) is GUIComponent comp &&
+                            comp.GetAnyChild<GUIListBox>() != null)
+                        {
+                            _cachedComponentField = field;
+                            break;
+                        }
+                    }
+                }
+
+                _listBoxReflectionResolved = true;
+            }
+
+            if (_cachedListBoxField?.GetValue(instance) is GUIListBox fieldListBox)
+            {
+                return fieldListBox;
+            }
+
+            if (_cachedListBoxProp?.GetValue(instance) is GUIListBox propListBox)
+            {
+                return propListBox;
+            }
+
+            if (_cachedComponentField?.GetValue(instance) is GUIComponent compContainer)
+            {
+                return compContainer.GetAnyChild<GUIListBox>();
             }
 
             return null;

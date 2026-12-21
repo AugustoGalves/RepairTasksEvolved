@@ -5,10 +5,11 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Config;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 {
-    public sealed class O2SealLeaksMinigame : RepairMinigameBase
+    public sealed class O2SealLeaksMinigame : RepairMinigameBase, IDisposable
     {
         private struct Particle
         {
@@ -21,15 +22,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             public byte Kind; // 0 = lasca junta, 1 = névoa solvente, 2 = glint ok, 3 = faísca erro, 4 = vapor alívio
         }
 
-        private const int ChunkCount = 12;
+        private const int ChunkCount = ModBalanceConfig.Minigames.O2Seal.ChunkCount;
         private const int MaxParticles = 32;
         private const int AtlasSize = 256;
 
-        private const float GaugeMaxBar = 25.0f;
-        private const float TargetMinBar = 18.5f;
-        private const float TargetMaxBar = 22.5f;
-        private const float ReliefTriggerBar = 23.0f;
-        private const float HoldDurationSec = 1.5f;
+        private const float GaugeMaxBar = ModBalanceConfig.Minigames.O2Seal.GaugeMaxBar;
+        private const float TargetMinBar = ModBalanceConfig.Minigames.O2Seal.TargetMinBar;
+        private const float TargetMaxBar = ModBalanceConfig.Minigames.O2Seal.TargetMaxBar;
+        private const float ReliefTriggerBar = ModBalanceConfig.Minigames.O2Seal.ReliefTriggerBar;
+        private const float HoldDurationSec = ModBalanceConfig.Minigames.O2Seal.HoldDurationSec;
         private const float InvSqrt2 = 0.70710678f;
 
         private const float GaugeMinAng = -2.3561945f; // -135° (7h30)
@@ -70,7 +71,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             -MathHelper.PiOver2
         };
 
-        private static readonly float[] ChunkAngles = new float[ChunkCount];
         private static readonly float[] ChunkCos = new float[ChunkCount];
         private static readonly float[] ChunkSin = new float[ChunkCount];
         private static readonly float[] ChunkRot = new float[ChunkCount];
@@ -107,7 +107,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             for (int i = 0; i < ChunkCount; i++)
             {
                 float a = -MathHelper.PiOver2 + (i / (float)ChunkCount) * MathHelper.TwoPi;
-                ChunkAngles[i] = a;
                 ChunkCos[i] = MathF.Cos(a);
                 ChunkSin[i] = MathF.Sin(a);
                 ChunkRot[i] = a + MathHelper.PiOver2;
@@ -199,7 +198,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         // Rastreamento contínuo do mouse e ocultação segura do cursor nativo.
         private bool _pointerDown;
         private bool _hasPrevMouse;
-        private bool _cursorHiddenByMe;
         private Vector2 _cursorScreen;
         private Vector2 _prevCursorScreen;
         private bool _toolContactActive;
@@ -210,8 +208,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private int _activeParticleCount;
         private int _particleCursor;
 
-        // Geometria de layout em cache (só recalcula quando canvasRect muda).
+        // Geometria de layout em cache (só recalcula quando canvasRect ou Scale mudam).
         private Rectangle _lastCanvasRect = Rectangle.Empty;
+        private float _lastLayoutScale = -1f;
         private Vector2 _layoutOrigin;
         private Rectangle _stripRect = Rectangle.Empty;
         private readonly Rectangle[] _stripCells = new Rectangle[5];
@@ -399,7 +398,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _hasPrevMouse = false;
             _toolContactActive = false;
             _toolJitter = 0f;
-            SetCursorHidden(false);
 
             Array.Clear(_particles, 0, _particles.Length);
             _activeParticleCount = 0;
@@ -414,7 +412,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _transientMsg = "";
             _transientTimer = 0f;
 
-            _maxAttempts = Context.EffectiveSkillFactor >= 0.50f ? 3 : 2;
+            _maxAttempts = Context.EffectiveSkillFactor >= ModBalanceConfig.Minigames.O2Seal.HighSkillAttemptsThreshold
+                ? ModBalanceConfig.Minigames.O2Seal.AttemptsHighSkill
+                : ModBalanceConfig.Minigames.O2Seal.AttemptsLowSkill;
             _attemptsLeft = _maxAttempts;
 
             for (int i = 0; i < 5; i++)
@@ -430,19 +430,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             UpdateTextCaches();
         }
 
-        private void SetCursorHidden(bool hide)
+        public override bool ShouldHideDefaultCursor(Rectangle canvasRect, Vector2 mousePos)
         {
-            if (hide)
+            if (_isEnding || PendingOutcome.HasValue)
             {
-                // Escreve todo frame enquanto ativo caso o loop nativo do Barotrauma resete a flag.
-                GUI.HideCursor = true;
-                _cursorHiddenByMe = true;
+                return false;
             }
-            else if (_cursorHiddenByMe)
-            {
-                GUI.HideCursor = false;
-                _cursorHiddenByMe = false;
-            }
+
+            bool inside = canvasRect.Contains(mousePos);
+            return ((_stage == 0 || _stage == 1 || (_stage == 2 && !_ptfeSnapped)) && (inside || _pointerDown))
+                || (_stage == 3 && (_activeBolt >= 0 || _hoveredBolt >= 0 || (_wrenchRecoilTimer > 0f && _recoilBolt >= 0)));
         }
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
@@ -511,7 +508,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
             if (_isEnding)
             {
-                SetCursorHidden(false);
                 _endTimer -= dt;
                 if (_endTimer <= 0f)
                 {
@@ -845,7 +841,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 if (_torquedCount == 4)
                 {
                     _stage = 4;
-                    SetCursorHidden(false);
                     Context.Audio.PlayWireSnap();
                     SpawnRingBurst(12, 2);
                 }
@@ -871,7 +866,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                     _isEnding = true;
                     _endIsSuccess = true;
                     _endTimer = 0.45f;
-                    SetCursorHidden(false);
                     Context.Audio.PlayBeepSuccess();
                     SpawnRingBurst(14, 2);
                 }
@@ -931,7 +925,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 _isEnding = true;
                 _endIsSuccess = false;
                 _endTimer = 0.42f;
-                SetCursorHidden(false);
             }
         }
 
@@ -1126,7 +1119,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 1 => $"{ChunkCount - _oilLeft}/{ChunkCount}",
                 2 => "PTFE",
                 3 => $"{_torquedCount}/4",
-                _ => $"{_pressureBar:0.0}b"
+                _ => _gaugeText
             };
 
             StatusReadout = _stage switch
@@ -1363,13 +1356,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             EnsureProceduralAtlas(sb.GraphicsDevice);
             EnsureVanillaAssets();
 
-            // Oculta o cursor nativo enquanto a ferramenta/anel substitui o ponteiro.
-            bool inside = canvasRect.Contains(mousePos);
-            bool hideCursor = !_isEnding && (
-                ((_stage == 0 || _stage == 1 || (_stage == 2 && !_ptfeSnapped)) && (inside || _pointerDown))
-                || (_stage == 3 && (_activeBolt >= 0 || _hoveredBolt >= 0 || (_wrenchRecoilTimer > 0f && _recoilBolt >= 0))));
-            SetCursorHidden(hideCursor);
-
             if (_atlasTex == null) return;
 
             Vector2 sh = Vector2.Zero;
@@ -1488,8 +1474,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             }
 
             int sx = (int)sh.X, sy = (int)sh.Y;
-            FillRect(sb, OffsetRect(_pipeNutFlange, sx, sy), BrassCol);
-            FillRect(sb, OffsetRect(_pipeNutValve, sx, sy), BrassCol);
+            FillRect(sb, UiGeometry.OffsetRect(_pipeNutFlange, sx, sy), BrassCol);
+            FillRect(sb, UiGeometry.OffsetRect(_pipeNutValve, sx, sy), BrassCol);
 
             if (_capB.Y > _capA.Y + 1f)
             {
@@ -1738,7 +1724,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             }
 
             // Moldura do visor digital.
-            Rectangle winRect = OffsetRect(_gaugeWinRect, (int)sh.X, (int)sh.Y);
+            Rectangle winRect = UiGeometry.OffsetRect(_gaugeWinRect, (int)sh.X, (int)sh.Y);
             FillRect(sb, winRect, BoreBg);
             StrokeRect(sb, winRect, VanillaBorder * 0.75f, 1);
 
@@ -1761,8 +1747,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private void DrawValveShapes(SpriteBatch sb, Vector2 sh, int sxOff, int syOff)
         {
             Vector2 vc = _valveCenter + sh;
-            Rectangle framePad = OffsetRect(_valveFramePadRect, sxOff, syOff);
-            Rectangle box = OffsetRect(_valveBoxRect, sxOff, syOff);
+            Rectangle framePad = UiGeometry.OffsetRect(_valveFramePadRect, sxOff, syOff);
+            Rectangle box = UiGeometry.OffsetRect(_valveBoxRect, sxOff, syOff);
 
             StrokeRect(sb, framePad, FaintOutline, 1);
             FillRect(sb, box, ValveBodyCol);
@@ -1897,7 +1883,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             {
                 for (int i = 0; i < 5; i++)
                 {
-                    Rectangle cell = OffsetRect(_stripCells[i], sxOff, syOff);
+                    Rectangle cell = UiGeometry.OffsetRect(_stripCells[i], sxOff, syOff);
                     bool done = _stage > i || successEnd;
                     bool active = _stage == i && !_isEnding;
                     Color tint = done ? CellTintDone : (active ? CellTintActive : CellTintIdle);
@@ -1908,7 +1894,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             // Passe B: fallback, barras de progresso e ícone PTFE no atlas único.
             for (int i = 0; i < 5; i++)
             {
-                Rectangle cell = OffsetRect(_stripCells[i], sxOff, syOff);
+                Rectangle cell = UiGeometry.OffsetRect(_stripCells[i], sxOff, syOff);
                 bool done = _stage > i || successEnd;
                 bool active = _stage == i && !_isEnding;
 
@@ -1949,7 +1935,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             {
                 if (i == 2 || !IsSpriteValid(_stepIcons[i])) continue;
 
-                Rectangle cell = OffsetRect(_stripCells[i], sxOff, syOff);
+                Rectangle cell = UiGeometry.OffsetRect(_stripCells[i], sxOff, syOff);
                 bool done = _stage > i || successEnd;
                 bool active = _stage == i && !_isEnding;
                 int iconSize = Math.Clamp(cell.Height - Si(6), 10, maxIcon);
@@ -1973,7 +1959,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             {
                 for (int i = 0; i < 5; i++)
                 {
-                    Rectangle cell = OffsetRect(_stripCells[i], sxOff, syOff);
+                    Rectangle cell = UiGeometry.OffsetRect(_stripCells[i], sxOff, syOff);
                     bool done = _stage > i || successEnd;
                     bool active = _stage == i && !_isEnding;
                     Color lCol = done ? VanillaGreen * 0.85f : (active ? VanillaCream : VanillaTextDim);
@@ -2186,14 +2172,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             }
         }
 
-        private static Rectangle OffsetRect(Rectangle r, int ox, int oy)
-            => (ox == 0 && oy == 0) ? r : new Rectangle(r.X + ox, r.Y + oy, r.Width, r.Height);
-
         private static void DrawShadowedCenteredText(SpriteBatch sb, string text, Vector2 center, Color color, float scale)
         {
             Vector2 snapped = new Vector2((int)MathF.Round(center.X), (int)MathF.Round(center.Y));
-            DrawCrispCenteredText(sb, text, snapped + new Vector2(1f, 1f), ShadowTextCol, scale);
-            DrawCrispCenteredText(sb, text, snapped, color, scale);
+            DrawCrispCenteredText(sb, text, snapped, color, scale, shadow: true);
         }
 
         private static float DistToSegmentSq(float px, float py, float ax, float ay, float bx, float by)
@@ -2210,8 +2192,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         private void UpdateLayout(Rectangle canvas)
         {
-            if (canvas == Rectangle.Empty || canvas == _lastCanvasRect) return;
+            if (canvas == Rectangle.Empty ||
+                (canvas == _lastCanvasRect && MathF.Abs(Scale - _lastLayoutScale) < 0.001f))
+            {
+                return;
+            }
             _lastCanvasRect = canvas;
+            _lastLayoutScale = Scale;
 
             _layoutOrigin = new Vector2(canvas.X, canvas.Y);
 
@@ -2370,6 +2357,27 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _pipeLen2 = MathF.Abs(_pipeValveEnd.Y - _pipeFlangeEnd.Y);
             _pipeLen3 = MathF.Abs(elbowX - _pipeFlangeEnd.X);
             _pipeTotalLen = MathF.Max(1f, _pipeLen1 + _pipeLen2 + _pipeLen3);
+        }
+
+        public void Dispose()
+        {
+        }
+
+        internal static void DisposeStaticTextures()
+        {
+            if (_atlasTex != null && !_atlasTex.IsDisposed)
+            {
+                _atlasTex.Dispose();
+            }
+            _atlasTex = null!;
+            _texDevice = null!;
+            _stepCellSprite = null!;
+            _vanillaStylesResolved = false;
+            Array.Clear(_stepIcons, 0, _stepIcons.Length);
+            _scraperWorldSprite = null!;
+            _sprayerWorldSprite = null!;
+            _wrenchWorldSprite = null!;
+            _itemSpritesResolved = false;
         }
     }
 }

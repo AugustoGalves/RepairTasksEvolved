@@ -4,6 +4,13 @@
   EnableHighSkillBypass="true"
   BypassMinConditionFraction="0.40"
   BypassMinSkillSurplus="30"
-  SubmarineMotionMultiplier="1.0"
+  SubmarineMotionMultiplier="1.00"
   EnableElectricalShockOnFailure="true"
-  HandshakeTimeoutSeconds="45" />
+  HandshakeTimeoutSeconds="45"
+  GlobalDifficultyMultiplier="1.00"
+  SkillReliefMultiplier="1.00"
+  FailurePenaltyMultiplier="2"
+  SessionTimeoutSeconds="180"
+  MinCompletionTimeMultiplier="1.00"
+  RepairSkillGainMultiplier="1.00"
+  OverlayScaleMultiplier="1.00" />

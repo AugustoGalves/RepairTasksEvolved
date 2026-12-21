@@ -1,5 +1,6 @@
 #if CLIENT
 using System;
+using System.Globalization;
 using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
@@ -17,6 +18,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         private const byte DirRight = 2;
         private const byte DirDown = 4;
         private const byte DirLeft = 8;
+
+        private const string BadgeFlowLock = "FLOW: LOCK";
 
         private static Texture2D? _pixelTex;
         private static Texture2D? _circleTex;
@@ -36,18 +39,51 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         private float _completionDelayTimer;
         private float _animTime;
 
+        // Caches de layout
+        private Rectangle _lastLayoutCanvas = Rectangle.Empty;
+        private float _lastLayoutScale = -1f;
+        private Rectangle _housingRect = Rectangle.Empty;
+        private Rectangle _gridRect = Rectangle.Empty;
+
+        // Caches de localização e texto
+        private string _txtHeader = "COOLANT PIPE MATRIX";
+        private string _txtStateOnline = "ONLINE";
+        private string _txtStateOpen = "OPEN";
+        private string _txtStatusPattern = "COOLANT: {0} | SEGMENTS: {1} | MOVES: {2}";
+        private bool _statusFormatInvalid;
+
+        private bool _lastStatusConnected;
+        private int _lastStatusPressurized = -1;
+        private int _lastStatusMoves = -1;
+
+        private bool _lastBadgeConnected;
+        private int _lastBadgePressurized = -1;
+        private string _cachedBadgeText = "SEG:00";
+
         protected override void OnInitialize()
         {
-            EnsureRenderTextures();
+            _txtHeader = T("rte.ui.rx_pipe.header", "COOLANT PIPE MATRIX");
+            _txtStateOnline = T("rte.ui.rx_pipe.state_online", "ONLINE");
+            _txtStateOpen = T("rte.ui.rx_pipe.state_open", "OPEN");
+            _txtStatusPattern = T("rte.ui.rx_pipe.status", "COOLANT: {0} | SEGMENTS: {1} | MOVES: {2}");
+            _statusFormatInvalid = false;
 
             _rotationsUsed = 0;
             _isCircuitConnected = false;
             _completionDelayTimer = 0f;
             _animTime = 0f;
 
+            _lastLayoutCanvas = Rectangle.Empty;
+            _lastLayoutScale = -1f;
+            _lastStatusPressurized = -1;
+            _lastStatusMoves = -1;
+            _lastBadgePressurized = -1;
+
+            EnsureRenderTextures();
             GeneratePipePuzzle();
             RecalculateCoolantFlow();
-            UpdateStatusReadout();
+            UpdateBadgeCache(force: true);
+            UpdateStatusReadout(force: true);
         }
 
         private void GeneratePipePuzzle()
@@ -55,7 +91,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             float skill = Context.EffectiveSkillFactor;
             float diff = Context.FinalDifficulty;
 
-            // Define comprimento mínimo do caminho conforme dificuldade/perícia (11 a 16 segmentos)
+            // Define comprimento mínimo do caminho conforme dificuldade/perícia (11 a 15 segmentos)
             float complexity = Math.Clamp(diff * 0.65f + (1f - skill) * 0.35f, 0f, 1f);
             int minPathLen = (int)MathF.Round(MathHelper.Lerp(11f, 15f, complexity));
 
@@ -163,7 +199,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 }
             }
 
-            // 3. Fixa 2 a 3 peças intermediárias do caminho como âncoras travadas (referências visuais)
+            // 3. Fixa 1 a 2 peças intermediárias do caminho como âncoras travadas (referências visuais)
             int anchorTarget = pathLen >= 10 ? 2 : 1;
             int anchorsPlaced = 0;
             for (int guard = 0; guard < 30 && anchorsPlaced < anchorTarget; guard++)
@@ -320,7 +356,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 (dirs[i], dirs[j]) = (dirs[j], dirs[i]);
             }
 
-            // Empurra a direção direta para a saída um pouco mais para frente se ainda estiver nas primeiras colunas
+            // Empurra a direção direta para a saída um pouco mais para frente nas primeiras colunas
             int c = currIdx % GridSize;
             int endC = endIdx % GridSize;
             if (c < endC - 2 && dirs[0] == 1 && Rng.NextDouble() < 0.65)
@@ -345,27 +381,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         }
 
         private static byte RotateClockwise(byte mask)
-        {
-            return (byte)(((mask << 1) | (mask >> 3)) & 0xF);
-        }
+            => (byte)(((mask << 1) | (mask >> 3)) & 0xF);
 
         private static byte RotateCounterClockwise(byte mask)
-        {
-            return (byte)(((mask >> 1) | (mask << 3)) & 0xF);
-        }
+            => (byte)(((mask >> 1) | (mask << 3)) & 0xF);
 
         private static byte GetOppositeDirection(byte dir)
-        {
-            return (byte)(((dir << 2) | (dir >> 2)) & 0xF);
-        }
+            => (byte)(((dir << 2) | (dir >> 2)) & 0xF);
 
         private void RecalculateCoolantFlow()
         {
             Array.Clear(_isPressurized, 0, TotalCells);
-            for (int i = 0; i < TotalCells; i++)
-            {
-                _flowDepth[i] = -1;
-            }
+            Array.Fill(_flowDepth, -1);
 
             _pressurizedCount = 0;
             _isCircuitConnected = false;
@@ -444,25 +471,29 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            _animTime += deltaTime;
+            if (PendingOutcome.HasValue)
+            {
+                return;
+            }
+
+            float dt = Math.Clamp(deltaTime, 0f, 0.1f);
+            _animTime += dt;
 
             // Suaviza a rotação visual de cada segmento após clique
-            float decay = Math.Clamp(deltaTime * 18f, 0f, 1f);
+            float decay = Math.Clamp(dt * 18f, 0f, 1f);
             for (int i = 0; i < TotalCells; i++)
             {
-                if (MathF.Abs(_visualAngleOffset[i]) > 0.001f)
+                float offset = _visualAngleOffset[i];
+                if (MathF.Abs(offset) > 0.001f)
                 {
-                    _visualAngleOffset[i] = MathHelper.Lerp(_visualAngleOffset[i], 0f, decay);
-                    if (MathF.Abs(_visualAngleOffset[i]) < 0.01f)
-                    {
-                        _visualAngleOffset[i] = 0f;
-                    }
+                    offset = MathHelper.Lerp(offset, 0f, decay);
+                    _visualAngleOffset[i] = MathF.Abs(offset) < 0.01f ? 0f : offset;
                 }
             }
 
             if (_isCircuitConnected)
             {
-                _completionDelayTimer -= deltaTime;
+                _completionDelayTimer -= dt;
                 if (_completionDelayTimer <= 0f)
                 {
                     CompleteSuccess();
@@ -470,12 +501,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 }
             }
 
+            UpdateBadgeCache();
             UpdateStatusReadout();
+        }
+
+        public override bool ShouldCloseOnRightClick(Rectangle windowRect, Rectangle canvasRect, Vector2 mousePos)
+        {
+            return !windowRect.Contains(mousePos);
         }
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_isCircuitConnected)
+            if (_isCircuitConnected || PendingOutcome.HasValue)
             {
                 return;
             }
@@ -485,12 +522,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 return;
             }
 
-            GetLayout(canvasRect, out _, out _);
+            EnsureLayout(canvasRect);
 
             int clickedIdx = -1;
             for (int i = 0; i < TotalCells; i++)
             {
-                if (_cellRects[i].Contains(mousePos))
+                if (UiGeometry.ContainsPoint(_cellRects[i], mousePos))
                 {
                     clickedIdx = i;
                     break;
@@ -523,6 +560,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             Context.Audio.PlaySwitchToggle();
 
             RecalculateCoolantFlow();
+            UpdateBadgeCache();
             UpdateStatusReadout();
 
             if (_isCircuitConnected)
@@ -532,14 +570,57 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             }
         }
 
-        private void UpdateStatusReadout()
+        private void UpdateBadgeCache(bool force = false)
         {
-            string flowState = _isCircuitConnected
-                ? T("rte.ui.rx_pipe.state_online", "ONLINE")
-                : T("rte.ui.rx_pipe.state_open", "OPEN");
+            if (!force &&
+                _lastBadgeConnected == _isCircuitConnected &&
+                _lastBadgePressurized == _pressurizedCount)
+            {
+                return;
+            }
 
-            StatusReadout = Tf(
-                "rte.ui.rx_pipe.status",
+            _lastBadgeConnected = _isCircuitConnected;
+            _lastBadgePressurized = _pressurizedCount;
+            _cachedBadgeText = _isCircuitConnected
+                ? BadgeFlowLock
+                : "SEG:" + _pressurizedCount.ToString("00", CultureInfo.InvariantCulture);
+        }
+
+        private void UpdateStatusReadout(bool force = false)
+        {
+            if (!force &&
+                _lastStatusConnected == _isCircuitConnected &&
+                _lastStatusPressurized == _pressurizedCount &&
+                _lastStatusMoves == _rotationsUsed)
+            {
+                return;
+            }
+
+            _lastStatusConnected = _isCircuitConnected;
+            _lastStatusPressurized = _pressurizedCount;
+            _lastStatusMoves = _rotationsUsed;
+
+            string flowState = _isCircuitConnected ? _txtStateOnline : _txtStateOpen;
+            if (!_statusFormatInvalid)
+            {
+                try
+                {
+                    StatusReadout = string.Format(
+                        CultureInfo.InvariantCulture,
+                        _txtStatusPattern,
+                        flowState,
+                        _pressurizedCount,
+                        _rotationsUsed);
+                    return;
+                }
+                catch (FormatException)
+                {
+                    _statusFormatInvalid = true;
+                }
+            }
+
+            StatusReadout = string.Format(
+                CultureInfo.InvariantCulture,
                 "COOLANT: {0} | SEGMENTS: {1} | MOVES: {2}",
                 flowState,
                 _pressurizedCount,
@@ -549,11 +630,21 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
             EnsureRenderTextures();
-            GetLayout(canvasRect, out Rectangle housingRect, out Rectangle gridRect);
+            EnsureLayout(canvasRect);
 
             // 1. Cabeçalho superior de telemetria
-            var topStrip = new Rectangle(canvasRect.X + Si(8), canvasRect.Y + Si(4), canvasRect.Width - Si(16), Si(19));
-            MinigameRenderHelpers.DrawPanelBox(sb, topStrip, MinigameRenderHelpers.ChassisHeader, MinigameRenderHelpers.BorderSteel, 1);
+            var topStrip = new Rectangle(
+                canvasRect.X + Si(8),
+                canvasRect.Y + Si(4),
+                Math.Max(0, canvasRect.Width - Si(16)),
+                Si(19));
+
+            MinigameRenderHelpers.DrawPanelBox(
+                sb,
+                topStrip,
+                MinigameRenderHelpers.ChassisHeader,
+                MinigameRenderHelpers.BorderSteel,
+                1);
 
             Color headerLedCol = _isCircuitConnected
                 ? MinigameRenderHelpers.NominalGreen
@@ -568,37 +659,39 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
             MinigameRenderHelpers.DrawLeftText(
                 sb,
-                T("rte.ui.rx_pipe.header", "COOLANT PIPE MATRIX"),
+                _txtHeader,
                 new Vector2(topStrip.X + S(15), topStrip.Y + S(3.5f)),
                 MinigameRenderHelpers.TextPrimary,
                 0.56f * Scale);
 
-            string badgeText = _isCircuitConnected ? "FLOW: LOCK" : $"SEG:{_pressurizedCount:00}";
-            MinigameRenderHelpers.DrawLeftText(
+            MinigameRenderHelpers.DrawRightText(
                 sb,
-                badgeText,
-                new Vector2(topStrip.Right - S(52), topStrip.Y + S(4)),
+                _cachedBadgeText,
+                new Vector2(topStrip.Right - S(8), topStrip.Y + S(4f)),
                 headerLedCol,
                 0.50f * Scale);
 
             // 2. Carcaça principal da matriz 7x7
-            Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (0.25f * (1f - 0.5f * Context.EffectiveSkillFactor));
+            Vector2 jitter = GetJitter(0.25f);
             var jitteredHousing = new Rectangle(
-                housingRect.X + (int)MathF.Round(jitter.X),
-                housingRect.Y + (int)MathF.Round(jitter.Y),
-                housingRect.Width,
-                housingRect.Height);
+                _housingRect.X + (int)MathF.Round(jitter.X),
+                _housingRect.Y + (int)MathF.Round(jitter.Y),
+                _housingRect.Width,
+                _housingRect.Height);
 
-            Color housingBorder = _isCircuitConnected ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.BorderSteel;
+            Color housingBorder = _isCircuitConnected
+                ? MinigameRenderHelpers.NominalGreen
+                : MinigameRenderHelpers.BorderSteel;
+
             MinigameRenderHelpers.DrawPanelBox(sb, jitteredHousing, MinigameRenderHelpers.RecessBg, housingBorder, 1);
-            DrawChassisCornerBolts(sb, jitteredHousing);
+            CableRenderHelpers.DrawSimpleCornerBolts(sb, jitteredHousing, Si(5), S(1.9f));
 
             // Moldura da grade 7x7
-            var gridFrame = new Rectangle(gridRect.X - 2, gridRect.Y - 2, gridRect.Width + 4, gridRect.Height + 4);
+            var gridFrame = new Rectangle(_gridRect.X - 2, _gridRect.Y - 2, _gridRect.Width + 4, _gridRect.Height + 4);
             MinigameRenderHelpers.DrawPanelBox(sb, gridFrame, new Color(8, 12, 16, 255), new Color(46, 60, 70, 255), 1);
 
             // 3. Flanges externos de Entrada (IN) e Saída do Reator (OUT)
-            DrawInletOutletManifolds(sb, gridRect);
+            DrawInletOutletManifolds(sb, _gridRect);
 
             // 4. Renderiza cada célula 7x7 e sua tubulação
             for (int i = 0; i < TotalCells; i++)
@@ -625,7 +718,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 flangeW,
                 flangeH);
 
-            Color activeCoolant = _isCircuitConnected ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry;
+            Color activeCoolant = _isCircuitConnected
+                ? MinigameRenderHelpers.NominalGreen
+                : MinigameRenderHelpers.CyanTelemetry;
+
             MinigameRenderHelpers.DrawPanelBox(sb, inRect, new Color(18, 36, 44, 255), activeCoolant, 1);
 
             // Duto de conexão da flange IN até a borda da grade
@@ -650,8 +746,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 flangeW,
                 flangeH);
 
-            Color outBorder = _isCircuitConnected ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert;
-            Color outFill = _isCircuitConnected ? new Color(20, 56, 38, 255) : new Color(36, 26, 20, 255);
+            Color outBorder = _isCircuitConnected
+                ? MinigameRenderHelpers.NominalGreen
+                : MinigameRenderHelpers.AmberAlert;
+            Color outFill = _isCircuitConnected
+                ? new Color(20, 56, 38, 255)
+                : new Color(36, 26, 20, 255);
+
             MinigameRenderHelpers.DrawPanelBox(sb, outRect, outFill, outBorder, 1);
 
             GUI.DrawRectangle(
@@ -664,7 +765,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 sb,
                 "OUT",
                 outRect.Center.ToVector2(),
-                _isCircuitConnected ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert,
+                outBorder,
                 0.42f * Scale);
         }
 
@@ -673,7 +774,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             Rectangle cell = _cellRects[index];
             bool locked = _isLocked[index];
             bool pressurized = _isPressurized[index];
-            bool hovered = !locked && !_isCircuitConnected && cell.Contains(mousePos);
+            bool hovered = !locked && !_isCircuitConnected && UiGeometry.ContainsPoint(cell, mousePos);
 
             // Fundo recuado da célula
             Color bgCol = locked
@@ -706,6 +807,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             Vector2 center = cell.Center.ToVector2();
             float halfSpan = cell.Width * 0.5f;
             float rotOffset = _visualAngleOffset[index];
+            bool isRotated = MathF.Abs(rotOffset) > 0.0001f;
 
             float outerThick = Math.Max(6f, cell.Width * 0.44f);
             float innerThick = Math.Max(3f, outerThick * 0.50f);
@@ -727,7 +829,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 ? coolantBase * flowWave
                 : new Color(16, 22, 28, 255);
 
-            // Desenha os 3 passes (carcaça externa, núcleo interno/fluido, flange de extremidade) para cada porta aberta
+            float flangeOffset = Math.Max(1f, halfSpan - flangeLen);
+
             for (int d = 0; d < 4; d++)
             {
                 byte dir = (byte)(1 << d);
@@ -736,24 +839,40 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                     continue;
                 }
 
-                // 0 = Up (-PI/2), 1 = Right (0), 2 = Down (+PI/2), 3 = Left (PI)
-                float baseAngle = d switch
+                float baseAngle;
+                Vector2 dirVec;
+                switch (d)
                 {
-                    0 => -MathHelper.PiOver2,
-                    1 => 0f,
-                    2 => MathHelper.PiOver2,
-                    _ => MathHelper.Pi
-                };
+                    case 0:
+                        baseAngle = -MathHelper.PiOver2;
+                        dirVec = isRotated ? default : new Vector2(0f, -1f);
+                        break;
+                    case 1:
+                        baseAngle = 0f;
+                        dirVec = isRotated ? default : new Vector2(1f, 0f);
+                        break;
+                    case 2:
+                        baseAngle = MathHelper.PiOver2;
+                        dirVec = isRotated ? default : new Vector2(0f, 1f);
+                        break;
+                    default:
+                        baseAngle = MathHelper.Pi;
+                        dirVec = isRotated ? default : new Vector2(-1f, 0f);
+                        break;
+                }
 
                 float angle = baseAngle + rotOffset;
-                Vector2 dirVec = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+                if (isRotated)
+                {
+                    dirVec = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
+                }
 
                 // Carcaça metálica do braço
                 DrawRotatedSegment(sb, center, angle, halfSpan, outerThick, casingColor);
                 DrawRotatedSegment(sb, center, angle, halfSpan, outerThick * 0.76f, casingHighlight * 0.35f);
 
                 // Flange na borda do segmento
-                Vector2 flangePos = center + dirVec * Math.Max(1f, halfSpan - flangeLen);
+                Vector2 flangePos = center + dirVec * flangeOffset;
                 DrawRotatedSegment(sb, flangePos, angle, flangeLen, flangeThick, casingHighlight);
 
                 // Canal interno (fluido refrigerante ou vazio)
@@ -802,33 +921,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 0f);
         }
 
-        private void DrawChassisCornerBolts(SpriteBatch sb, Rectangle boxRect)
-        {
-            if (_circleTex == null)
-            {
-                return;
-            }
-
-            int inset = Si(5);
-            float r = S(1.9f);
-            Color boltOuter = new Color(24, 30, 36, 255);
-            Color boltInner = new Color(72, 86, 98, 255);
-
-            Vector2[] corners =
-            {
-                new Vector2(boxRect.Left + inset, boxRect.Top + inset),
-                new Vector2(boxRect.Right - inset, boxRect.Top + inset),
-                new Vector2(boxRect.Left + inset, boxRect.Bottom - inset),
-                new Vector2(boxRect.Right - inset, boxRect.Bottom - inset)
-            };
-
-            for (int i = 0; i < corners.Length; i++)
-            {
-                DrawFilledCircle(sb, _circleTex, corners[i], r + 0.5f, boltOuter);
-                DrawFilledCircle(sb, _circleTex, corners[i], r, boltInner);
-            }
-        }
-
         private static void DrawFilledCircle(SpriteBatch sb, Texture2D circle, Vector2 center, float radius, Color color)
         {
             if (radius <= 0.1f)
@@ -836,8 +928,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 return;
             }
 
-            float diameter = radius * 2f;
-            float scale = diameter / circle.Width;
+            float scale = (radius * 2f) / circle.Width;
             sb.Draw(
                 circle,
                 center,
@@ -852,64 +943,43 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         private static void EnsureRenderTextures()
         {
-            GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd == null)
+            _pixelTex = SharedTextureCache.GetPixelTexture();
+            _circleTex = SharedTextureCache.GetCircleTexture(premultiplied: false);
+        }
+
+        private void EnsureLayout(Rectangle canvas)
+        {
+            float currentScale = Scale;
+            if (canvas == _lastLayoutCanvas && MathF.Abs(currentScale - _lastLayoutScale) < 0.0001f)
             {
                 return;
             }
 
-            if (_pixelTex == null || _pixelTex.IsDisposed)
-            {
-                _pixelTex = new Texture2D(gd, 1, 1);
-                _pixelTex.SetData(new[] { Color.White });
-            }
+            _lastLayoutCanvas = canvas;
+            _lastLayoutScale = currentScale;
 
-            if (_circleTex == null || _circleTex.IsDisposed)
-            {
-                const int size = 32;
-                _circleTex = new Texture2D(gd, size, size);
-                var data = new Color[size * size];
-                float center = (size - 1) * 0.5f;
-                float maxR = size * 0.5f - 1f;
-
-                for (int y = 0; y < size; y++)
-                {
-                    for (int x = 0; x < size; x++)
-                    {
-                        float dist = Vector2.Distance(new Vector2(x, y), new Vector2(center, center));
-                        float alpha = Math.Clamp(maxR - dist + 0.5f, 0f, 1f);
-                        data[y * size + x] = new Color((byte)255, (byte)255, (byte)255, (byte)(alpha * 255f));
-                    }
-                }
-
-                _circleTex.SetData(data);
-            }
-        }
-
-        private void GetLayout(Rectangle canvas, out Rectangle housingRect, out Rectangle gridRect)
-        {
             int padX = Si(8);
             int topOffset = Si(26);
             int bottomPad = Si(5);
 
-            housingRect = new Rectangle(
+            _housingRect = new Rectangle(
                 canvas.X + padX,
                 canvas.Y + topOffset,
-                canvas.Width - padX * 2,
+                Math.Max(0, canvas.Width - padX * 2),
                 Math.Max(Si(90), canvas.Height - topOffset - bottomPad));
 
             // Reserva espaço lateral para os coletores IN (esquerda) e OUT (direita)
             int flangeReserve = Si(24) * 2;
-            int availW = Math.Max(Si(70), housingRect.Width - flangeReserve);
-            int availH = Math.Max(Si(70), housingRect.Height - Si(8));
+            int availW = Math.Max(Si(70), _housingRect.Width - flangeReserve);
+            int availH = Math.Max(Si(70), _housingRect.Height - Si(8));
 
             int cellSize = Math.Max(Si(12), Math.Min(availW / GridSize, availH / GridSize));
             int gridW = cellSize * GridSize;
             int gridH = cellSize * GridSize;
 
-            int gridX = housingRect.Center.X - gridW / 2;
-            int gridY = housingRect.Center.Y - gridH / 2;
-            gridRect = new Rectangle(gridX, gridY, gridW, gridH);
+            int gridX = _housingRect.Center.X - gridW / 2;
+            int gridY = _housingRect.Center.Y - gridH / 2;
+            _gridRect = new Rectangle(gridX, gridY, gridW, gridH);
 
             for (int r = 0; r < GridSize; r++)
             {

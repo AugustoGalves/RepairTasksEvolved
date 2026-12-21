@@ -12,6 +12,9 @@ namespace RepairTasksEvolved.Core
         Failed = 2
     }
 
+    /// <summary>
+    /// Estado imutável compartilhado de uma sessão ativa de minigame de reparo.
+    /// </summary>
     public sealed class RepairSession
     {
         public Guid SessionId { get; }
@@ -41,8 +44,15 @@ namespace RepairTasksEvolved.Core
             Category = category;
             MinigameId = minigameId;
             RandomSeed = randomSeed;
-            EffectiveSkillFactor = effectiveSkillFactor;
-            InitialCondition = initialCondition;
+            EffectiveSkillFactor = float.IsFinite(effectiveSkillFactor)
+                ? Math.Clamp(
+                    effectiveSkillFactor,
+                    DifficultyCalculator.MinEffectiveSkillFactor,
+                    DifficultyCalculator.MaxEffectiveSkillFactor)
+                : DifficultyCalculator.BaseSkillFactor;
+            InitialCondition = (float.IsFinite(initialCondition) && initialCondition >= 0f)
+                ? initialCondition
+                : 0f;
             CreatedAtUtc = createdAtUtc;
         }
 

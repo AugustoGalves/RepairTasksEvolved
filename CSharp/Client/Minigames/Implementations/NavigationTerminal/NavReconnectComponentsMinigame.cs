@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Config;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 {
@@ -36,131 +37,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             public byte Kind; // 0 = fumaça leve, 1 = faísca vermelha, 2 = centelha verde
         }
 
-        private readonly struct VanillaSlice
-        {
-            public readonly Texture2D Texture;
-            public readonly Rectangle Source;
-            public readonly int Left;
-            public readonly int Top;
-            public readonly int Right;
-            public readonly int Bottom;
-
-            public bool IsValid =>
-                Texture != null
-                && !Texture.IsDisposed
-                && Source.Width > 0
-                && Source.Height > 0;
-
-            public VanillaSlice(
-                Texture2D texture,
-                Rectangle source,
-                int refW,
-                int refH,
-                int refLeft,
-                int refTop,
-                int refRight,
-                int refBottom)
-            {
-                Texture = texture;
-                Source = source;
-
-                if (source.Width <= 0 || source.Height <= 0 || refW <= 0 || refH <= 0)
-                {
-                    Left = Top = Right = Bottom = 0;
-                    return;
-                }
-
-                float sx = source.Width / (float)refW;
-                float sy = source.Height / (float)refH;
-
-                int l = (int)MathF.Round(refLeft * sx);
-                int r = (int)MathF.Round(refRight * sx);
-                int t = (int)MathF.Round(refTop * sy);
-                int b = (int)MathF.Round(refBottom * sy);
-
-                // Garante bordas válidas mesmo se um mod substituir o atlas.
-                if (l + r >= source.Width)
-                {
-                    int maxBorder = Math.Max(0, (source.Width - 1) / 2);
-                    l = Math.Min(l, maxBorder);
-                    r = Math.Min(r, maxBorder);
-                }
-                if (t + b >= source.Height)
-                {
-                    int maxBorder = Math.Max(0, (source.Height - 1) / 2);
-                    t = Math.Min(t, maxBorder);
-                    b = Math.Min(b, maxBorder);
-                }
-
-                Left = Math.Max(0, l);
-                Right = Math.Max(0, r);
-                Top = Math.Max(0, t);
-                Bottom = Math.Max(0, b);
-            }
-
-            public static VanillaSlice FromStyle(
-                GUIComponentStyle style,
-                int refW,
-                int refH,
-                int refLeft,
-                int refTop,
-                int refRight,
-                int refBottom,
-                GUIComponent.ComponentState state = GUIComponent.ComponentState.None)
-            {
-                Sprite sp = TryGetStyleSprite(style, state);
-                if (sp?.Texture == null || sp.Texture.IsDisposed)
-                {
-                    return default;
-                }
-                return new VanillaSlice(sp.Texture, sp.SourceRect, refW, refH, refLeft, refTop, refRight, refBottom);
-            }
-        }
-
-        private readonly struct VanillaUiAssets
-        {
-            public readonly VanillaSlice ProgressBarFrame;
-            public readonly VanillaSlice ProgressBarSlider;
-            public readonly Sprite HorizontalLine;
-
-            public VanillaUiAssets(
-                VanillaSlice progressBarFrame,
-                VanillaSlice progressBarSlider,
-                Sprite horizontalLine)
-            {
-                ProgressBarFrame = progressBarFrame;
-                ProgressBarSlider = progressBarSlider;
-                HorizontalLine = horizontalLine;
-            }
-
-            public bool IsAlive => ProgressBarFrame.IsValid && ProgressBarSlider.IsValid;
-
-            public static VanillaUiAssets Load()
-            {
-                GUIComponentStyle progressBar = GUIStyle.GetComponentStyle("DeviceProgressBar");
-
-                GUIComponentStyle pbFrame = null;
-                GUIComponentStyle pbSlider = null;
-                if (progressBar?.ChildStyles != null)
-                {
-                    progressBar.ChildStyles.TryGetValue(new Identifier("GUIFrame"), out pbFrame);
-                    progressBar.ChildStyles.TryGetValue(new Identifier("Slider"), out pbSlider);
-                }
-
-                // Medidas e borders de slice extraídos diretamente de Content/UI/style.xml.
-                return new VanillaUiAssets(
-                    // DeviceProgressBar: frame 120,404,134,67 slice="150,436,224,439"
-                    progressBarFrame: VanillaSlice.FromStyle(pbFrame, 134, 67, 30, 32, 30, 32),
-                    // DeviceProgressBar: slider 256,404,134,67 slice="286,436,360,439"
-                    progressBarSlider: VanillaSlice.FromStyle(pbSlider, 134, 67, 30, 32, 30, 32),
-                    horizontalLine: TryGetStyleSprite(GUIStyle.GetComponentStyle("HorizontalLine")));
-            }
-        }
-
         // Temperaturas e janelas eutéticas.
         private const float AmbientTempC = 25f;
-        private const float EutecticMinC = 183f;
-        private const float EutecticMaxC = 228f;
+        private const float EutecticMinC = ModBalanceConfig.Minigames.NavComponents.EutecticMinC;
+        private const float EutecticMaxC = ModBalanceConfig.Minigames.NavComponents.EutecticMaxC;
         private const float ThermalTripC = 290f;
         private const float GaugeMaxC = 295f;
 
@@ -182,9 +62,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private static int _boardTexH;
         private static int _boardBufIndex;
 
-        private static bool _uiLoaded;
-        private static VanillaUiAssets _ui;
-
         private readonly ChipUnit[] _chips = new ChipUnit[2];
         private readonly Rectangle[] _trayRects = new Rectangle[2];
         private readonly Rectangle[] _socketRects = new Rectangle[2];
@@ -192,6 +69,29 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private readonly Particle[] _particles = new Particle[MaxParticles];
         private int _activeParticleCount;
         private int _particleCursor;
+
+        // Buffers reutilizáveis do rasterizador SDF (evita 11 alocações de array por frame)
+        private readonly Vector2[] _sdfTrayC = new Vector2[2];
+        private readonly Vector2[] _sdfSockC = new Vector2[2];
+        private readonly Vector2[] _sdfChipC = new Vector2[2];
+        private readonly float[] _sdfChipCos = new float[2];
+        private readonly float[] _sdfChipSin = new float[2];
+        private readonly float[] _sdfChipLift = new float[2];
+        private readonly float[] _sdfBusStartX = new float[2];
+        private readonly float[] _sdfBusEndX = new float[2];
+        private readonly Vector2[] _sdfBadgeC = new Vector2[2];
+        private readonly int[] _sdfTurnDir = new int[2];
+        private readonly bool[] _sdfShowGhost = new bool[2];
+
+        // Strings localizadas em cache (evita lookups no TextManager durante Update)
+        private string _txtTempLbl = "TEMP";
+        private string _txtStatusDone = "JOINTS VERIFIED [OK]";
+        private string _txtStatusFail = "BOARD DAMAGED";
+        private string _txtOverheatBar = "TOO HOT!";
+        private string _txtReleaseBar = "RELEASE NOW!";
+        private string _txtStatusOverheat = "OVERHEAT!";
+        private string _txtStatusRelease = "EUTECTIC LOCK: RELEASE!";
+        private string _txtStatusIdle = "EUTECTIC: 183-228°C";
 
         private Rectangle _headerRect = Rectangle.Empty;
         private int _dividerY;
@@ -232,6 +132,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private string _gaugeAlertText = "";
         private string _transientMsg = "";
         private float _transientTimer;
+        private string _txtHint = "SCROLL/Q-E: ROTATE  •  HOLD: SOLDER";
+        private string _txtHintFine = "FINE HEAT (SHIFT)  •  183-228°C";
+        private string _txtLblReady = "READY";
+        private string _txtLblRotate = "ROTATE";
+        private string _txtLblOk = "OK";
+        private readonly string[] _notChipLabels = { "NOT U2", "NOT U1" };
+        private readonly int[] _socketTempInts = { int.MinValue, int.MinValue };
+        private readonly string[] _socketTempTexts = { "25°C", "25°C" };
+
+        // Cache de layout.
+        private Rectangle _lastLayoutCanvas = Rectangle.Empty;
+        private float _lastLayoutScale = -1f;
+        private readonly float[] _sdfTargetCos = new float[2];
+        private readonly float[] _sdfTargetSin = new float[2];
 
         // Cache de invalidação SDF.
         private bool _boardDirty = true;
@@ -332,7 +246,27 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             _lastTempInt = int.MinValue;
             _lastStateCode = -1;
+            _socketTempInts[0] = int.MinValue;
+            _socketTempInts[1] = int.MinValue;
+            _lastLayoutCanvas = Rectangle.Empty;
+            _lastLayoutScale = -1f;
             _boardDirty = true;
+
+            _txtTempLbl = T("rte.ui.nav_comp.temp_lbl", "TEMP");
+            _txtStatusDone = T("rte.ui.nav_comp.status_done", "JOINTS VERIFIED [OK]");
+            _txtStatusFail = T("rte.ui.nav_comp.status_fail", "BOARD DAMAGED");
+            _txtOverheatBar = T("rte.ui.nav_comp.overheat_bar", "TOO HOT!");
+            _txtReleaseBar = T("rte.ui.nav_comp.release_bar", "RELEASE NOW!");
+            _txtStatusOverheat = T("rte.ui.nav_comp.status_overheat", "OVERHEAT!");
+            _txtStatusRelease = T("rte.ui.nav_comp.status_release", "EUTECTIC LOCK: RELEASE!");
+            _txtStatusIdle = T("rte.ui.nav_comp.status", "EUTECTIC: 183-228°C");
+            _txtHint = T("rte.ui.nav_comp.hint", "SCROLL/Q-E: ROTATE  •  HOLD: SOLDER");
+            _txtHintFine = T("rte.ui.nav_comp.hint_fine", "FINE HEAT (SHIFT)  •  183-228°C");
+            _txtLblReady = T("rte.ui.nav_comp.lbl_ready", "READY");
+            _txtLblRotate = T("rte.ui.nav_comp.lbl_rotate", "ROTATE");
+            _txtLblOk = T("rte.ui.nav_comp.ok", "OK");
+            _notChipLabels[0] = Tf("rte.ui.nav_comp.not_chip", "NOT U{0}", 2);
+            _notChipLabels[1] = Tf("rte.ui.nav_comp.not_chip", "NOT U{0}", 1);
 
             UpdateReadoutCaches();
         }
@@ -763,12 +697,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
         }
 
-        private static bool IsFineMode()
-        {
-            KeyboardState ks = Keyboard.GetState();
-            return ks.IsKeyDown(Keys.LeftShift) || ks.IsKeyDown(Keys.RightShift);
-        }
-
         private float GetActiveTemperature()
         {
             if (_solderingChip >= 0) return _chips[_solderingChip].TemperatureC;
@@ -791,27 +719,27 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             _lastTempInt = tempInt;
             _lastStateCode = stateCode;
-            _tempLeftText = $"{T("rte.ui.nav_comp.temp_lbl", "TEMP")}: {tempInt}°C";
+            _tempLeftText = $"{_txtTempLbl}: {tempInt}°C";
 
             // Sem redundância no estado ocioso (o rodapé externo já mostra a faixa eutética).
             _gaugeAlertText = stateCode switch
             {
-                5 => T("rte.ui.nav_comp.status_done", "JOINTS VERIFIED [OK]"),
-                4 => T("rte.ui.nav_comp.status_fail", "BOARD DAMAGED"),
+                5 => _txtStatusDone,
+                4 => _txtStatusFail,
                 3 => _transientMsg,
-                2 => T("rte.ui.nav_comp.overheat_bar", "TOO HOT!"),
-                1 => T("rte.ui.nav_comp.release_bar", "RELEASE NOW!"),
+                2 => _txtOverheatBar,
+                1 => _txtReleaseBar,
                 _ => ""
             };
 
             StatusReadout = stateCode switch
             {
-                5 => T("rte.ui.nav_comp.status_done", "JOINTS VERIFIED [OK]"),
-                4 => T("rte.ui.nav_comp.status_fail", "BOARD DAMAGED"),
+                5 => _txtStatusDone,
+                4 => _txtStatusFail,
                 3 => _transientMsg,
-                2 => T("rte.ui.nav_comp.status_overheat", "OVERHEAT!"),
-                1 => T("rte.ui.nav_comp.status_release", "EUTECTIC LOCK: RELEASE!"),
-                _ => T("rte.ui.nav_comp.status", "EUTECTIC: 183-228°C")
+                2 => _txtStatusOverheat,
+                1 => _txtStatusRelease,
+                _ => _txtStatusIdle
             };
         }
 
@@ -878,7 +806,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         {
             _lastCanvasRect = canvasRect;
             UpdateLayout(canvasRect);
-            EnsureVanillaAssets();
 
             Vector2 shake = Vector2.Zero;
             if (_shakeTimer > 0f)
@@ -903,7 +830,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             DrawHeaderStrip(sb, sxOff, syOff);
 
             // 2. Área principal transparente (bandejas finas, barramentos, soquetes, chips, partículas e ferro).
-            Rectangle drawInner = OffsetRect(_boardInner, sxOff, syOff);
+            Rectangle drawInner = UiGeometry.OffsetRect(_boardInner, sxOff, syOff);
             if (drawInner.Width >= MinTexSize && drawInner.Height >= MinTexSize)
             {
                 DrawBoardTexture(sb, drawInner);
@@ -942,12 +869,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         private void DrawHeaderStrip(SpriteBatch sb, int sxOff, int syOff)
         {
-            Rectangle hRect = OffsetRect(_headerRect, sxOff, syOff);
+            Rectangle hRect = UiGeometry.OffsetRect(_headerRect, sxOff, syOff);
             float hintScale = Math.Clamp(0.66f * Scale, 0.54f * Scale, 0.78f * Scale);
             bool fineMode = _solderingChip >= 0 && IsFineMode();
-            string hint = fineMode
-                ? T("rte.ui.nav_comp.hint_fine", "FINE HEAT (SHIFT)  •  183-228°C")
-                : T("rte.ui.nav_comp.hint", "SCROLL/Q-E: ROTATE  •  HOLD: SOLDER");
+            string hint = fineMode ? _txtHintFine : _txtHint;
 
             MinigameRenderHelpers.DrawLeftText(
                 sb,
@@ -959,9 +884,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             // Linha divisória fina e discreta sob o cabeçalho.
             int sepY = _dividerY + syOff;
             Rectangle sepRect = new Rectangle(_contentX + sxOff, sepY, _contentW, 1);
-            if (IsSpriteValid(_ui.HorizontalLine))
+            Sprite? hLine = MinigameRenderHelpers.GetStyleSprite("HorizontalLine");
+            if (hLine?.Texture != null && !hLine.Texture.IsDisposed && hLine.SourceRect.Width > 0 && hLine.SourceRect.Height > 0)
             {
-                sb.Draw(_ui.HorizontalLine.Texture, new Rectangle(sepRect.X, sepRect.Y, sepRect.Width, 2), _ui.HorizontalLine.SourceRect, new Color(130, 138, 130, 82));
+                sb.Draw(hLine.Texture, new Rectangle(sepRect.X, sepRect.Y, sepRect.Width, 2), hLine.SourceRect, new Color(130, 138, 130, 82));
             }
             else
             {
@@ -976,33 +902,44 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             for (int i = 0; i < 2; i++)
             {
                 ChipUnit chip = _chips[i];
-                Rectangle lblRect = OffsetRect(_socketLabelRects[i], sxOff, syOff);
+                Rectangle lblRect = UiGeometry.OffsetRect(_socketLabelRects[i], sxOff, syOff);
 
                 string sText;
                 Color sCol;
 
                 if (chip.Soldered)
                 {
-                    sText = "OK";
+                    sText = _txtLblOk;
                     sCol = VanSage;
                 }
                 else if ((_wrongSocketIdx == i && _wrongSocketFlashTimer > 0f) || _wrongHoverIdx == i)
                 {
-                    sText = $"NOT U{2 - i}";
+                    sText = _notChipLabels[i];
                     sCol = VanBrick;
                 }
                 else if (chip.Seated)
                 {
                     if (chip.CurrentOrientation == chip.TargetOrientation)
                     {
-                        sText = _solderingChip == i
-                            ? $"{(int)MathF.Round(chip.TemperatureC)}°C"
-                            : T("rte.ui.nav_comp.lbl_ready", "READY");
+                        if (_solderingChip == i)
+                        {
+                            int tInt = (int)MathF.Round(chip.TemperatureC);
+                            if (tInt != _socketTempInts[i])
+                            {
+                                _socketTempInts[i] = tInt;
+                                _socketTempTexts[i] = $"{tInt}°C";
+                            }
+                            sText = _socketTempTexts[i];
+                        }
+                        else
+                        {
+                            sText = _txtLblReady;
+                        }
                         sCol = chip.TemperatureC > EutecticMaxC ? VanBrick : VanSage;
                     }
                     else
                     {
-                        sText = T("rte.ui.nav_comp.lbl_rotate", "ROTATE");
+                        sText = _txtLblRotate;
                         sCol = VanAmber;
                     }
                 }
@@ -1023,9 +960,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         private void DrawThermalGauge(SpriteBatch sb, int sxOff, int syOff)
         {
-            Rectangle lblRect = OffsetRect(_gaugeLabelRect, sxOff, syOff);
-            Rectangle trkRect = OffsetRect(_gaugeTrackRect, sxOff, syOff);
-            Rectangle sclRect = OffsetRect(_gaugeScaleRect, sxOff, syOff);
+            Rectangle lblRect = UiGeometry.OffsetRect(_gaugeLabelRect, sxOff, syOff);
+            Rectangle trkRect = UiGeometry.OffsetRect(_gaugeTrackRect, sxOff, syOff);
+            Rectangle sclRect = UiGeometry.OffsetRect(_gaugeScaleRect, sxOff, syOff);
             if (trkRect.Width <= 4 || trkRect.Height <= 4) return;
 
             float activeTemp = GetActiveTemperature();
@@ -1107,20 +1044,23 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         {
             if (dest.Width <= 0 || dest.Height <= 0) return;
 
-            if (_ui.ProgressBarFrame.IsValid && _ui.ProgressBarSlider.IsValid)
+            if (MinigameRenderHelpers.TryGetDeviceProgressBarSprites(out UISprite? frameUi, out UISprite? sliderUi))
             {
                 // Moldura nativa DeviceProgressBar (GUIFrame).
-                DrawSlice(sb, _ui.ProgressBarFrame, dest, frameTint, 1f);
+                MinigameRenderHelpers.DrawHorizontalClippedDeviceBarSprite(sb, frameUi!, dest, dest.X, dest.Right, frameTint);
 
                 // Zonas de referência sutis usando o próprio Slider vanilla.
-                DrawSliceRange(sb, _ui.ProgressBarSlider, dest, minWinNorm, maxWinNorm, VanSage * 0.30f, 1f);
-                DrawSliceRange(sb, _ui.ProgressBarSlider, dest, maxWinNorm, 1f, VanBrick * 0.24f, 1f);
+                int winX0 = dest.X + (int)MathF.Floor(dest.Width * Math.Clamp(minWinNorm, 0f, 1f));
+                int winX1 = dest.X + (int)MathF.Ceiling(dest.Width * Math.Clamp(maxWinNorm, 0f, 1f));
+                MinigameRenderHelpers.DrawHorizontalClippedDeviceBarSprite(sb, sliderUi!, dest, winX0, winX1, VanSage * 0.30f);
+                MinigameRenderHelpers.DrawHorizontalClippedDeviceBarSprite(sb, sliderUi!, dest, winX1, dest.Right, VanBrick * 0.24f);
 
                 // Preenchimento ativo recortado horizontalmente até fillNorm.
                 float clamped = Math.Clamp(fillNorm, 0f, 1f);
                 if (clamped > 0.004f)
                 {
-                    DrawSliceRange(sb, _ui.ProgressBarSlider, dest, 0f, clamped, fillColor, 1f);
+                    int fillX1 = dest.X + (int)MathF.Ceiling(dest.Width * clamped);
+                    MinigameRenderHelpers.DrawHorizontalClippedDeviceBarSprite(sb, sliderUi!, dest, dest.X, fillX1, fillColor);
                 }
 
                 // Marcadores finos nas fronteiras eutéticas (183°C / 228°C).
@@ -1158,160 +1098,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
         }
 
-        private static void DrawSlice(SpriteBatch sb, VanillaSlice slice, Rectangle dest, Color color, float maxBorderScale)
-        {
-            DrawSliceRange(sb, slice, dest, 0f, 1f, color, maxBorderScale);
-        }
-
-        private static void DrawSliceRange(
-            SpriteBatch sb,
-            VanillaSlice slice,
-            Rectangle dest,
-            float startNorm,
-            float endNorm,
-            Color color,
-            float maxBorderScale)
-        {
-            if (!slice.IsValid || dest.Width <= 0 || dest.Height <= 0) return;
-
-            float sN = Math.Clamp(startNorm, 0f, 1f);
-            float eN = Math.Clamp(endNorm, 0f, 1f);
-            if (eN <= sN) return;
-
-            int clipLeft = dest.X + (int)MathF.Floor(dest.Width * sN);
-            int clipRight = dest.X + (int)MathF.Ceiling(dest.Width * eN);
-            clipLeft = Math.Clamp(clipLeft, dest.X, dest.Right);
-            clipRight = Math.Clamp(clipRight, dest.X, dest.Right);
-            if (clipRight <= clipLeft) return;
-
-            float fitX = dest.Width / MathF.Max(1f, slice.Left + slice.Right);
-            float fitY = dest.Height / MathF.Max(1f, slice.Top + slice.Bottom);
-            float fitH = dest.Height / MathF.Max(1f, slice.Source.Height);
-            float borderScale = MathF.Min(maxBorderScale, MathF.Min(fitH, MathF.Min(fitX, fitY)));
-            borderScale = MathF.Max(0f, borderScale);
-
-            int dL = (int)MathF.Round(slice.Left * borderScale);
-            int dR = (int)MathF.Round(slice.Right * borderScale);
-            int dT = (int)MathF.Round(slice.Top * borderScale);
-            int dB = (int)MathF.Round(slice.Bottom * borderScale);
-
-            if (dL + dR > dest.Width)
-            {
-                dL = dest.Width / 2;
-                dR = dest.Width - dL;
-            }
-            if (dT + dB > dest.Height)
-            {
-                dT = dest.Height / 2;
-                dB = dest.Height - dT;
-            }
-
-            int dMidW = dest.Width - dL - dR;
-            int dMidH = dest.Height - dT - dB;
-
-            int sMidW = slice.Source.Width - slice.Left - slice.Right;
-            int sMidH = slice.Source.Height - slice.Top - slice.Bottom;
-
-            int sx0 = slice.Source.X;
-            int sx1 = sx0 + slice.Left;
-            int sx2 = sx1 + sMidW;
-            int sy0 = slice.Source.Y;
-            int sy1 = sy0 + slice.Top;
-            int sy2 = sy1 + sMidH;
-
-            int dx0 = dest.X;
-            int dx1 = dx0 + dL;
-            int dx2 = dx1 + dMidW;
-            int dy0 = dest.Y;
-            int dy1 = dy0 + dT;
-            int dy2 = dy1 + dMidH;
-
-            // Linha superior.
-            DrawClippedQuad(sb, slice.Texture, new Rectangle(dx0, dy0, dL, dT), new Rectangle(sx0, sy0, slice.Left, slice.Top), clipLeft, clipRight, color);
-            DrawClippedQuad(sb, slice.Texture, new Rectangle(dx1, dy0, dMidW, dT), new Rectangle(sx1, sy0, sMidW, slice.Top), clipLeft, clipRight, color);
-            DrawClippedQuad(sb, slice.Texture, new Rectangle(dx2, dy0, dR, dT), new Rectangle(sx2, sy0, slice.Right, slice.Top), clipLeft, clipRight, color);
-
-            // Linha central.
-            DrawClippedQuad(sb, slice.Texture, new Rectangle(dx0, dy1, dL, dMidH), new Rectangle(sx0, sy1, slice.Left, sMidH), clipLeft, clipRight, color);
-            DrawClippedQuad(sb, slice.Texture, new Rectangle(dx1, dy1, dMidW, dMidH), new Rectangle(sx1, sy1, sMidW, sMidH), clipLeft, clipRight, color);
-            DrawClippedQuad(sb, slice.Texture, new Rectangle(dx2, dy1, dR, dMidH), new Rectangle(sx2, sy1, slice.Right, sMidH), clipLeft, clipRight, color);
-
-            // Linha inferior.
-            DrawClippedQuad(sb, slice.Texture, new Rectangle(dx0, dy2, dL, dB), new Rectangle(sx0, sy2, slice.Left, slice.Bottom), clipLeft, clipRight, color);
-            DrawClippedQuad(sb, slice.Texture, new Rectangle(dx1, dy2, dMidW, dB), new Rectangle(sx1, sy2, sMidW, slice.Bottom), clipLeft, clipRight, color);
-            DrawClippedQuad(sb, slice.Texture, new Rectangle(dx2, dy2, dR, dB), new Rectangle(sx2, sy2, slice.Right, slice.Bottom), clipLeft, clipRight, color);
-        }
-
-        private static void DrawClippedQuad(
-            SpriteBatch sb,
-            Texture2D tex,
-            Rectangle dst,
-            Rectangle src,
-            int clipLeft,
-            int clipRight,
-            Color color)
-        {
-            if (dst.Width <= 0 || dst.Height <= 0 || src.Width <= 0 || src.Height <= 0) return;
-
-            int qLeft = Math.Max(dst.X, clipLeft);
-            int qRight = Math.Min(dst.Right, clipRight);
-            int qw = qRight - qLeft;
-            if (qw <= 0) return;
-
-            if (qLeft == dst.X && qRight == dst.Right)
-            {
-                sb.Draw(tex, dst, src, color);
-                return;
-            }
-
-            float u0 = (qLeft - dst.X) / (float)dst.Width;
-            float u1 = (qRight - dst.X) / (float)dst.Width;
-            int sx = src.X + (int)MathF.Floor(src.Width * u0);
-            int sw = Math.Max(1, (int)MathF.Ceiling(src.Width * (u1 - u0)));
-            if (sx + sw > src.Right) sw = src.Right - sx;
-            if (sw <= 0) return;
-
-            sb.Draw(tex, new Rectangle(qLeft, dst.Y, qw, dst.Height), new Rectangle(sx, src.Y, sw, src.Height), color);
-        }
-
-        private static bool IsSpriteValid(Sprite sprite)
-            => sprite?.Texture != null && !sprite.Texture.IsDisposed && sprite.SourceRect.Width > 0 && sprite.SourceRect.Height > 0;
-
-        private static Sprite TryGetStyleSprite(
-            GUIComponentStyle style,
-            GUIComponent.ComponentState state = GUIComponent.ComponentState.None)
-        {
-            if (style == null) return null;
-
-            if (style.Sprites != null
-                && style.Sprites.TryGetValue(state, out var list)
-                && list != null
-                && list.Count > 0)
-            {
-                Sprite stateSprite = UnwrapSprite(list[0]);
-                if (stateSprite != null) return stateSprite;
-            }
-
-            return UnwrapSprite(style.GetDefaultSprite());
-        }
-
-        private static Sprite UnwrapSprite(object candidate)
-        {
-            if (candidate is Sprite direct) return direct;
-            if (candidate is UISprite uiSprite) return uiSprite.Sprite;
-            return null;
-        }
-
-        private static void EnsureVanillaAssets()
-        {
-            if (_uiLoaded && _ui.IsAlive) return;
-            _ui = VanillaUiAssets.Load();
-            _uiLoaded = true;
-        }
-
-        private static Rectangle OffsetRect(Rectangle rect, int dx, int dy)
-            => new Rectangle(rect.X + dx, rect.Y + dy, rect.Width, rect.Height);
-
         private static void DrawFlatCenteredText(SpriteBatch sb, string text, Vector2 center, Color color, float scale)
         {
             Vector2 snapped = new Vector2((int)MathF.Round(center.X), (int)MathF.Round(center.Y));
@@ -1335,9 +1121,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 | (_draggingChip >= 0 ? 16 : 0)
                 | (_solderingChip >= 0 ? 32 : 0)
                 | (_wrongSocketFlashTimer > 0f ? 64 : 0)
-                | (_tipOnSocket ? 256 : 0)
-                | (_rotateHintTimer > 0f ? 512 : 0)
-                | (_isEnding ? 1024 : 0);
+                | (_tipOnSocket ? 128 : 0)
+                | (_rotateHintTimer > 0f ? 256 : 0)
+                | (_isEnding ? 512 : 0);
 
             int hoverHash = (_hoveredChip + 2) * 100 + (_wrongHoverIdx + 2) * 10 + (_draggingChip + 2);
             bool animated = _activeParticleCount > 0
@@ -1369,7 +1155,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 || Vector2.DistanceSquared(_chips[0].LocalOffset, _lastRenderOffset0) > 0.08f
                 || Vector2.DistanceSquared(_chips[1].LocalOffset, _lastRenderOffset1) > 0.08f
                 || (_solderingChip >= 0 && Vector2.DistanceSquared(_currentTipOffset, _lastRenderTipOffset) > 0.08f)
-                || (animated && MathF.Abs(_elapsed - _lastRenderAnimTime) >= 0.016f);
+                || (animated && MathF.Abs(_elapsed - _lastRenderAnimTime) >= 0.033f);
 
             if (needsRedraw)
             {
@@ -1398,6 +1184,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
 
             sb.Draw(_boardTextures[_boardBufIndex], destRect, Color.White);
+        }
+
+        internal static void DisposeStaticTextures()
+        {
+            if (_boardTextures[0] != null && !_boardTextures[0].IsDisposed) _boardTextures[0].Dispose();
+            if (_boardTextures[1] != null && !_boardTextures[1].IsDisposed) _boardTextures[1].Dispose();
+            _boardTextures[0] = null!;
+            _boardTextures[1] = null!;
+            _boardDevice = null!;
+            _boardPixels = null!;
+            _boardTexW = 0;
+            _boardTexH = 0;
         }
 
         private static bool EnsureBoardTextures(GraphicsDevice gd, int texW, int texH)
@@ -1430,16 +1228,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             float sy = h / MathF.Max(1f, _boardInner.Height);
             float sAvg = 0.5f * (sx + sy);
 
-            Vector2[] trayC = new Vector2[2];
-            Vector2[] sockC = new Vector2[2];
-            Vector2[] chipC = new Vector2[2];
-            float[] chipCos = new float[2];
-            float[] chipSin = new float[2];
-            float[] chipLift = new float[2];
-            float[] busStartX = new float[2];
-            float[] busEndX = new float[2];
-            Vector2[] badgeC = new Vector2[2];
-            int[] turnDir = new int[2];
+            Vector2[] trayC = _sdfTrayC;
+            Vector2[] sockC = _sdfSockC;
+            Vector2[] chipC = _sdfChipC;
+            float[] chipCos = _sdfChipCos;
+            float[] chipSin = _sdfChipSin;
+            float[] chipLift = _sdfChipLift;
+            float[] busStartX = _sdfBusStartX;
+            float[] busEndX = _sdfBusEndX;
+            Vector2[] badgeC = _sdfBadgeC;
+            int[] turnDir = _sdfTurnDir;
 
             float halfSlot = _slotSize * 0.5f * sAvg;
             float sockHalf = halfSlot + 2.5f * sAvg;
@@ -1466,7 +1264,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             Vector2 rotTriA = rotBaseC + rotNrm * (badgeR * 0.24f);
             Vector2 rotTriB = rotBaseC - rotNrm * (badgeR * 0.24f);
 
-            bool[] showGhost = new bool[2];
+            bool[] showGhost = _sdfShowGhost;
+            showGhost[0] = false;
+            showGhost[1] = false;
             float previewDist = GetSnapDistance() * 1.45f;
 
             for (int i = 0; i < 2; i++)
@@ -1480,6 +1280,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 chipC[i] = LocalToTex(chipLocal, sx, sy);
                 chipCos[i] = MathF.Cos(_chips[i].VisualAngleRad);
                 chipSin[i] = MathF.Sin(_chips[i].VisualAngleRad);
+                float tAng = _chips[i].TargetOrientation * MathHelper.PiOver2;
+                _sdfTargetCos[i] = MathF.Cos(tAng);
+                _sdfTargetSin[i] = MathF.Sin(tAng);
                 chipLift[i] = _draggingChip == i ? 1f : 0f;
 
                 busStartX[i] = trayC[i].X + sockHalf + 7f * sAvg;
@@ -1501,11 +1304,28 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             int chipBack = _draggingChip == 0 ? 1 : 0;
             int chipFront = 1 - chipBack;
             float chipBoxLimit = halfSlot + 16f * sAvg;
+            float sockBoxLimit = sockHalf + 11f * sAvg;
+            float trayBoxLimit = sockHalf + 2.5f;
+            float busBoxLimit = badgeR + 2.5f;
+            bool hasParticles = _activeParticleCount > 0;
+            bool hasIron = _solderingChip >= 0;
 
             for (int py = 0; py < h; py++)
             {
                 float y = py + 0.5f;
                 int rowOffset = py * w;
+
+                bool rowRow0 = MathF.Abs(y - trayC[0].Y) <= sockBoxLimit || MathF.Abs(y - sockC[0].Y) <= sockBoxLimit || MathF.Abs(y - trayC[0].Y) <= busBoxLimit;
+                bool rowRow1 = MathF.Abs(y - trayC[1].Y) <= sockBoxLimit || MathF.Abs(y - sockC[1].Y) <= sockBoxLimit || MathF.Abs(y - trayC[1].Y) <= busBoxLimit;
+                bool rowChip0 = MathF.Abs(y - chipC[0].Y) <= chipBoxLimit;
+                bool rowChip1 = MathF.Abs(y - chipC[1].Y) <= chipBoxLimit;
+                bool rowIron = hasIron && (y - tipTex.Y) > -40f * sAvg && (y - tipTex.Y) < 12f * sAvg;
+
+                if (!rowRow0 && !rowRow1 && !rowChip0 && !rowChip1 && !rowIron && !hasParticles)
+                {
+                    Array.Clear(_boardPixels, rowOffset, w);
+                    continue;
+                }
 
                 for (int px = 0; px < w; px++)
                 {
@@ -1520,8 +1340,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     // 1. Trilha fina entre bandeja e soquete + badge circular discreto.
                     for (int i = 0; i < 2; i++)
                     {
+                        if ((i == 0 && !rowRow0) || (i == 1 && !rowRow1)) continue;
                         float by = trayC[i].Y;
-                        if (MathF.Abs(y - by) <= badgeR + 2.5f && x >= busStartX[i] - 2f && x <= busEndX[i] + 2f)
+                        if (MathF.Abs(y - by) <= busBoxLimit && x >= busStartX[i] - 2f && x <= busEndX[i] + 2f)
                         {
                             ChipUnit chip = _chips[i];
                             bool draggingThis = _draggingChip == i;
@@ -1564,9 +1385,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     // 2. Bandeja minimalista: contorno fino de 1px no padrão vanilla.
                     for (int i = 0; i < 2; i++)
                     {
+                        if ((i == 0 && !rowRow0) || (i == 1 && !rowRow1)) continue;
                         float ldx = x - trayC[i].X;
                         float ldy = y - trayC[i].Y;
-                        if (MathF.Abs(ldx) <= sockHalf + 2.5f && MathF.Abs(ldy) <= sockHalf + 2.5f)
+                        if (MathF.Abs(ldx) <= trayBoxLimit && MathF.Abs(ldy) <= trayBoxLimit)
                         {
                             bool hov = _hoveredChip == i && !_chips[i].Seated;
                             float bd = BoxSdf(ldx, ldy, sockHalf, sockHalf, 1.5f * sAvg);
@@ -1579,14 +1401,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     // 3. Soquetes dessaturados com 16 pads + barra-chave do Pino 1 + prévia fantasma.
                     for (int i = 0; i < 2; i++)
                     {
+                        if ((i == 0 && !rowRow0) || (i == 1 && !rowRow1)) continue;
                         float ldx = x - sockC[i].X;
                         float ldy = y - sockC[i].Y;
-                        if (MathF.Abs(ldx) <= sockHalf + 11f * sAvg && MathF.Abs(ldy) <= sockHalf + 11f * sAvg)
+                        if (MathF.Abs(ldx) <= sockBoxLimit && MathF.Abs(ldy) <= sockBoxLimit)
                         {
                             DrawSocketPixel(
                                 ref pr, ref pg, ref pb, ref pa,
                                 i, ldx, ldy, sockHalf, bodyHalf,
                                 padInner, padOuter, pinPitch, pinHalfW, keyHalfW,
+                                chipCos[i], chipSin[i], _sdfTargetCos[i], _sdfTargetSin[i],
                                 showGhost[i], pulse, sAvg);
                         }
                     }
@@ -1595,6 +1419,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     for (int pass = 0; pass < 2; pass++)
                     {
                         int ci = pass == 0 ? chipBack : chipFront;
+                        if ((ci == 0 && !rowChip0) || (ci == 1 && !rowChip1)) continue;
                         float cdx = x - chipC[ci].X;
                         float cdy = y - chipC[ci].Y;
                         if (MathF.Abs(cdx) <= chipBoxLimit && MathF.Abs(cdy) <= chipBoxLimit)
@@ -1607,7 +1432,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     }
 
                     // 5. Partículas discretas (pouca fumaça translúcida + faíscas limpas).
-                    if (_activeParticleCount > 0)
+                    if (hasParticles)
                     {
                         for (int pi = 0; pi < MaxParticles; pi++)
                         {
@@ -1640,11 +1465,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     }
 
                     // 6. Ferro de solda proporcional aos chips maiores.
-                    if (_solderingChip >= 0)
+                    if (rowIron)
                     {
                         float tdx = x - tipTex.X;
                         float tdy = y - tipTex.Y;
-                        if (tdx > -12f * sAvg && tdx < 34f * sAvg && tdy > -40f * sAvg && tdy < 12f * sAvg)
+                        if (tdx > -12f * sAvg && tdx < 34f * sAvg)
                         {
                             float dTip = MathF.Sqrt(tdx * tdx + tdy * tdy);
                             float activeT = _chips[_solderingChip].TemperatureC;
@@ -1793,6 +1618,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             float pinPitch,
             float pinHalfW,
             float keyHalfW,
+            float chipCos,
+            float chipSin,
+            float targetCos,
+            float targetSin,
             bool showGhost,
             float pulse,
             float sAvg)
@@ -1840,10 +1669,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             // Prévia fantasma da orientação do chip quando arrastando perto do soquete.
             if (showGhost && !wrongState)
             {
-                float cCos = MathF.Cos(chip.VisualAngleRad);
-                float cSin = MathF.Sin(chip.VisualAngleRad);
-                float glx = dx * cCos + dy * cSin;
-                float gly = -dx * cSin + dy * cCos;
+                float glx = dx * chipCos + dy * chipSin;
+                float gly = -dx * chipSin + dy * chipCos;
                 float gd = MathF.Abs(BoxSdf(glx, gly, bodyHalf, bodyHalf, 2.8f * sAvg));
                 Vector3 gCol = aligned ? SdfSage : SdfAmber;
                 BlendOver(ref pr, ref pg, ref pb, ref pa, gCol.X, gCol.Y, gCol.Z, Smooth(1.2f * sAvg, 0.25f, gd) * 0.48f);
@@ -1867,11 +1694,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             BlendOver(ref pr, ref pg, ref pb, ref pa, borderCol.X, borderCol.Y, borderCol.Z, Smooth(borderThickness, 0.22f, MathF.Abs(bd)) * borderAlpha);
 
             // Barra-chave externa larga do soquete (sempre visível mesmo com o chip encaixado).
-            float tAng = chip.TargetOrientation * MathHelper.PiOver2;
-            float tCos = MathF.Cos(tAng);
-            float tSin = MathF.Sin(tAng);
-            float lx = dx * tCos + dy * tSin;
-            float ly = -dx * tSin + dy * tCos;
+            float lx = dx * targetCos + dy * targetSin;
+            float ly = -dx * targetSin + dy * targetCos;
 
             float keyBarY = -(sockHalf + 2.6f * sAvg);
             float keyBarD = BoxSdf(lx, ly - keyBarY, keyHalfW, 2.0f * sAvg, 1.0f * sAvg);
@@ -2136,7 +1960,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         private void UpdateLayout(Rectangle canvas)
         {
-            if (canvas == Rectangle.Empty) return;
+            if (canvas == Rectangle.Empty ||
+                (canvas == _lastLayoutCanvas && MathF.Abs(Scale - _lastLayoutScale) < 0.001f))
+            {
+                return;
+            }
+
+            _lastLayoutCanvas = canvas;
+            _lastLayoutScale = Scale;
 
             int padX = Math.Clamp(Si(12), 8, 20);
             int padTop = Math.Clamp(Si(4), 3, 8);

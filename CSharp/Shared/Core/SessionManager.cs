@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using RepairTasksEvolved.Minigames;
 
 namespace RepairTasksEvolved.Core
@@ -65,7 +64,14 @@ namespace RepairTasksEvolved.Core
 
         public bool TryRegister(RepairSession session)
         {
-            if (_byItemId.ContainsKey(session.ItemEntityId) || _byCharacterId.ContainsKey(session.CharacterEntityId))
+            if (session == null)
+            {
+                return false;
+            }
+
+            if (_bySessionId.ContainsKey(session.SessionId) ||
+                _byItemId.ContainsKey(session.ItemEntityId) ||
+                _byCharacterId.ContainsKey(session.CharacterEntityId))
             {
                 return false;
             }
@@ -84,12 +90,33 @@ namespace RepairTasksEvolved.Core
             }
 
             _bySessionId.Remove(sessionId);
-            _byItemId.Remove(removed.ItemEntityId);
-            _byCharacterId.Remove(removed.CharacterEntityId);
+
+            if (_byItemId.TryGetValue(removed.ItemEntityId, out Guid itemSessionId) && itemSessionId == sessionId)
+            {
+                _byItemId.Remove(removed.ItemEntityId);
+            }
+
+            if (_byCharacterId.TryGetValue(removed.CharacterEntityId, out Guid charSessionId) && charSessionId == sessionId)
+            {
+                _byCharacterId.Remove(removed.CharacterEntityId);
+            }
+
             return true;
         }
 
-        public IReadOnlyList<RepairSession> GetSnapshot() => _bySessionId.Values.ToList();
+        public void CopyActiveSessionsTo(List<RepairSession> destination)
+        {
+            if (destination == null)
+            {
+                return;
+            }
+
+            destination.Clear();
+            foreach (RepairSession session in _bySessionId.Values)
+            {
+                destination.Add(session);
+            }
+        }
 
         public void Clear()
         {
@@ -97,6 +124,7 @@ namespace RepairTasksEvolved.Core
             _byItemId.Clear();
             _byCharacterId.Clear();
             _persistedSelections.Clear();
+            _keysScratch.Clear();
         }
     }
 }

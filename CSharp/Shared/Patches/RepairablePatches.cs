@@ -1,3 +1,4 @@
+using System;
 using Barotrauma;
 using Barotrauma.Items.Components;
 using HarmonyLib;
@@ -10,6 +11,7 @@ namespace RepairTasksEvolved.Patches
     public static class RepairablePatches
     {
         [HarmonyPrefix]
+        [HarmonyPriority(Priority.High)]
         [HarmonyPatch(nameof(Repairable.StartRepairing))]
         public static bool StartRepairingPrefix(
             Repairable __instance,
@@ -17,7 +19,7 @@ namespace RepairTasksEvolved.Patches
             Repairable.FixActions action,
             ref bool __result)
         {
-            if (action != Repairable.FixActions.Repair || !ServerSessionController.IsAuthoritative)
+            if (__instance == null || action != Repairable.FixActions.Repair || !ServerSessionController.IsAuthoritative)
             {
                 return true;
             }
@@ -28,10 +30,18 @@ namespace RepairTasksEvolved.Patches
                 return true;
             }
 
-            if (controller.TryInterceptRepairStart(character, __instance.Item, __instance, out bool blockVanilla))
+            try
             {
-                __result = !blockVanilla;
-                return false;
+                if (controller.TryInterceptRepairStart(character, __instance.Item, __instance, out bool blockVanilla))
+                {
+                    __result = !blockVanilla;
+                    return false;
+                }
+            }
+            catch (Exception ex)
+            {
+                ModLog.Error("Error in Repairable.StartRepairing prefix; falling back to vanilla repair", ex);
+                return true;
             }
 
             return true;
@@ -42,9 +52,14 @@ namespace RepairTasksEvolved.Patches
         [HarmonyPatch(nameof(Repairable.ServerEventRead))]
         public static void ServerEventReadPostfix(Repairable __instance)
         {
-            Item? item = __instance.Item;
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
-            if (item != null && sessions != null && sessions.IsItemLocked(item.ID) && __instance.CurrentFixer != null)
+            if (__instance == null || sessions == null || sessions.ActiveCount == 0)
+            {
+                return;
+            }
+
+            Item? item = __instance.Item;
+            if (item != null && sessions.IsItemLocked(item.ID) && __instance.CurrentFixer != null)
             {
                 __instance.StopRepairing(__instance.CurrentFixer);
             }
@@ -55,15 +70,16 @@ namespace RepairTasksEvolved.Patches
         [HarmonyPatch(nameof(Repairable.Update))]
         public static bool UpdatePrefix(Repairable __instance)
         {
-            Item? item = __instance.Item;
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
-            if (item == null || sessions == null)
+            if (__instance == null || sessions == null || sessions.ActiveCount == 0)
             {
                 return true;
             }
 
-            if (sessions.IsItemLocked(item.ID))
+            Item? item = __instance.Item;
+            if (item != null && sessions.IsItemLocked(item.ID))
             {
+                // Espelha o comportamento vanilla durante reparo ativo (pausa deterioração/progresso vanilla enquanto o minigame está aberto).
                 if (__instance.CurrentFixer != null)
                 {
                     __instance.StopRepairing(__instance.CurrentFixer);
@@ -87,7 +103,7 @@ namespace RepairTasksEvolved.Patches
             }
 
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
-            if (sessions != null && sessions.IsItemLocked(target.ID))
+            if (sessions != null && sessions.ActiveCount > 0 && sessions.IsItemLocked(target.ID))
             {
                 // Espelha o vanilla: se um jogador está reparando o item, o bot escolhe outro alvo.
                 __result = true;

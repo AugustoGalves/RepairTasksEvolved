@@ -68,12 +68,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected static void DrawCrispCenteredText(SpriteBatch sb, string text, Vector2 center, Color color, float smallFontEquivalentScale, bool shadow = true)
         {
-            if (string.IsNullOrEmpty(text)) return;
+            if (string.IsNullOrEmpty(text) || smallFontEquivalentScale <= 0f) return;
 
             GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
             if (refFont == null) return;
 
-            float desiredHeight = refFont.MeasureString("Ag").Y * smallFontEquivalentScale;
+            float desiredHeight = CompactOverlayFrame.GetCachedFontLineHeight(refFont) * smallFontEquivalentScale;
             GUIFont? font = CompactOverlayFrame.SelectNativeFontForHeight(desiredHeight, out float drawScale);
             if (font == null) return;
 
@@ -91,12 +91,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected static void DrawCrispLeftText(SpriteBatch sb, string text, Vector2 topLeft, Color color, float smallFontEquivalentScale, bool shadow = true)
         {
-            if (string.IsNullOrEmpty(text)) return;
+            if (string.IsNullOrEmpty(text) || smallFontEquivalentScale <= 0f) return;
 
             GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
             if (refFont == null) return;
 
-            float desiredHeight = refFont.MeasureString("Ag").Y * smallFontEquivalentScale;
+            float desiredHeight = CompactOverlayFrame.GetCachedFontLineHeight(refFont) * smallFontEquivalentScale;
             GUIFont? font = CompactOverlayFrame.SelectNativeFontForHeight(desiredHeight, out float drawScale);
             if (font == null) return;
 
@@ -111,12 +111,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected Vector2 GetJitter(float strength)
         {
+            if (Context?.MotionTracker == null)
+            {
+                return Vector2.Zero;
+            }
+
             float skillAttenuation = 1f - 0.5f * Context.EffectiveSkillFactor;
             return Context.MotionTracker.MechanicalJitterPixels * (strength * skillAttenuation);
         }
 
-        protected static int CountTrue(bool[] flags)
+        protected static int CountTrue(bool[]? flags)
         {
+            if (flags == null) return 0;
+
             int count = 0;
             for (int i = 0; i < flags.Length; i++)
             {
@@ -129,7 +136,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         {
             Context = context;
             PendingOutcome = null;
+            StatusReadout = string.Empty;
             ActiveDialIndex = -1;
+            _lastDialDragY = 0f;
             _isPrimaryMouseHeld = false;
             _isSecondaryMouseHeld = false;
             OnInitialize();
@@ -187,6 +196,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         }
 
         protected virtual void OnConfirmShortcut() { }
+
+        protected static bool IsFineMode()
+        {
+            if ((GameMain.Instance != null && !GameMain.Instance.IsActive) ||
+                GUI.KeyboardDispatcher?.Subscriber != null)
+            {
+                return false;
+            }
+
+            KeyboardState ks = Keyboard.GetState();
+            return ks.IsKeyDown(Keys.LeftShift) || ks.IsKeyDown(Keys.RightShift);
+        }
 
         protected bool IsMouseHeldInCanvas(Rectangle canvasRect, Vector2 mousePos, bool allowOutsideWhileDragging = true)
         {
@@ -253,8 +274,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             return _isSecondaryMouseHeld || rawRightDown;
         }
 
-        protected bool TryBeginDialDrag(Vector2 mousePos, Vector2[] dialCenters, float dialRadius)
+        protected bool TryBeginDialDrag(Vector2 mousePos, Vector2[]? dialCenters, float dialRadius)
         {
+            if (dialCenters == null)
+            {
+                return false;
+            }
+
             float hitRadius = dialRadius + S(6f);
             for (int i = 0; i < dialCenters.Length; i++)
             {
@@ -269,9 +295,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             return false;
         }
 
-        protected bool UpdateDialDrag(Vector2 mousePos, Action<int, int> stepDial)
+        protected bool UpdateDialDrag(Vector2 mousePos, Action<int, int>? stepDial)
         {
-            if (ActiveDialIndex < 0)
+            if (ActiveDialIndex < 0 || stepDial == null)
             {
                 return false;
             }
@@ -283,8 +309,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             }
 
             float dy = _lastDialDragY - mousePos.Y;
-            float threshold = S(3f);
-            if (MathF.Abs(dy) < threshold)
+            float threshold = Math.Max(1f, S(3f));
+            if (!float.IsFinite(dy) || MathF.Abs(dy) < threshold)
             {
                 return false;
             }
@@ -295,8 +321,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             return true;
         }
 
-        protected bool HandleDialScroll(int scrollDelta, Vector2 mousePos, Vector2[] dialCenters, float dialRadius, Action<int, int> stepDial)
+        protected bool HandleDialScroll(int scrollDelta, Vector2 mousePos, Vector2[]? dialCenters, float dialRadius, Action<int, int>? stepDial)
         {
+            if (dialCenters == null || stepDial == null || scrollDelta == 0)
+            {
+                return false;
+            }
+
             int dir = scrollDelta > 0 ? 1 : -1;
             float hitRadius = dialRadius + S(8f);
             for (int i = 0; i < dialCenters.Length; i++)
@@ -315,14 +346,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected static float WrapAngleDegrees(float deg)
         {
+            if (!float.IsFinite(deg)) return 0f;
             deg %= 360f;
             return deg < 0f ? deg + 360f : deg;
         }
 
         protected static float ShortestAngleDiffDegrees(float a, float b)
         {
-            float diff = (a - b + 180f) % 360f - 180f;
-            return diff < -180f ? diff + 360f : diff;
+            if (!float.IsFinite(a) || !float.IsFinite(b)) return 0f;
+            float diff = (a - b + 180f) % 360f;
+            if (diff < 0f) diff += 360f;
+            return diff - 180f;
         }
     }
 }

@@ -17,6 +17,11 @@ namespace RepairTasksEvolved.Client.Minigames
 
         public static void Register(MinigameId id, Func<IRepairMinigame> builder)
         {
+            if (builder == null)
+            {
+                throw new ArgumentNullException(nameof(builder));
+            }
+
             Builders[id] = builder;
         }
 
@@ -24,7 +29,18 @@ namespace RepairTasksEvolved.Client.Minigames
         {
             if (Builders.TryGetValue(id, out Func<IRepairMinigame>? builder))
             {
-                return builder();
+                try
+                {
+                    IRepairMinigame? instance = builder();
+                    if (instance != null)
+                    {
+                        return instance;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ModLog.Error($"Failed to construct minigame '{id}'", ex);
+                }
             }
 
             return new UnregisteredPlaceholderMinigame();
@@ -32,7 +48,7 @@ namespace RepairTasksEvolved.Client.Minigames
 
         private sealed class UnregisteredPlaceholderMinigame : IRepairMinigame
         {
-            public RepairSessionOutcome? PendingOutcome { get; private set; }
+            public RepairSessionOutcome? PendingOutcome => null;
             public string StatusReadout => "MODULE PENDING";
 
             public void Initialize(MinigameContext context) { }

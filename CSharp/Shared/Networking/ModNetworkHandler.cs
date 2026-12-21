@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Barotrauma;
 using Barotrauma.Networking;
 using RepairTasksEvolved.Config;
@@ -20,15 +21,83 @@ namespace RepairTasksEvolved.Networking
     }
 
     /// <summary>
-    /// Gere a comunicação entre cliente e servidor através do canal de rede do LuaCs.
+    /// Gerencia a comunicação entre cliente e servidor através do canal de rede do LuaCs.
     /// </summary>
     public sealed class ModNetworkHandler
     {
         public const string ChannelName = "RepairTasksEvolved.Net";
-        public const uint ProtocolVersion = 101;
+        public const uint ProtocolVersion = 103;
 
         public static event Action<RepairSession>? OnClientStartMinigame;
         public static event Action<Guid, RepairSessionOutcome>? OnClientEndMinigame;
+
+        private const double AdminPacketMinIntervalSeconds = 0.5;
+
+        private static int _receiverGeneration;
+        private bool _receiversRegistered;
+        private int _registeredGeneration;
+#if SERVER
+        private readonly Dictionary<byte, long> _lastHelloTimestamps = new Dictionary<byte, long>();
+        private readonly Dictionary<byte, long> _lastSettingsTimestamps = new Dictionary<byte, long>();
+#endif
+
+        private static bool IsValidPacketType(byte value)
+            => value >= (byte)NetPacketType.ClientHello && value <= (byte)NetPacketType.UpdateSettings;
+
+        private static bool IsValidPolicy(byte value)
+            => value <= (byte)UnmoddedClientPolicy.KickClient;
+
+        private static bool IsValidOutcome(byte value)
+            => value <= (byte)RepairSessionOutcome.Failed;
+
+        private static bool IsValidCategory(byte value)
+            => value <= (byte)EquipmentCategory.NuclearReactor;
+
+        private static bool IsValidMinigameId(ushort value) => value switch
+        {
+            (ushort)MinigameId.Monitor_CalibrateSensors or
+            (ushort)MinigameId.Monitor_ReconnectCables or
+            (ushort)MinigameId.Nav_CalibrateGyroscope or
+            (ushort)MinigameId.Nav_AlignCoordinates or
+            (ushort)MinigameId.Nav_ReconnectComponents or
+            (ushort)MinigameId.Dist_ReconnectWires or
+            (ushort)MinigameId.Dist_TightenTerminals or
+            (ushort)MinigameId.Engine_ShaftSkillCheck or
+            (ushort)MinigameId.SmallPump_PipeGrid5x5 or
+            (ushort)MinigameId.LargePump_PipeGrid5x5 or
+            (ushort)MinigameId.LargePump_CleanFilter or
+            (ushort)MinigameId.Battery_BalanceCells or
+            (ushort)MinigameId.O2_CalibrateMix or
+            (ushort)MinigameId.O2_SealLeaks or
+            (ushort)MinigameId.Reactor_Minesweeper or
+            (ushort)MinigameId.Reactor_PipeGrid7x7 => true,
+            _ => false
+        };
+
+        private static void WriteGuid(IWriteMessage msg, Guid id)
+        {
+            Span<byte> buf = stackalloc byte[16];
+            id.TryWriteBytes(buf);
+            for (int i = 0; i < 16; i += 4)
+            {
+                uint part = (uint)(buf[i] | (buf[i + 1] << 8) | (buf[i + 2] << 16) | (buf[i + 3] << 24));
+                msg.WriteUInt32(part);
+            }
+        }
+
+        private static Guid ReadGuid(IReadMessage msg)
+        {
+            Span<byte> buf = stackalloc byte[16];
+            for (int i = 0; i < 16; i += 4)
+            {
+                uint part = msg.ReadUInt32();
+                buf[i] = (byte)part;
+                buf[i + 1] = (byte)(part >> 8);
+                buf[i + 2] = (byte)(part >> 16);
+                buf[i + 3] = (byte)(part >> 24);
+            }
+            return new Guid(buf);
+        }
 
         public bool IsClientHandshakeAcknowledged { get; private set; }
 
@@ -39,9 +108,28 @@ namespace RepairTasksEvolved.Networking
 
         public void RegisterReceivers()
         {
-#if SERVER
-            LuaCsSetup.Instance.Networking.Receive(ChannelName, (object[] args) =>
+            if (_receiversRegistered)
             {
+                return;
+            }
+
+            var networking = LuaCsSetup.Instance?.Networking;
+            if (networking == null)
+            {
+                ModLog.Warn("LuaCs networking service is unavailable; receivers were not registered.");
+                return;
+            }
+
+            int gen = ++_receiverGeneration;
+            _registeredGeneration = gen;
+
+#if SERVER
+            networking.Receive(ChannelName, (object[] args) =>
+            {
+                if (gen != _receiverGeneration)
+                {
+                    return;
+                }
                 if (args.Length >= 2 && args[0] is IReadMessage msg && args[1] is NetClient sender)
                 {
                     PluginEntry.Instance?.Network.HandleServerReceive(msg, sender);
@@ -49,19 +137,36 @@ namespace RepairTasksEvolved.Networking
             });
 #endif
 #if CLIENT
-            LuaCsSetup.Instance.Networking.Receive(ChannelName, (object[] args) =>
+            networking.Receive(ChannelName, (object[] args) =>
             {
+                if (gen != _receiverGeneration)
+                {
+                    return;
+                }
                 if (args.Length >= 1 && args[0] is IReadMessage msg)
                 {
                     PluginEntry.Instance?.Network.HandleClientReceive(msg);
                 }
             });
 #endif
+            _receiversRegistered = true;
         }
 
         public void UnregisterReceivers()
         {
+            if (_receiversRegistered && _registeredGeneration == _receiverGeneration)
+            {
+                _receiverGeneration++;
+            }
+
             IsClientHandshakeAcknowledged = false;
+            OnClientStartMinigame = null;
+            OnClientEndMinigame = null;
+            _receiversRegistered = false;
+#if SERVER
+            _lastHelloTimestamps.Clear();
+            _lastSettingsTimestamps.Clear();
+#endif
         }
 
 #if CLIENT
@@ -72,27 +177,61 @@ namespace RepairTasksEvolved.Networking
                 return;
             }
 
-            IWriteMessage msg = LuaCsSetup.Instance.Networking.Start(ChannelName);
+            var networking = LuaCsSetup.Instance?.Networking;
+            if (networking == null)
+            {
+                return;
+            }
+
+            IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.ClientHello);
             msg.WriteUInt32(ProtocolVersion);
-            LuaCsSetup.Instance.Networking.Send(msg);
+            networking.Send(msg);
         }
 
         public void SendUpdateSettings(UnmoddedClientPolicy policy, bool enableHighSkillBypass)
         {
+            var draft = new ModSettings();
+            draft.CopyFrom(ModSettings.Current);
+            if (IsValidPolicy((byte)policy))
+            {
+                draft.UnmoddedPolicy = policy;
+            }
+
+            draft.EnableHighSkillBypass = enableHighSkillBypass;
+            SendUpdateSettings(draft);
+        }
+
+        /// <summary>
+        /// Envia todas as configurações de gameplay autoritativas do servidor (pronto para uso em menu in-game).
+        /// Preserva preferências puramente locais do cliente (ex.: OverlayScaleMultiplier).
+        /// </summary>
+        public void SendUpdateSettings(ModSettings updated)
+        {
+            if (updated == null)
+            {
+                return;
+            }
+
+            updated.ClampAll();
+
             if (GameMain.IsSingleplayer || GameMain.Client == null)
             {
-                ModSettings.Current.UnmoddedPolicy = policy;
-                ModSettings.Current.EnableHighSkillBypass = enableHighSkillBypass;
+                ModSettings.Current.CopyFrom(updated);
                 ModSettings.Save();
                 return;
             }
 
-            IWriteMessage msg = LuaCsSetup.Instance.Networking.Start(ChannelName);
+            var networking = LuaCsSetup.Instance?.Networking;
+            if (networking == null)
+            {
+                return;
+            }
+
+            IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.UpdateSettings);
-            msg.WriteByte((byte)policy);
-            msg.WriteBoolean(enableHighSkillBypass);
-            LuaCsSetup.Instance.Networking.Send(msg);
+            WriteGameplaySettingsFields(msg, updated);
+            networking.Send(msg);
         }
 
         public void SendSubmitResult(Guid sessionId, RepairSessionOutcome outcome)
@@ -108,83 +247,147 @@ namespace RepairTasksEvolved.Networking
                 return;
             }
 
-            IWriteMessage msg = LuaCsSetup.Instance.Networking.Start(ChannelName);
+            var networking = LuaCsSetup.Instance?.Networking;
+            if (networking == null)
+            {
+                return;
+            }
+
+            IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.SubmitResult);
-            msg.WriteString(sessionId.ToString("N"));
+            WriteGuid(msg, sessionId);
             msg.WriteByte((byte)outcome);
-            LuaCsSetup.Instance.Networking.Send(msg);
+            networking.Send(msg);
         }
 
         private void HandleClientReceive(IReadMessage msg)
         {
-            NetPacketType packetType = (NetPacketType)msg.ReadByte();
-            switch (packetType)
+            try
             {
-                case NetPacketType.SyncSettings:
-                    IsClientHandshakeAcknowledged = true;
-                    ModSettings.Current.UnmoddedPolicy = (UnmoddedClientPolicy)msg.ReadByte();
-                    ModSettings.Current.EnableHighSkillBypass = msg.ReadBoolean();
-                    ModSettings.Current.BypassMinConditionFraction = msg.ReadSingle();
-                    ModSettings.Current.BypassMinSkillSurplus = msg.ReadSingle();
-                    ModSettings.Current.SubmarineMotionMultiplier = msg.ReadSingle();
-                    ModSettings.Current.EnableElectricalShockOnFailure = msg.ReadBoolean();
-                    break;
-
-                case NetPacketType.StartMinigame:
+                byte rawPacketType = msg.ReadByte();
+                if (!IsValidPacketType(rawPacketType))
                 {
-                    if (!Guid.TryParse(msg.ReadString(), out Guid sessionId))
-                    {
-                        return;
-                    }
-
-                    ushort itemEntityId = msg.ReadUInt16();
-                    ushort charEntityId = msg.ReadUInt16();
-                    EquipmentCategory category = (EquipmentCategory)msg.ReadByte();
-                    MinigameId minigameId = (MinigameId)msg.ReadUInt16();
-                    int seed = msg.ReadInt32();
-                    float effectiveSkill = msg.ReadSingle();
-                    float initialCondition = msg.ReadSingle();
-
-                    var session = new RepairSession(
-                        sessionId,
-                        itemEntityId,
-                        charEntityId,
-                        category,
-                        minigameId,
-                        seed,
-                        effectiveSkill,
-                        initialCondition,
-                        DateTime.UtcNow);
-
-                    PluginEntry.Instance?.Sessions.TryRegister(session);
-                    OnClientStartMinigame?.Invoke(session);
-                    break;
+                    return;
                 }
 
-                case NetPacketType.EndMinigame:
+                NetPacketType packetType = (NetPacketType)rawPacketType;
+                switch (packetType)
                 {
-                    if (!Guid.TryParse(msg.ReadString(), out Guid sessionId))
-                    {
-                        return;
-                    }
+                    case NetPacketType.SyncSettings:
+                        ApplySyncSettingsPacket(msg);
+                        break;
 
-                    RepairSessionOutcome outcome = (RepairSessionOutcome)msg.ReadByte();
-                    PluginEntry.Instance?.Sessions.Remove(sessionId, out _);
-                    OnClientEndMinigame?.Invoke(sessionId, outcome);
-                    break;
-                }
+                    case NetPacketType.StartMinigame:
+                        HandleStartMinigamePacket(msg);
+                        break;
 
-                case NetPacketType.NotifyMessage:
-                {
-                    string localizationKey = msg.ReadString();
-                    LocalizedString text = TextManager.Get(localizationKey);
-                    if (text.Loaded)
+                    case NetPacketType.EndMinigame:
+                        HandleEndMinigamePacket(msg);
+                        break;
+
+                    case NetPacketType.NotifyMessage:
                     {
-                        GUI.AddMessage(text.Value, Microsoft.Xna.Framework.Color.Orange);
+                        string localizationKey = msg.ReadString();
+                        if (!string.IsNullOrWhiteSpace(localizationKey))
+                        {
+                            LocalizedString text = TextManager.Get(localizationKey);
+                            if (text.Loaded)
+                            {
+                                GUI.AddMessage(text.Value, Microsoft.Xna.Framework.Color.Orange);
+                            }
+                        }
+                        break;
                     }
-                    break;
                 }
             }
+            catch (Exception ex)
+            {
+                ModLog.Warn($"Ignored malformed client packet: {ex.Message}");
+            }
+        }
+
+        private void ApplySyncSettingsPacket(IReadMessage msg)
+        {
+            IsClientHandshakeAcknowledged = true;
+            ReadAndApplyGameplaySettingsFields(msg, ModSettings.Current);
+        }
+
+        private static void HandleStartMinigamePacket(IReadMessage msg)
+        {
+            Guid sessionId = ReadGuid(msg);
+            if (sessionId == Guid.Empty)
+            {
+                return;
+            }
+
+            ushort itemEntityId = msg.ReadUInt16();
+            ushort charEntityId = msg.ReadUInt16();
+            byte rawCategory = msg.ReadByte();
+            ushort rawMinigameId = msg.ReadUInt16();
+            int seed = msg.ReadInt32();
+            float effectiveSkill = msg.ReadSingle();
+            float initialCondition = msg.ReadSingle();
+
+            if (!IsValidCategory(rawCategory) ||
+                !IsValidMinigameId(rawMinigameId) ||
+                !float.IsFinite(effectiveSkill) ||
+                !float.IsFinite(initialCondition))
+            {
+                return;
+            }
+
+            SessionManager? sessions = PluginEntry.Instance?.Sessions;
+            if (sessions != null)
+            {
+                if (sessions.TryGetById(sessionId, out _))
+                {
+                    return;
+                }
+
+                // O servidor é autoritativo: descarta sessões locais obsoletas do mesmo item/personagem.
+                if (sessions.TryGetByItem(itemEntityId, out RepairSession staleItemSession))
+                {
+                    sessions.Remove(staleItemSession.SessionId, out _);
+                }
+
+                if (sessions.TryGetByCharacter(charEntityId, out RepairSession staleCharSession))
+                {
+                    sessions.Remove(staleCharSession.SessionId, out _);
+                }
+            }
+
+            var session = new RepairSession(
+                sessionId,
+                itemEntityId,
+                charEntityId,
+                (EquipmentCategory)rawCategory,
+                (MinigameId)rawMinigameId,
+                seed,
+                effectiveSkill,
+                initialCondition,
+                DateTime.UtcNow);
+
+            sessions?.TryRegister(session);
+            OnClientStartMinigame?.Invoke(session);
+        }
+
+        private static void HandleEndMinigamePacket(IReadMessage msg)
+        {
+            Guid sessionId = ReadGuid(msg);
+            if (sessionId == Guid.Empty)
+            {
+                return;
+            }
+
+            byte rawOutcome = msg.ReadByte();
+            if (!IsValidOutcome(rawOutcome))
+            {
+                return;
+            }
+
+            RepairSessionOutcome outcome = (RepairSessionOutcome)rawOutcome;
+            PluginEntry.Instance?.Sessions.Remove(sessionId, out _);
+            OnClientEndMinigame?.Invoke(sessionId, outcome);
         }
 #endif
 
@@ -200,58 +403,111 @@ namespace RepairTasksEvolved.Networking
                    sender.HasPermission(ClientPermissions.ManageSettings);
         }
 
+        private static bool IsRateLimited(Dictionary<byte, long> table, byte senderId, double minIntervalSeconds)
+        {
+            long now = MonotonicClock.GetTimestamp();
+            if (table.TryGetValue(senderId, out long lastTs) &&
+                MonotonicClock.GetElapsedSeconds(lastTs, now) < minIntervalSeconds)
+            {
+                return true;
+            }
+
+            if (table.Count > 64)
+            {
+                table.Clear();
+            }
+
+            table[senderId] = now;
+            return false;
+        }
+
         private void HandleServerReceive(IReadMessage msg, NetClient sender)
         {
-            NetPacketType packetType = (NetPacketType)msg.ReadByte();
-            switch (packetType)
+            if (sender == null)
             {
-                case NetPacketType.ClientHello:
+                return;
+            }
+
+            try
+            {
+                byte rawPacketType = msg.ReadByte();
+                if (!IsValidPacketType(rawPacketType))
                 {
-                    uint clientProtocol = msg.ReadUInt32();
-                    PluginEntry.Instance?.HandshakeGuard.RegisterClientHello(sender, clientProtocol);
-                    SendSyncSettings(sender);
-                    break;
+                    return;
                 }
 
-                case NetPacketType.SubmitResult:
+                NetPacketType packetType = (NetPacketType)rawPacketType;
+                switch (packetType)
                 {
-                    if (!Guid.TryParse(msg.ReadString(), out Guid sessionId))
+                    case NetPacketType.ClientHello:
                     {
-                        return;
+                        uint clientProtocol = msg.ReadUInt32();
+                        if (IsRateLimited(_lastHelloTimestamps, sender.ID, AdminPacketMinIntervalSeconds))
+                        {
+                            return;
+                        }
+                        var guard = PluginEntry.Instance?.HandshakeGuard;
+                        guard?.RegisterClientHello(sender, clientProtocol);
+                        if (guard == null || guard.IsClientModded(sender))
+                        {
+                            SendSyncSettings(sender);
+                        }
+                        break;
                     }
 
-                    byte rawOutcome = msg.ReadByte();
-                    if (!Enum.IsDefined(typeof(RepairSessionOutcome), rawOutcome))
+                    case NetPacketType.SubmitResult:
                     {
-                        return;
+                        Guid sessionId = ReadGuid(msg);
+                        if (sessionId == Guid.Empty)
+                        {
+                            return;
+                        }
+
+                        byte rawOutcome = msg.ReadByte();
+                        if (!IsValidOutcome(rawOutcome))
+                        {
+                            return;
+                        }
+
+                        RepairSessionOutcome outcome = (RepairSessionOutcome)rawOutcome;
+                        PluginEntry.Instance?.ServerController.HandleSubmitResult(sender, sessionId, outcome);
+                        break;
                     }
 
-                    RepairSessionOutcome outcome = (RepairSessionOutcome)rawOutcome;
-                    PluginEntry.Instance?.ServerController.HandleSubmitResult(sender, sessionId, outcome);
-                    break;
-                }
-
-                case NetPacketType.UpdateSettings:
-                {
-                    byte rawPolicy = msg.ReadByte();
-                    bool enableBypass = msg.ReadBoolean();
-
-                    if (!CanManageSettings(sender))
+                    case NetPacketType.UpdateSettings:
                     {
-                        SendSyncSettings(sender);
-                        return;
-                    }
+                        var incoming = new ModSettings();
+                        incoming.CopyFrom(ModSettings.Current);
+                        ReadAndApplyGameplaySettingsFields(msg, incoming);
 
-                    if (Enum.IsDefined(typeof(UnmoddedClientPolicy), rawPolicy))
-                    {
-                        ModSettings.Current.UnmoddedPolicy = (UnmoddedClientPolicy)rawPolicy;
+                        if (IsRateLimited(_lastSettingsTimestamps, sender.ID, AdminPacketMinIntervalSeconds))
+                        {
+                            return;
+                        }
+
+                        if (!CanManageSettings(sender))
+                        {
+                            SendSyncSettings(sender);
+                            return;
+                        }
+
+                        ModSettings.Current.CopyFrom(incoming);
+                        ModSettings.Save();
+                        SendSyncSettings();
+                        break;
                     }
-                    ModSettings.Current.EnableHighSkillBypass = enableBypass;
-                    ModSettings.Save();
-                    SendSyncSettings();
-                    break;
                 }
             }
+            catch (Exception ex)
+            {
+                ModLog.Warn($"Ignored malformed packet from '{sender.Name}': {ex.Message}");
+            }
+        }
+
+        private static void WriteSyncSettingsPayload(IWriteMessage msg)
+        {
+            msg.WriteByte((byte)NetPacketType.SyncSettings);
+            WriteGameplaySettingsFields(msg, ModSettings.Current);
         }
 
         public void SendSyncSettings(NetClient? targetClient = null)
@@ -261,33 +517,56 @@ namespace RepairTasksEvolved.Networking
                 return;
             }
 
-            IWriteMessage msg = LuaCsSetup.Instance.Networking.Start(ChannelName);
-            msg.WriteByte((byte)NetPacketType.SyncSettings);
-            msg.WriteByte((byte)ModSettings.Current.UnmoddedPolicy);
-            msg.WriteBoolean(ModSettings.Current.EnableHighSkillBypass);
-            msg.WriteSingle(ModSettings.Current.BypassMinConditionFraction);
-            msg.WriteSingle(ModSettings.Current.BypassMinSkillSurplus);
-            msg.WriteSingle(ModSettings.Current.SubmarineMotionMultiplier);
-            msg.WriteBoolean(ModSettings.Current.EnableElectricalShockOnFailure);
+            var networking = LuaCsSetup.Instance?.Networking;
+            if (networking == null)
+            {
+                return;
+            }
 
             if (targetClient != null)
             {
-                LuaCsSetup.Instance.Networking.Send(msg, targetClient.Connection);
-            }
-            else
-            {
-                foreach (NetClient client in GameMain.Server.ConnectedClients)
+                if (targetClient.Connection == null)
                 {
-                    LuaCsSetup.Instance.Networking.Send(msg, client.Connection);
+                    return;
                 }
+
+                IWriteMessage singleMsg = networking.Start(ChannelName);
+                WriteSyncSettingsPayload(singleMsg);
+                networking.Send(singleMsg, targetClient.Connection);
+                return;
+            }
+
+            var clients = GameMain.Server.ConnectedClients;
+            for (int i = 0; i < clients.Count; i++)
+            {
+                NetClient client = clients[i];
+                if (client?.Connection == null)
+                {
+                    continue;
+                }
+
+                IWriteMessage msg = networking.Start(ChannelName);
+                WriteSyncSettingsPayload(msg);
+                networking.Send(msg, client.Connection);
             }
         }
 
         public void SendStartMinigame(NetClient targetClient, RepairSession session)
         {
-            IWriteMessage msg = LuaCsSetup.Instance.Networking.Start(ChannelName);
+            if (targetClient?.Connection == null || session == null || GameMain.Server == null)
+            {
+                return;
+            }
+
+            var networking = LuaCsSetup.Instance?.Networking;
+            if (networking == null)
+            {
+                return;
+            }
+
+            IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.StartMinigame);
-            msg.WriteString(session.SessionId.ToString("N"));
+            WriteGuid(msg, session.SessionId);
             msg.WriteUInt16(session.ItemEntityId);
             msg.WriteUInt16(session.CharacterEntityId);
             msg.WriteByte((byte)session.Category);
@@ -295,36 +574,98 @@ namespace RepairTasksEvolved.Networking
             msg.WriteInt32(session.RandomSeed);
             msg.WriteSingle(session.EffectiveSkillFactor);
             msg.WriteSingle(session.InitialCondition);
-            LuaCsSetup.Instance.Networking.Send(msg, targetClient.Connection);
+            networking.Send(msg, targetClient.Connection);
         }
 
         public void SendEndMinigame(NetClient? targetClient, Guid sessionId, RepairSessionOutcome outcome)
         {
-            if (targetClient == null || GameMain.Server == null)
+            if (targetClient?.Connection == null || GameMain.Server == null)
             {
                 return;
             }
 
-            IWriteMessage msg = LuaCsSetup.Instance.Networking.Start(ChannelName);
+            var networking = LuaCsSetup.Instance?.Networking;
+            if (networking == null)
+            {
+                return;
+            }
+
+            IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.EndMinigame);
-            msg.WriteString(sessionId.ToString("N"));
+            WriteGuid(msg, sessionId);
             msg.WriteByte((byte)outcome);
-            LuaCsSetup.Instance.Networking.Send(msg, targetClient.Connection);
+            networking.Send(msg, targetClient.Connection);
         }
 
         public void SendNotifyMessage(NetClient? targetClient, string localizationKey)
         {
-            if (targetClient == null || GameMain.Server == null)
+            if (targetClient?.Connection == null || GameMain.Server == null || string.IsNullOrWhiteSpace(localizationKey))
             {
                 return;
             }
 
-            IWriteMessage msg = LuaCsSetup.Instance.Networking.Start(ChannelName);
+            var networking = LuaCsSetup.Instance?.Networking;
+            if (networking == null)
+            {
+                return;
+            }
+
+            IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.NotifyMessage);
             msg.WriteString(localizationKey);
-            LuaCsSetup.Instance.Networking.Send(msg, targetClient.Connection);
+            networking.Send(msg, targetClient.Connection);
         }
 #endif
+
+        private static void WriteGameplaySettingsFields(IWriteMessage msg, ModSettings settings)
+        {
+            msg.WriteByte((byte)settings.UnmoddedPolicy);
+            msg.WriteBoolean(settings.EnableHighSkillBypass);
+            msg.WriteSingle(settings.BypassMinConditionFraction);
+            msg.WriteSingle(settings.BypassMinSkillSurplus);
+            msg.WriteSingle(settings.SubmarineMotionMultiplier);
+            msg.WriteBoolean(settings.EnableElectricalShockOnFailure);
+            msg.WriteSingle(settings.GlobalDifficultyMultiplier);
+            msg.WriteSingle(settings.SkillReliefMultiplier);
+            msg.WriteByte((byte)Math.Clamp(settings.FailurePenaltyMultiplier, ModSettings.MinFailurePenaltyMultiplier, ModSettings.MaxFailurePenaltyMultiplier));
+            msg.WriteSingle(settings.SessionTimeoutSeconds);
+            msg.WriteSingle(settings.MinCompletionTimeMultiplier);
+            msg.WriteSingle(settings.RepairSkillGainMultiplier);
+        }
+
+        private static void ReadAndApplyGameplaySettingsFields(IReadMessage msg, ModSettings target)
+        {
+            byte rawPolicy = msg.ReadByte();
+            bool enableBypass = msg.ReadBoolean();
+            float minCond = msg.ReadSingle();
+            float skillSurplus = msg.ReadSingle();
+            float motionMult = msg.ReadSingle();
+            bool shock = msg.ReadBoolean();
+            float globalDiff = msg.ReadSingle();
+            float skillRelief = msg.ReadSingle();
+            byte failPenalty = msg.ReadByte();
+            float sessionTimeout = msg.ReadSingle();
+            float minCompMult = msg.ReadSingle();
+            float skillGainMult = msg.ReadSingle();
+
+            if (IsValidPolicy(rawPolicy))
+            {
+                target.UnmoddedPolicy = (UnmoddedClientPolicy)rawPolicy;
+            }
+
+            target.EnableHighSkillBypass = enableBypass;
+            if (float.IsFinite(minCond)) target.BypassMinConditionFraction = minCond;
+            if (float.IsFinite(skillSurplus)) target.BypassMinSkillSurplus = skillSurplus;
+            if (float.IsFinite(motionMult)) target.SubmarineMotionMultiplier = motionMult;
+            target.EnableElectricalShockOnFailure = shock;
+            if (float.IsFinite(globalDiff)) target.GlobalDifficultyMultiplier = globalDiff;
+            if (float.IsFinite(skillRelief)) target.SkillReliefMultiplier = skillRelief;
+            target.FailurePenaltyMultiplier = failPenalty;
+            if (float.IsFinite(sessionTimeout)) target.SessionTimeoutSeconds = sessionTimeout;
+            if (float.IsFinite(minCompMult)) target.MinCompletionTimeMultiplier = minCompMult;
+            if (float.IsFinite(skillGainMult)) target.RepairSkillGainMultiplier = skillGainMult;
+            target.ClampAll();
+        }
 
         public void DispatchStartMinigame(NetClient? targetClient, RepairSession session)
         {

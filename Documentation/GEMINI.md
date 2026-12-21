@@ -40,12 +40,6 @@ Leia também `AGENTS.md`. As regras deste arquivo complementam as instruções g
 
 ## Divergências já identificadas para não perpetuar
 
-- A fórmula de instabilidade atual considera velocidade constante, embora o design aprovado não queira penalidade significativa por velocidade constante.
-- A implementação atual usa aceleração linear, mas impactos independentes não estão evidenciados.
-- O fallback de falha elétrica instancia aflições diretamente; isso ainda não comprova uso exclusivo do mecanismo nativo de choque do Barotrauma.
-- O código de sucesso concede XP, mas a concessão de conquistas originais não foi comprovada.
-- O reset de deterioração equivalente a `ResetDeterioration()` não foi localizado no fluxo de sucesso apresentado.
-- A persistência do mesmo minigame após cancelamento não está demonstrada.
 - O escopo do catálogo atual difere da distribuição de minigames anteriormente aprovada.
 
 Consulte `Documentation/DECISIONS.md` para a lista completa.
@@ -65,4 +59,4 @@ Ao propor código, explique quais arquivos serão alterados, por quê, quais API
 
 ## Formato de entrega
 
-Ao concluir uma tarefa, forneça um resumo objetivo, lista de arquivos modificados, testes realmente executados, resultado e pendências. Atualize os documentos de projeto afetados.
+Ao concluir uma tarefa, forneça um resumo do que foi realizado, um comparativo numerico do antes e depois da realização, lista de arquivos modificados, resultado e pendências. Atualize os documentos de projeto afetados.

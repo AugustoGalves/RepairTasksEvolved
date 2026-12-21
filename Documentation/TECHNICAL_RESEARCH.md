@@ -96,12 +96,3 @@ Uso permitido nesta pesquisa:
 Não usar o código de um addon como prova de API estável do NTCS ou do Barotrauma. Confirmar qualquer API no repositório principal correspondente.
 
 ## 4. Perguntas que continuam abertas
-
-- Qual tag/commit do Barotrauma corresponde exatamente à versão 1.6.18.1 declarada pelo mod?
-- Qual release/commit do NTCS deve ser suportada na primeira versão pública?
-- Quais efeitos nativos do `Repairable` são executados em falha elétrica na versão alvo?
-- Quais sinais físicos reais são acessíveis para detectar impactos e aceleração do submarino?
-- Como preservar XP, conquistas, efeitos de ferramentas e deterioração sem duplicar os mecanismos vanilla?
-- Qual é a estratégia de integração com NTCS que evita referência obrigatória a assemblies externos?
-
-Essas perguntas devem permanecer pendentes até que exista evidência no código e/ou teste reproduzível.

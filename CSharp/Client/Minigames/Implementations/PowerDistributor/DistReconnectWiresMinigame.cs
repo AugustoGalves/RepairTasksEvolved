@@ -5,12 +5,14 @@ using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Config;
+using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 {
     public sealed class DistReconnectWiresMinigame : RepairMinigameBase
     {
-        private const int WireCount = 5;
+        private const int WireCount = ModBalanceConfig.Minigames.DistWires.WireCount;
         private const int MaxSparks = 48;
         private const float FailureAnimDuration = 0.46f;
         private const float SuccessAnimDuration = 0.32f;
@@ -47,10 +49,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         private readonly Vector2[] _ledCenters = new Vector2[WireCount];
         private readonly float[] _ledSizes = new float[WireCount];
         private readonly Vector2[] _labelCenters = new Vector2[WireCount];
-        private readonly float[] _labelMaxWidths = new float[WireCount];
+        private readonly float[] _labelTextScales = new float[WireCount];
         private readonly CableRenderHelpers.SparkParticle[] _sparks = new CableRenderHelpers.SparkParticle[MaxSparks];
 
         private Rectangle _lastCanvasRect = Rectangle.Empty;
+        private float _lastLayoutScale = -1f;
+        private GUIFont? _lastLayoutFont;
         private Rectangle _boxRect = Rectangle.Empty;
         private float _rowSpan;
         private int _topRailY;
@@ -60,6 +64,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         private string _txtTerminalBlock = string.Empty;
         private string _txtShortCircuit = string.Empty;
         private string _txtStatusPattern = string.Empty;
+        private bool _statusFormatInvalid;
 
         private int _activeWireIndex = -1;
         private bool _isDraggingWire;
@@ -84,7 +89,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                    !_isFailing &&
                    !_isCompletingSuccess &&
                    CableRenderHelpers.HasScrewdriverCursorTextures() &&
-                   canvasRect.Contains(mousePos);
+                   UiGeometry.ContainsPoint(canvasRect, mousePos);
         }
 
         protected override void OnInitialize()
@@ -93,6 +98,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             CableRenderHelpers.EnsureScrewdriverCursorLoaded();
 
             _lastCanvasRect = Rectangle.Empty;
+            _lastLayoutScale = -1f;
+            _lastLayoutFont = null;
             _activeWireIndex = -1;
             _isDraggingWire = false;
             _animTime = 0f;
@@ -108,6 +115,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             _failedTerminalIndex = -1;
             _failureSparkBursts = 0;
             _failureOrigin = Vector2.Zero;
+            _statusFormatInvalid = false;
 
             for (int i = 0; i < MaxSparks; i++)
             {
@@ -118,15 +126,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             _txtTerminalBlock = T("rte.ui.dist_wire.out_bus", "TERMINAL BLOCK");
             _txtShortCircuit = T("rte.ui.dist_wire.short", "SHORT CIRCUIT!");
 
-            string pattern = T("rte.ui.dist_wire.status", "WIRES: {0}/{1}");
-            if (!pattern.Contains("{1}", StringComparison.Ordinal) && pattern.Contains("{0}/3", StringComparison.Ordinal))
-            {
-                pattern = pattern.Replace("{0}/3", "{0}/{1}", StringComparison.Ordinal);
-            }
-            _txtStatusPattern = pattern;
+            _txtStatusPattern = T("rte.ui.dist_wire.status", "WIRES: {0}/{1}");
 
-            int[] leftPhases = CreateShuffledIndices(WireCount);
-            int[] rightPhases = CreateShuffledIndices(WireCount);
+            Span<int> leftPhases = stackalloc int[WireCount];
+            Span<int> rightPhases = stackalloc int[WireCount];
+            FillShuffledIndices(leftPhases);
+            FillShuffledIndices(rightPhases);
 
             int alignedCount = 0;
             for (int i = 0; i < WireCount; i++)
@@ -151,6 +156,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             {
                 _terminalPhase[t] = rightPhases[t];
                 _terminalToWire[t] = -1;
+                _labelTextScales[t] = 0.58f * Scale;
             }
 
             for (int w = 0; w < WireCount; w++)
@@ -188,21 +194,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             UpdateStatusReadout();
         }
 
-        private int[] CreateShuffledIndices(int count)
+        private void FillShuffledIndices(Span<int> indices)
         {
-            int[] indices = new int[count];
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < indices.Length; i++)
             {
                 indices[i] = i;
             }
 
-            for (int i = count - 1; i > 0; i--)
+            for (int i = indices.Length - 1; i > 0; i--)
             {
                 int j = Rng.Next(i + 1);
                 (indices[i], indices[j]) = (indices[j], indices[i]);
             }
-
-            return indices;
         }
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
@@ -244,7 +247,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 _dragTipPosition = mousePos;
                 if (!IsPrimaryMouseDown())
                 {
-                    UpdateLayout(canvasRect);
+                    EnsureLayout(canvasRect);
                     int targetTerminal = FindTerminalAt(mousePos);
                     if (targetTerminal >= 0)
                     {
@@ -288,12 +291,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (button != MinigameMouseButton.Left || _isFailing || _isCompletingSuccess || _allConnectedTriggered || PendingOutcome.HasValue)
+            if (button != MinigameMouseButton.Left ||
+                canvasRect == Rectangle.Empty ||
+                _isFailing ||
+                _isCompletingSuccess ||
+                _allConnectedTriggered ||
+                PendingOutcome.HasValue)
             {
                 return;
             }
 
-            UpdateLayout(canvasRect);
+            EnsureLayout(canvasRect);
 
             if (_activeWireIndex >= 0 && !_wires[_activeWireIndex].IsConnected)
             {
@@ -317,7 +325,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                     continue;
                 }
 
-                if (_leftGlandRects[w].Contains(mousePos))
+                if (UiGeometry.ContainsPoint(_leftGlandRects[w], mousePos))
                 {
                     bestWire = w;
                     break;
@@ -351,12 +359,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         public override void OnMouseUp(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (button != MinigameMouseButton.Left || _isFailing || _isCompletingSuccess || !_isDraggingWire || _activeWireIndex < 0)
+            if (button != MinigameMouseButton.Left ||
+                canvasRect == Rectangle.Empty ||
+                _isFailing ||
+                _isCompletingSuccess ||
+                !_isDraggingWire ||
+                _activeWireIndex < 0)
             {
                 return;
             }
 
-            UpdateLayout(canvasRect);
+            EnsureLayout(canvasRect);
 
             int targetTerminal = FindTerminalAt(mousePos);
             if (targetTerminal >= 0)
@@ -446,14 +459,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
+            if (canvasRect == Rectangle.Empty)
+            {
+                return;
+            }
+
             CableRenderHelpers.EnsureTextures();
-            UpdateLayout(canvasRect);
+            EnsureLayout(canvasRect);
 
             Vector2 shake = _isFailing
                 ? CableRenderHelpers.ComputeFailureShake(_failureTimer, FailureAnimDuration, Scale, seed: 17)
                 : Vector2.Zero;
             var shakePt = new Point((int)MathF.Round(shake.X), (int)MathF.Round(shake.Y));
-            Rectangle shakenBox = OffsetRect(_boxRect, shakePt);
+            Rectangle shakenBox = UiGeometry.OffsetRect(_boxRect, shakePt);
 
             float failNorm = _isFailing ? Math.Clamp(_failureTimer / FailureAnimDuration, 0f, 1f) : 0f;
             bool failStrobe = _isFailing && MathF.Cos(failNorm * MathF.PI * 5f) >= 0f;
@@ -595,7 +613,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 ComputeDanglingCurve(w, _leftGlandAnchors[w] + shake, shakenBox, out Vector2 p0, out Vector2 p1, out Vector2 p2, out Vector2 p3);
 
                 bool hovered = !_isFailing &&
-                               (OffsetRect(_leftGlandRects[w], shakePt).Contains(mousePos) ||
+                               (UiGeometry.ContainsPoint(UiGeometry.OffsetRect(_leftGlandRects[w], shakePt), mousePos) ||
                                 MinDistanceToLooseCurve(mousePos, p0, p1, p2, p3) <= S(14f) ||
                                 w == _activeWireIndex);
 
@@ -720,7 +738,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         private void DrawLeftGlandBox(SpriteBatch sb, int wireIndex, Point shakePt, bool isActive)
         {
-            Rectangle glandRect = OffsetRect(_leftGlandRects[wireIndex], shakePt);
+            Rectangle glandRect = UiGeometry.OffsetRect(_leftGlandRects[wireIndex], shakePt);
             Color wireColor = CableRenderHelpers.GetPhaseStripColor(WireJacketColors[_wires[wireIndex].PhaseIndex]);
 
             CableRenderHelpers.DrawTerminalPlate(
@@ -736,7 +754,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         private void DrawTerminalBase(SpriteBatch sb, int terminalIndex, Vector2 shake, Point shakePt, bool isHovered, bool failStrobe)
         {
-            Rectangle termRect = OffsetRect(_rightTerminals[terminalIndex], shakePt);
+            Rectangle termRect = UiGeometry.OffsetRect(_rightTerminals[terminalIndex], shakePt);
             int connectedWire = _terminalToWire[terminalIndex];
             bool isOccupied = connectedWire >= 0;
             bool isFailedTerm = _isFailing && terminalIndex == _failedTerminalIndex;
@@ -795,16 +813,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
             CableRenderHelpers.DrawIndicatorLed(sb, ledPos, ledSize, ledColor, ledLit, ledGlow);
 
-            string code = TerminalCodes[phaseIdx];
-            float textScale = 0.58f * Scale;
-            float maxLabelW = _labelMaxWidths[terminalIndex];
-            Vector2 textSize = MinigameRenderHelpers.MeasureSmallText(code, textScale);
-            if (textSize.X > maxLabelW && textSize.X > 1f)
-            {
-                textScale *= Math.Clamp(maxLabelW / textSize.X, 0.70f, 1f);
-            }
-
-            MinigameRenderHelpers.DrawCenteredText(sb, code, _labelCenters[terminalIndex] + shake, labelColor, textScale);
+            MinigameRenderHelpers.DrawCenteredText(
+                sb,
+                TerminalCodes[phaseIdx],
+                _labelCenters[terminalIndex] + shake,
+                labelColor,
+                _labelTextScales[terminalIndex]);
         }
 
         private void DrawTerminalScrew(SpriteBatch sb, int terminalIndex, Vector2 shake, bool isHovered, bool failStrobe)
@@ -817,7 +831,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             Vector2 screwCenter = _screwCenters[terminalIndex] + shake;
             float baseScrewSize = _screwBaseSizes[terminalIndex];
             float tighten = isOccupied ? _wires[connectedWire].ScrewTightenProgress : 0f;
-            float easedTighten = EaseOutCubic(tighten);
+            float easedTighten = UiGeometry.EaseOutCubic(tighten);
             float screwSize = baseScrewSize * MathHelper.Lerp(1.06f, 0.94f, easedTighten);
             float screwAngle = MathHelper.Lerp(0.42f, 0.42f + MathHelper.TwoPi * 1.25f, easedTighten);
             float unseated = 1f - easedTighten;
@@ -871,23 +885,39 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
                 }
             }
 
+            if (_statusFormatInvalid)
+            {
+                StatusReadout = Tf("rte.ui.dist_wire.status", "WIRES: {0}/{1}", connected, WireCount);
+                return;
+            }
+
             try
             {
                 StatusReadout = string.Format(CultureInfo.InvariantCulture, _txtStatusPattern, connected, WireCount);
             }
-            catch (FormatException)
+            catch (FormatException ex)
             {
+                _statusFormatInvalid = true;
+                ModLog.Warn($"Invalid format string for 'rte.ui.dist_wire.status' ('{_txtStatusPattern}'): {ex.Message}");
                 StatusReadout = Tf("rte.ui.dist_wire.status", "WIRES: {0}/{1}", connected, WireCount);
             }
         }
 
-        private void UpdateLayout(Rectangle canvas)
+        private void EnsureLayout(Rectangle canvas)
         {
-            if (canvas == Rectangle.Empty || canvas == _lastCanvasRect)
+            float scale = Scale;
+            GUIFont? currentFont = GUIStyle.SmallFont ?? GUIStyle.Font;
+            if (canvas == Rectangle.Empty ||
+                (canvas == _lastCanvasRect &&
+                 MathF.Abs(_lastLayoutScale - scale) < 0.0001f &&
+                 ReferenceEquals(_lastLayoutFont, currentFont)))
             {
                 return;
             }
+
             _lastCanvasRect = canvas;
+            _lastLayoutScale = scale;
+            _lastLayoutFont = currentFont;
 
             _boxRect = new Rectangle(
                 canvas.X + Si(8),
@@ -910,6 +940,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             int glandW = Si(14);
             int glandH = Math.Clamp(termH - Si(4), Si(15), Si(20));
             int glandX = _boxRect.X + Si(10);
+
+            float baseLabelScale = 0.58f * scale;
 
             for (int i = 0; i < WireCount; i++)
             {
@@ -942,18 +974,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
                 float labelLeft = ledX + ledSize * 0.5f + S(4.5f);
                 float labelRight = termRect.Right - stripInset;
-                _labelMaxWidths[i] = Math.Max(S(14f), labelRight - labelLeft);
+                float maxLabelW = Math.Max(S(14f), labelRight - labelLeft);
                 _labelCenters[i] = new Vector2((labelLeft + labelRight) * 0.5f, cy);
+
+                string code = TerminalCodes[_terminalPhase[i]];
+                Vector2 textSize = MinigameRenderHelpers.MeasureSmallText(code, baseLabelScale);
+                _labelTextScales[i] = (textSize.X > maxLabelW && textSize.X > 1f)
+                    ? baseLabelScale * Math.Clamp(maxLabelW / textSize.X, 0.70f, 1f)
+                    : baseLabelScale;
             }
-        }
-
-        private static Rectangle OffsetRect(Rectangle rect, Point offset) =>
-            new Rectangle(rect.X + offset.X, rect.Y + offset.Y, rect.Width, rect.Height);
-
-        private static float EaseOutCubic(float t)
-        {
-            float inv = 1f - Math.Clamp(t, 0f, 1f);
-            return 1f - inv * inv * inv;
         }
     }
 }

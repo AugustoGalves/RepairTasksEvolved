@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Barotrauma;
 using Barotrauma.Items.Components;
 using RepairTasksEvolved.Minigames;
@@ -7,79 +8,82 @@ namespace RepairTasksEvolved.Core
 {
     public static class EquipmentClassifier
     {
+        private const float LargePumpMaxFlowThreshold = 120f;
+
+        private static readonly string[] ReactorTokens = { "reactor" };
+        private static readonly string[] NavTerminalTokens = { "navterminal", "navigationterminal", "commandterminal" };
+        private static readonly string[] StatusMonitorTokens = { "statusmonitor", "sonar_monitor", "sonarmonitor" };
+        private static readonly string[] EngineTokens = { "engine", "shuttleengine" };
+        private static readonly string[] OxygenGeneratorTokens = { "oxygengenerator", "o2generator" };
+        private static readonly string[] BatteryTokens = { "battery", "supercapacitor" };
+        private static readonly string[] PumpTokens = { "pump", "ballast" };
+        private static readonly string[] LargePumpTokens = { "largepump", "ballastpump", "ballast" };
+        private static readonly string[] PowerDistributorTokens = { "junctionbox", "powerdistributor", "relaycomponent", "chargingdock" };
+
         public static EquipmentCategory Classify(Item? item)
         {
-            if (item == null || item.Removed || item.GetComponent<Repairable>() == null)
+            if (item == null || item.Removed || item.Prefab == null || item.GetComponent<Repairable>() == null)
             {
                 return EquipmentCategory.Unsupported;
             }
 
-            string id = item.Prefab.Identifier.Value;
+            string id = item.Prefab.Identifier.Value ?? string.Empty;
+            IEnumerable<Identifier>? tags = null;
 
-            bool HasTagOrId(params string[] tokens)
+            bool Matches(string[] tokens)
             {
-                for (int i = 0; i < tokens.Length; i++)
+                if (ContainsAnyToken(id, tokens))
                 {
-                    string token = tokens[i];
-                    if (id.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
-                    {
-                        return true;
-                    }
-
-                    foreach (Identifier tag in item.GetTags())
-                    {
-                        if (tag.Value.IndexOf(token, StringComparison.OrdinalIgnoreCase) >= 0)
-                        {
-                            return true;
-                        }
-                    }
+                    return true;
                 }
-                return false;
+
+                tags ??= item.GetTags();
+                return TagsContainAnyToken(tags, tokens);
             }
 
             // 1. Nuclear Reactor
-            if (item.GetComponent<Reactor>() != null || HasTagOrId("reactor"))
+            if (item.GetComponent<Reactor>() != null || Matches(ReactorTokens))
             {
                 return EquipmentCategory.NuclearReactor;
             }
 
-            // 2. Navigation Terminal / Steering
-            if (item.GetComponent<Steering>() != null || HasTagOrId("navterminal", "navigationterminal", "commandterminal"))
+            // 2. Navigation Terminal / Steering (checado antes de StatusHUD pois terminais de navegação podem conter sonar)
+            if (item.GetComponent<Steering>() != null || Matches(NavTerminalTokens))
             {
                 return EquipmentCategory.NavigationTerminal;
             }
 
             // 3. Status Monitor
-            if (item.GetComponent<StatusHUD>() != null || HasTagOrId("statusmonitor", "sonar_monitor", "sonarmonitor"))
+            if (item.GetComponent<StatusHUD>() != null || Matches(StatusMonitorTokens))
             {
                 return EquipmentCategory.StatusMonitor;
             }
 
             // 4. Engine
-            if (item.GetComponent<Engine>() != null || HasTagOrId("engine", "shuttleengine"))
+            if (item.GetComponent<Engine>() != null || Matches(EngineTokens))
             {
                 return EquipmentCategory.Engine;
             }
 
             // 5. Oxygen Generator
-            if (item.GetComponent<OxygenGenerator>() != null || HasTagOrId("oxygengenerator", "o2generator"))
+            if (item.GetComponent<OxygenGenerator>() != null || Matches(OxygenGeneratorTokens))
             {
                 return EquipmentCategory.OxygenGenerator;
             }
 
             // 6. Battery Array
-            if (item.GetComponent<PowerContainer>() != null || HasTagOrId("battery", "supercapacitor"))
+            if (item.GetComponent<PowerContainer>() != null || Matches(BatteryTokens))
             {
                 return EquipmentCategory.Battery;
             }
 
             // 7. Pumps (Large / Ballast vs Small Bilge Pump)
             Pump? pump = item.GetComponent<Pump>();
-            if (pump != null || HasTagOrId("pump", "ballast"))
+            if (pump != null || Matches(PumpTokens))
             {
                 bool isLargeOrBallast =
-                    HasTagOrId("largepump", "ballastpump", "ballast") ||
-                    (pump != null && Math.Abs(pump.MaxFlow) >= 120f);
+                    Matches(LargePumpTokens) ||
+                    (pump != null && float.IsFinite(pump.MaxFlow) && Math.Abs(pump.MaxFlow) >= LargePumpMaxFlowThreshold);
 
                 return isLargeOrBallast
                     ? EquipmentCategory.LargePump
@@ -87,12 +91,49 @@ namespace RepairTasksEvolved.Core
             }
 
             // 8. Power Distributor / Junction Box / Relay
-            if (item.GetComponent<PowerTransfer>() != null || HasTagOrId("junctionbox", "powerdistributor", "relaycomponent", "chargingdock"))
+            if (item.GetComponent<PowerTransfer>() != null || Matches(PowerDistributorTokens))
             {
                 return EquipmentCategory.PowerDistributor;
             }
 
             return EquipmentCategory.Unsupported;
+        }
+
+        private static bool ContainsAnyToken(string source, string[] tokens)
+        {
+            if (string.IsNullOrEmpty(source))
+            {
+                return false;
+            }
+
+            for (int i = 0; i < tokens.Length; i++)
+            {
+                if (source.IndexOf(tokens[i], StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static bool TagsContainAnyToken(IEnumerable<Identifier>? tags, string[] tokens)
+        {
+            if (tags == null)
+            {
+                return false;
+            }
+
+            foreach (Identifier tag in tags)
+            {
+                string tagValue = tag.Value;
+                if (ContainsAnyToken(tagValue, tokens))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
     }
 }

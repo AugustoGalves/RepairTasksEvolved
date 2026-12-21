@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using Barotrauma;
 using Barotrauma.Items.Components;
 using Microsoft.Xna.Framework;
@@ -11,6 +10,21 @@ namespace RepairTasksEvolved.Core
 {
     public static class DifficultyCalculator
     {
+        public const float DefaultRequiredSkillLevel = ModBalanceConfig.Difficulty.DefaultRequiredSkillLevel;
+        public const float BaseSkillFactor = ModBalanceConfig.Difficulty.BaseSkillFactor;
+        public const float SkillSurplusScale = ModBalanceConfig.Difficulty.SkillSurplusScale;
+        public const float MinEffectiveSkillFactor = ModBalanceConfig.Difficulty.MinEffectiveSkillFactor;
+        public const float MaxEffectiveSkillFactor = ModBalanceConfig.Difficulty.MaxEffectiveSkillFactor;
+
+        private const float MaxAccelerationReference = ModBalanceConfig.Difficulty.MaxAccelerationReference;
+        private const float BaseDifficulty = ModBalanceConfig.Difficulty.BaseDifficulty;
+        private const float SkillReliefWeight = ModBalanceConfig.Difficulty.SkillReliefWeight;
+        private const float MotionStressWeight = ModBalanceConfig.Difficulty.MotionStressWeight;
+        private const float MinFinalDifficulty = ModBalanceConfig.Difficulty.MinFinalDifficulty;
+        private const float MaxFinalDifficulty = ModBalanceConfig.Difficulty.MaxFinalDifficulty;
+
+        private static readonly Identifier DefaultFallbackSkillId = "mechanical".ToIdentifier();
+
         public static bool ShouldBypassMinigame(Character? character, Item? item, Repairable? repairable)
         {
             if (!ModSettings.Current.EnableHighSkillBypass || character == null || item == null || repairable == null)
@@ -18,12 +32,12 @@ namespace RepairTasksEvolved.Core
                 return false;
             }
 
-            if (character.IsBot || item.MaxCondition <= 0f)
+            if (character.IsBot || !float.IsFinite(item.MaxCondition) || item.MaxCondition <= 0f || !float.IsFinite(item.Condition))
             {
                 return false;
             }
 
-            float conditionFraction = item.Condition / item.MaxCondition;
+            float conditionFraction = Math.Clamp(item.Condition / item.MaxCondition, 0f, 1f);
             if (conditionFraction < ModSettings.Current.BypassMinConditionFraction)
             {
                 return false;
@@ -38,15 +52,22 @@ namespace RepairTasksEvolved.Core
             Repairable repairable,
             string? fallbackSkillIdentifier)
         {
-            Skill? primaryReq = repairable.RequiredSkills.FirstOrDefault();
+            Skill? primaryReq = GetPrimaryRequiredSkill(repairable);
             Identifier skillId = primaryReq != null
                 ? primaryReq.Identifier
                 : (!string.IsNullOrEmpty(fallbackSkillIdentifier)
                     ? fallbackSkillIdentifier.ToIdentifier()
-                    : "mechanical".ToIdentifier());
+                    : DefaultFallbackSkillId);
 
-            float requiredLevel = primaryReq?.Level ?? 30f;
+            float requiredLevel = (primaryReq != null && float.IsFinite(primaryReq.Level) && primaryReq.Level >= 0f)
+                ? primaryReq.Level
+                : DefaultRequiredSkillLevel;
+
             float charLevel = character.GetSkillLevel(skillId);
+            if (!float.IsFinite(charLevel) || charLevel < 0f)
+            {
+                charLevel = 0f;
+            }
 
             return (charLevel, requiredLevel);
         }
@@ -56,10 +77,14 @@ namespace RepairTasksEvolved.Core
             float requiredSkill,
             float neurotraumaDexterityPenalty = 0f)
         {
-            float surplus = characterSkill - requiredSkill;
-            float rawFactor = 0.50f + (surplus / 60f);
-            float adjusted = rawFactor - neurotraumaDexterityPenalty;
-            return Math.Clamp(adjusted, 0.15f, 1.00f);
+            float safeChar = float.IsFinite(characterSkill) ? characterSkill : 0f;
+            float safeReq = float.IsFinite(requiredSkill) ? requiredSkill : DefaultRequiredSkillLevel;
+            float safePenalty = float.IsFinite(neurotraumaDexterityPenalty) ? Math.Max(0f, neurotraumaDexterityPenalty) : 0f;
+
+            float surplus = safeChar - safeReq;
+            float rawFactor = BaseSkillFactor + (surplus / SkillSurplusScale);
+            float adjusted = rawFactor - safePenalty;
+            return Math.Clamp(adjusted, MinEffectiveSkillFactor, MaxEffectiveSkillFactor);
         }
 
         public static float ComputeEffectiveSkillFactor(
@@ -72,16 +97,29 @@ namespace RepairTasksEvolved.Core
             return ComputeEffectiveSkillFactor(charSkill, reqSkill, penalty);
         }
 
-        // D-009 & D-010: Constant linear velocity does not penalize difficulty;
-        // only linear acceleration and sudden impact spikes contribute to instability.
+        // Velocidade linear constante não penaliza a dificuldade;
+        // apenas aceleração linear e picos de impacto contribuem para instabilidade.
         public static float ComputeRawSubmarineInstability(
             Vector2 linearAcceleration,
             float impactIntensity = 0f)
         {
-            float accelNorm = Math.Clamp(linearAcceleration.Length() / 10.0f, 0f, 1f);
-            float impactNorm = Math.Clamp(impactIntensity, 0f, 1f);
+            float accelLength = linearAcceleration.Length();
+            float accelNorm = float.IsFinite(accelLength)
+                ? Math.Clamp(accelLength / MaxAccelerationReference, 0f, 1f)
+                : 0f;
+            float impactNorm = float.IsFinite(impactIntensity)
+                ? Math.Clamp(impactIntensity, 0f, 1f)
+                : 0f;
+
             float raw = Math.Max(accelNorm, impactNorm);
-            return Math.Clamp(raw * ModSettings.Current.SubmarineMotionMultiplier, 0f, 1f);
+            float mult = float.IsFinite(ModSettings.Current.SubmarineMotionMultiplier)
+                ? Math.Clamp(
+                    ModSettings.Current.SubmarineMotionMultiplier,
+                    ModSettings.MinSubmarineMotionMultiplier,
+                    ModSettings.MaxSubmarineMotionMultiplier)
+                : ModSettings.DefaultSubmarineMotionMultiplier;
+
+            return Math.Clamp(raw * mult, 0f, 1f);
         }
 
         public static float ComputeFinalDifficulty(
@@ -89,10 +127,45 @@ namespace RepairTasksEvolved.Core
             float smoothedMotionInstability,
             MinigameDescriptor descriptor)
         {
-            float baseDifficulty = 0.45f;
-            float skillRelief = 0.35f * effectiveSkillFactor;
-            float motionStress = 0.30f * smoothedMotionInstability * descriptor.MotionSensitivity;
-            return Math.Clamp(baseDifficulty - skillRelief + motionStress, 0.12f, 0.95f);
+            float safeSkill = float.IsFinite(effectiveSkillFactor)
+                ? Math.Clamp(effectiveSkillFactor, MinEffectiveSkillFactor, MaxEffectiveSkillFactor)
+                : BaseSkillFactor;
+            float safeMotion = float.IsFinite(smoothedMotionInstability)
+                ? Math.Clamp(smoothedMotionInstability, 0f, 1f)
+                : 0f;
+            float sensitivity = (descriptor != null && float.IsFinite(descriptor.MotionSensitivity))
+                ? Math.Max(0f, descriptor.MotionSensitivity)
+                : ModBalanceConfig.Difficulty.DefaultMotionSensitivity;
+
+            float skillReliefMult = float.IsFinite(ModSettings.Current.SkillReliefMultiplier)
+                ? Math.Clamp(ModSettings.Current.SkillReliefMultiplier, ModSettings.MinSkillReliefMultiplier, ModSettings.MaxSkillReliefMultiplier)
+                : ModSettings.DefaultSkillReliefMultiplier;
+            float globalDiffMult = float.IsFinite(ModSettings.Current.GlobalDifficultyMultiplier)
+                ? Math.Clamp(ModSettings.Current.GlobalDifficultyMultiplier, ModSettings.MinGlobalDifficultyMultiplier, ModSettings.MaxGlobalDifficultyMultiplier)
+                : ModSettings.DefaultGlobalDifficultyMultiplier;
+
+            float skillRelief = SkillReliefWeight * safeSkill * skillReliefMult;
+            float motionStress = MotionStressWeight * safeMotion * sensitivity;
+            float rawDifficulty = (BaseDifficulty - skillRelief + motionStress) * globalDiffMult;
+            return Math.Clamp(rawDifficulty, MinFinalDifficulty, MaxFinalDifficulty);
+        }
+
+        private static Skill? GetPrimaryRequiredSkill(Repairable repairable)
+        {
+            if (repairable.RequiredSkills == null)
+            {
+                return null;
+            }
+
+            foreach (Skill? skill in repairable.RequiredSkills)
+            {
+                if (skill != null)
+                {
+                    return skill;
+                }
+            }
+
+            return null;
         }
     }
 }

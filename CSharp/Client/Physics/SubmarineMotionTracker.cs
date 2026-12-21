@@ -2,15 +2,16 @@
 using System;
 using Barotrauma;
 using Microsoft.Xna.Framework;
+using RepairTasksEvolved.Config;
 using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Physics
 {
     public sealed class SubmarineMotionTracker
     {
-        private const float ImpactDeltaSpeedThreshold = 2.2f;
-        private const float ImpactDeltaSpeedMax = 8.5f;
-        private const float ImpactDecayPerSecond = 0.65f;
+        private const float ImpactDeltaSpeedThreshold = ModBalanceConfig.Motion.ImpactDeltaSpeedThreshold;
+        private const float ImpactDeltaSpeedMax = ModBalanceConfig.Motion.ImpactDeltaSpeedMax;
+        private const float ImpactDecayPerSecond = ModBalanceConfig.Motion.ImpactDecayPerSecond;
 
         private Vector2 _previousVelocity;
         private bool _hasSample;
@@ -77,7 +78,7 @@ namespace RepairTasksEvolved.Client.Physics
             LinearAcceleration = accel;
 
             float rawInstability = DifficultyCalculator.ComputeRawSubmarineInstability(accel, _impactIntensity);
-            float alpha = 1f - MathF.Exp(-9.5f * deltaTime);
+            float alpha = 1f - MathF.Exp(-ModBalanceConfig.Motion.InstabilitySmoothRate * deltaTime);
             SmoothedInstability = MathHelper.Clamp(
                 SmoothedInstability + alpha * (rawInstability - SmoothedInstability),
                 0f,
@@ -88,7 +89,7 @@ namespace RepairTasksEvolved.Client.Physics
 
         private void DecayToZero(float deltaTime)
         {
-            float alpha = 1f - MathF.Exp(-6.0f * deltaTime);
+            float alpha = 1f - MathF.Exp(-ModBalanceConfig.Motion.InstabilityDecayRate * deltaTime);
             _impactIntensity = Math.Max(0f, _impactIntensity - ImpactDecayPerSecond * deltaTime);
             SmoothedInstability = MathHelper.Lerp(SmoothedInstability, 0f, alpha);
             LinearVelocity = Vector2.Zero;
@@ -98,7 +99,7 @@ namespace RepairTasksEvolved.Client.Physics
 
         private void UpdateMechanicalJitter(float deltaTime)
         {
-            if (SmoothedInstability < 0.02f)
+            if (SmoothedInstability < ModBalanceConfig.Motion.MinActiveInstability)
             {
                 MechanicalJitterPixels = Vector2.Zero;
                 return;
@@ -109,7 +110,7 @@ namespace RepairTasksEvolved.Client.Physics
             float jx = MathF.Sin(_phaseAccumulator * 1.13f) * 0.65f + MathF.Cos(_phaseAccumulator * 2.41f) * 0.35f;
             float jy = MathF.Cos(_phaseAccumulator * 1.37f) * 0.65f + MathF.Sin(_phaseAccumulator * 2.79f) * 0.35f;
 
-            float amplitude = 7.5f * SmoothedInstability * SmoothedInstability;
+            float amplitude = ModBalanceConfig.Motion.MaxJitterAmplitudePx * SmoothedInstability * SmoothedInstability;
             MechanicalJitterPixels = new Vector2(jx * amplitude, jy * amplitude);
         }
     }

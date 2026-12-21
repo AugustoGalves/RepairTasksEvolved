@@ -1,29 +1,44 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Barotrauma;
 using Barotrauma.Items.Components;
-using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using RepairTasksEvolved.Compatibility;
 using RepairTasksEvolved.Config;
 using RepairTasksEvolved.Core;
 using RepairTasksEvolved.Minigames;
-using RepairTasksEvolved.Networking;
 using NetClient = Barotrauma.Networking.Client;
 
 namespace RepairTasksEvolved.Server
 {
     public sealed class ServerSessionController
     {
-        private const float MaxSessionDurationSeconds = 180f;
+        private const float SessionValidationIntervalSeconds = ModBalanceConfig.Session.ValidationIntervalSeconds;
+        private const double MinCompletionGraceMultiplier = ModBalanceConfig.Session.MinCompletionGraceMultiplier;
+        private const float StatusEffectStepDelta = ModBalanceConfig.Session.StatusEffectStepDelta;
+        private const float DefaultLowSkillDuration = ModBalanceConfig.Session.DefaultLowSkillDuration;
+        private const float DefaultHighSkillDuration = ModBalanceConfig.Session.DefaultHighSkillDuration;
+        private const float MinSimulatedRepairDuration = ModBalanceConfig.Session.MinSimulatedRepairDuration;
+        private const float MaxSimulatedRepairDuration = ModBalanceConfig.Session.MaxSimulatedRepairDuration;
+        private const float RepairSkillGainPerConditionPoint = ModBalanceConfig.Session.RepairSkillGainPerConditionPoint;
+        private const float FallbackInteractDistance = ModBalanceConfig.Session.FallbackInteractDistance;
 
         private static readonly PropertyInfo? FixDurationLowSkillProp =
             typeof(Repairable).GetProperty("FixDurationLowSkill", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
         private static readonly PropertyInfo? FixDurationHighSkillProp =
             typeof(Repairable).GetProperty("FixDurationHighSkill", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
+        private static readonly object AchievementLookupLock = new object();
+        private static bool _achievementLookupDone;
+        private static MethodInfo? _onItemRepairedMethod;
+        private static int _onItemRepairedParamCount;
+
         private readonly Random _rng = new Random();
+        private readonly Dictionary<Guid, long> _sessionStartTimestamps = new Dictionary<Guid, long>();
+        private readonly List<RepairSession> _sessionSnapshotScratch = new List<RepairSession>();
+        private float _validationAccumulator;
 
         public static bool IsAuthoritative
         {
@@ -56,8 +71,7 @@ namespace RepairTasksEvolved.Server
                 return false;
             }
 
-            // Allow bots/AI to use vanilla repair untouched unless a player currently
-            // holds a minigame session lock on this exact item.
+            // Permite que bots/IA usem o reparo vanilla, exceto se um jogador mantiver lock de minigame neste item.
             if (character.IsBot || !character.IsPlayer)
             {
                 if (sessions.IsItemLocked(item.ID))
@@ -162,8 +176,9 @@ namespace RepairTasksEvolved.Server
                 return true;
             }
 
-            // Cleanly disengage any bot (or residual fixer) via StopRepairing so
-            // currentFixerAction, currentRepairItem, animation state, and clients stay synced.
+            _sessionStartTimestamps[session.SessionId] = MonotonicClock.GetTimestamp();
+
+            // Desengaja bots ou fixer residual via StopRepairing para manter estado e clientes sincronizados.
             if (repairable.CurrentFixer != null && repairable.CurrentFixer != character)
             {
                 repairable.StopRepairing(repairable.CurrentFixer);
@@ -196,19 +211,21 @@ namespace RepairTasksEvolved.Server
                 }
             }
 
+            double elapsedSeconds = GetElapsedSeconds(session);
             sessions.Remove(sessionId, out _);
+            _sessionStartTimestamps.Remove(sessionId);
 
             Item? item = session.Item;
             Repairable? repairable = session.Repairable;
 
             if (outcome == RepairSessionOutcome.Cancelled)
             {
-                // D-012: Preserve persisted minigame selection on cancellation.
+                // Preserva a seleção persistida de minigame em caso de cancelamento.
                 PluginEntry.Instance?.Network.DispatchEndMinigame(sender, sessionId, RepairSessionOutcome.Cancelled);
                 return;
             }
 
-            if (item == null || item.Removed || repairable == null)
+            if (item == null || item.Removed || repairable == null || item.Condition >= item.MaxCondition)
             {
                 sessions.ClearPersistedForItem(session.ItemEntityId);
                 PluginEntry.Instance?.Network.DispatchEndMinigame(sender, sessionId, RepairSessionOutcome.Cancelled);
@@ -231,9 +248,14 @@ namespace RepairTasksEvolved.Server
 
                 if (MinigameCatalog.TryGet(session.MinigameId, out MinigameDescriptor descriptor))
                 {
-                    double elapsedSeconds = (DateTime.UtcNow - session.CreatedAtUtc).TotalSeconds;
-                    if (elapsedSeconds < descriptor.MinCompletionSeconds * 0.75)
+                    float minTimeMult = float.IsFinite(ModSettings.Current.MinCompletionTimeMultiplier)
+                        ? Math.Clamp(ModSettings.Current.MinCompletionTimeMultiplier, ModSettings.MinCompletionTimeMultiplierFloor, ModSettings.MaxCompletionTimeMultiplierCeiling)
+                        : ModSettings.DefaultMinCompletionTimeMultiplier;
+                    double minRequired = descriptor.MinCompletionSeconds * MinCompletionGraceMultiplier * minTimeMult;
+                    if (minRequired > 0.0 && elapsedSeconds < minRequired)
                     {
+                        ModLog.Warn(
+                            $"Rejected early completion for {session.MinigameId} ({elapsedSeconds:F2}s < {minRequired:F2}s); applying failure penalty.");
                         sessions.ClearPersistedForItem(session.ItemEntityId);
                         FailurePenaltyService.ApplyFailurePenalty(item, repairable, character);
                         PluginEntry.Instance?.Network.DispatchEndMinigame(sender, sessionId, RepairSessionOutcome.Failed);
@@ -261,14 +283,29 @@ namespace RepairTasksEvolved.Server
             }
 
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
-            if (sessions == null)
+            if (sessions == null || sessions.ActiveCount == 0)
             {
+                _validationAccumulator = 0f;
+                if (_sessionStartTimestamps.Count > 0)
+                {
+                    _sessionStartTimestamps.Clear();
+                }
                 return;
             }
 
-            DateTime now = DateTime.UtcNow;
-            foreach (RepairSession session in sessions.GetSnapshot())
+            _validationAccumulator += Math.Max(0f, deltaTime);
+            if (_validationAccumulator < SessionValidationIntervalSeconds)
             {
+                return;
+            }
+            _validationAccumulator = 0f;
+
+            sessions.CopyActiveSessionsTo(_sessionSnapshotScratch);
+            long nowTs = MonotonicClock.GetTimestamp();
+
+            for (int i = 0; i < _sessionSnapshotScratch.Count; i++)
+            {
+                RepairSession session = _sessionSnapshotScratch[i];
                 Item? item = session.Item;
                 Character? character = session.Character;
                 Repairable? repairable = session.Repairable;
@@ -280,7 +317,10 @@ namespace RepairTasksEvolved.Server
                 bool invalidChar = becameBot || NeurotraumaBridge.IsCharacterUnableToRepair(character);
                 bool outOfReach = !itemGoneOrFull && !invalidChar && !IsWithinReach(character!, item!);
                 bool missingTool = !itemGoneOrFull && !invalidChar && !repairable!.HasRequiredItems(character!, addMessage: false);
-                bool timedOut = (now - session.CreatedAtUtc).TotalSeconds > MaxSessionDurationSeconds;
+                float maxSessionSeconds = float.IsFinite(ModSettings.Current.SessionTimeoutSeconds)
+                    ? Math.Clamp(ModSettings.Current.SessionTimeoutSeconds, ModSettings.MinSessionTimeoutSeconds, ModSettings.MaxSessionTimeoutSeconds)
+                    : ModSettings.DefaultSessionTimeoutSeconds;
+                bool timedOut = GetElapsedSeconds(session, nowTs) > maxSessionSeconds;
 
                 if (clientDisconnected || itemGoneOrFull || invalidChar || outOfReach || missingTool || timedOut)
                 {
@@ -288,10 +328,26 @@ namespace RepairTasksEvolved.Server
                     {
                         sessions.ClearPersistedForItem(session.ItemEntityId);
                     }
+
                     sessions.Remove(session.SessionId, out _);
+                    _sessionStartTimestamps.Remove(session.SessionId);
                     PluginEntry.Instance?.Network.DispatchEndMinigame(client, session.SessionId, RepairSessionOutcome.Cancelled);
                 }
             }
+        }
+
+        private double GetElapsedSeconds(RepairSession session)
+            => GetElapsedSeconds(session, MonotonicClock.GetTimestamp());
+
+        private double GetElapsedSeconds(RepairSession session, long nowTimestamp)
+        {
+            if (_sessionStartTimestamps.TryGetValue(session.SessionId, out long startTs))
+            {
+                return MonotonicClock.GetElapsedSeconds(startTs, nowTimestamp);
+            }
+
+            double fallback = (DateTime.UtcNow - session.CreatedAtUtc).TotalSeconds;
+            return fallback > 0.0 ? fallback : 0.0;
         }
 
         private static void ApplySuccessOutcome(Item item, Repairable repairable, Character character)
@@ -307,23 +363,31 @@ namespace RepairTasksEvolved.Server
                 repairable.StopRepairing(repairable.CurrentFixer);
             }
 
+            bool itemRemovedDuringEffects = false;
             try
             {
-                // Bind CurrentFixer during status effect evaluation so XML conditionals
-                // and ActionType.OnUse effects execute identically to vanilla.
+                // Associa CurrentFixer durante os StatusEffects para que condicionais XML e OnUse rodem como no vanilla.
                 repairable.CurrentFixer = character;
 
                 float remaining = simulatedDuration;
-                const float stepDelta = 0.25f;
                 while (remaining > 0.0001f)
                 {
-                    float dt = Math.Min(stepDelta, remaining);
+                    if (item.Removed)
+                    {
+                        itemRemovedDuringEffects = true;
+                        break;
+                    }
+
+                    float dt = Math.Min(StatusEffectStepDelta, remaining);
                     repairable.ApplyStatusEffects(ActionType.OnUse, dt, character);
                     remaining -= dt;
                 }
 
-                item.Condition = item.MaxCondition;
-                repairable.ApplyStatusEffects(ActionType.OnSuccess, 1.0f, character);
+                if (!itemRemovedDuringEffects && !item.Removed)
+                {
+                    item.Condition = item.MaxCondition;
+                    repairable.ApplyStatusEffects(ActionType.OnSuccess, 1.0f, character);
+                }
             }
             finally
             {
@@ -333,45 +397,55 @@ namespace RepairTasksEvolved.Server
                 }
             }
 
-            // D-018: Reset deterioration after StopRepairing so the synced server event
-            // sends CurrentFixer = null and currentFixerAction = FixActions.None to clients.
+            if (itemRemovedDuringEffects || item.Removed)
+            {
+                return;
+            }
+
+            // ResetDeterioration após StopRepairing evita enviar CurrentFixer pendente aos clientes.
             repairable.ResetDeterioration();
 
             if (character.Info != null && repairedAmount > 0f)
             {
-                Skill? primaryReq = repairable.RequiredSkills.FirstOrDefault();
+                Skill? primaryReq = repairable.RequiredSkills?.FirstOrDefault();
                 Identifier skillId = primaryReq != null
                     ? primaryReq.Identifier
                     : "mechanical".ToIdentifier();
 
-                character.Info.IncreaseSkillLevel(skillId, repairedAmount * 0.04f);
+                float skillGainMult = float.IsFinite(ModSettings.Current.RepairSkillGainMultiplier)
+                    ? Math.Clamp(ModSettings.Current.RepairSkillGainMultiplier, ModSettings.MinRepairSkillGainMultiplier, ModSettings.MaxRepairSkillGainMultiplier)
+                    : ModSettings.DefaultRepairSkillGainMultiplier;
+                if (skillGainMult > 0f)
+                {
+                    character.Info.IncreaseSkillLevel(skillId, repairedAmount * RepairSkillGainPerConditionPoint * skillGainMult);
+                }
             }
 
-            // D-016: Trigger native repair achievement hook if available in this build.
             TryNotifyRepairAchievement(item, character);
         }
 
         private static float EstimateVanillaRepairDuration(Repairable repairable, Character character, float repairedFraction)
         {
-            float lowSkillDuration = 20f;
-            float highSkillDuration = 5f;
+            float lowSkillDuration = DefaultLowSkillDuration;
+            float highSkillDuration = DefaultHighSkillDuration;
 
             try
             {
-                if (FixDurationLowSkillProp?.GetValue(repairable) is float low && low > 0.1f)
+                if (FixDurationLowSkillProp?.GetValue(repairable) is float low && float.IsFinite(low) && low > 0.1f)
                 {
                     lowSkillDuration = low;
                 }
-                if (FixDurationHighSkillProp?.GetValue(repairable) is float high && high > 0.1f)
+                if (FixDurationHighSkillProp?.GetValue(repairable) is float high && float.IsFinite(high) && high > 0.1f)
                 {
                     highSkillDuration = high;
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                ModLog.Warn($"Failed to read Repairable fix duration properties: {ex.Message}");
             }
 
-            Skill? primaryReq = repairable.RequiredSkills.FirstOrDefault();
+            Skill? primaryReq = repairable.RequiredSkills?.FirstOrDefault();
             float skillRatio = 0.5f;
             if (primaryReq != null && primaryReq.Level > 0f)
             {
@@ -380,37 +454,55 @@ namespace RepairTasksEvolved.Server
             }
 
             float fullBarDuration = MathHelper.Lerp(lowSkillDuration, highSkillDuration, skillRatio);
-            return Math.Clamp(fullBarDuration * repairedFraction, 1.0f, 25.0f);
+            return Math.Clamp(fullBarDuration * repairedFraction, MinSimulatedRepairDuration, MaxSimulatedRepairDuration);
         }
 
         private static void TryNotifyRepairAchievement(Item item, Character character)
         {
             try
             {
-                Type? achType = typeof(Item).Assembly.GetType("Barotrauma.SteamAchievementManager");
-                MethodInfo? onRepaired = achType?.GetMethod("OnItemRepaired", BindingFlags.Public | BindingFlags.Static);
-                if (onRepaired != null)
+                if (!_achievementLookupDone)
                 {
-                    var parms = onRepaired.GetParameters();
-                    if (parms.Length == 2)
+                    lock (AchievementLookupLock)
                     {
-                        onRepaired.Invoke(null, new object[] { item, character });
-                    }
-                    else if (parms.Length == 1)
-                    {
-                        onRepaired.Invoke(null, new object[] { item });
+                        if (!_achievementLookupDone)
+                        {
+                            Type? achType = typeof(Item).Assembly.GetType("Barotrauma.SteamAchievementManager");
+                            MethodInfo? method = achType?.GetMethod("OnItemRepaired", BindingFlags.Public | BindingFlags.Static);
+                            if (method != null)
+                            {
+                                _onItemRepairedMethod = method;
+                                _onItemRepairedParamCount = method.GetParameters().Length;
+                            }
+                            _achievementLookupDone = true;
+                        }
                     }
                 }
+
+                if (_onItemRepairedMethod == null)
+                {
+                    return;
+                }
+
+                if (_onItemRepairedParamCount == 2)
+                {
+                    _onItemRepairedMethod.Invoke(null, new object[] { item, character });
+                }
+                else if (_onItemRepairedParamCount == 1)
+                {
+                    _onItemRepairedMethod.Invoke(null, new object[] { item });
+                }
             }
-            catch
+            catch (Exception ex)
             {
+                ModLog.Warn($"Failed to notify SteamAchievementManager.OnItemRepaired: {ex.Message}");
             }
         }
 
-        // D-021: Use original interaction distance of the item without inflated multiplier.
+        // Usa a distância de interação original do equipamento sem multiplicador artificial.
         private static bool IsWithinReach(Character character, Item item)
         {
-            float maxDist = item.InteractDistance > 0f ? item.InteractDistance : 120f;
+            float maxDist = item.InteractDistance > 0f ? item.InteractDistance : FallbackInteractDistance;
             return Vector2.DistanceSquared(character.WorldPosition, item.WorldPosition) <= maxDist * maxDist;
         }
 
@@ -419,7 +511,15 @@ namespace RepairTasksEvolved.Server
 #if SERVER
             if (GameMain.Server != null)
             {
-                return GameMain.Server.ConnectedClients.FirstOrDefault(c => c.Character == character);
+                var clients = GameMain.Server.ConnectedClients;
+                for (int i = 0; i < clients.Count; i++)
+                {
+                    NetClient client = clients[i];
+                    if (client != null && client.Character == character)
+                    {
+                        return client;
+                    }
+                }
             }
 #endif
             return null;

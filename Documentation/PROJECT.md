@@ -16,7 +16,7 @@ O reparo convencional de Barotrauma é descrito pelo projeto como uma interaçã
 - Selecionar uma atividade compatível com a categoria do equipamento.
 - Exibir uma interface compacta no cliente.
 - Considerar habilidade relevante do personagem na dificuldade.
-- Considerar movimento do submarino na dificuldade.
+- Considerar aceleração e colisões do submarino na dificuldade.
 - Processar sucesso, falha e cancelamento.
 - Manter o servidor como autoridade para alterações de condição e penalidades em multiplayer.
 - Funcionar com e sem Neurotrauma.
@@ -24,19 +24,19 @@ O reparo convencional de Barotrauma é descrito pelo projeto como uma interaçã
 
 ## 4. Escopo observado no pacote
 
-O catálogo declara nove categorias:
+O catálogo declara nove categorias e **16 minigames ativos** (alinhados com `MinigameCatalog.cs` e os arquivos de localização `English.xml`, `PT-BR.xml` e `Russian.xml`):
 
-1. Monitor de status.
-2. Terminal de navegação.
-3. Distribuidor de energia, incluindo caixas de junção.
-4. Motor.
-5. Bomba pequena.
-6. Bomba grande ou de lastro.
-7. Baterias.
-8. Gerador de oxigênio.
-9. Reator nuclear.
+1. **Monitor de status (2):** `monitor_calibrate`, `monitor_cables`.
+2. **Terminal de navegação (3):** `nav_gyroscope`, `nav_coordinates`, `nav_components`.
+3. **Distribuidor de energia / Caixa de junção (2):** `dist_wires`, `dist_terminals`.
+4. **Motor (1):** `engine_shaft_check`.
+5. **Bomba pequena (1):** `spump_grid`.
+6. **Bomba grande ou de lastro (2):** `lpump_grid`, `lpump_filter`.
+7. **Baterias (1):** `bat_cells`.
+8. **Gerador de oxigênio (2):** `o2_mix`, `o2_seals`.
+9. **Reator nuclear (2):** `rx_minesweeper`, `rx_pipe`.
 
-O catálogo enumera 28 IDs de minigame. Os registradores do cliente também registram implementações para esses grupos. A lista exata e divergências em relação ao escopo previamente aprovado devem ser conferidas em `DECISIONS.md`.
+Padrões vigentes de configuração do pacote (`ModSettings.xml` e `ModSettings.cs`): `UnmoddedPolicy="KickClient"` e `HandshakeTimeoutSeconds="45"`.
 
 ## 5. Regras de design previamente aprovadas
 
@@ -46,7 +46,7 @@ As decisões registradas em conversas anteriores incluem:
 - Seleção do minigame uma única vez por tentativa.
 - Atividades devem representar manutenção associada ao equipamento.
 - Sucesso deve recuperar a condição até o máximo.
-- Falha deve levar a condição do equipamento a zero.
+- Falha deve gerar 2x a penalidade de falha nativo do jogo.
 - Choque elétrico deve respeitar o estado elétrico real do equipamento e utilizar o comportamento nativo do jogo, sem efeitos visuais simulados.
 - Habilidade deve modificar parâmetros reais de dificuldade, com limites para evitar trivialidade.
 - Movimento constante não deve gerar penalidade relevante; acelerações e impactos devem aumentar a dificuldade.
@@ -93,12 +93,11 @@ A ordem de autoridade recomendada é:
 
 1. Código e documentação oficial da versão do Barotrauma utilizada, para fatos sobre APIs do jogo.
 2. Código atual do projeto, para comportamento efetivamente implementado.
-3. `DECISIONS.md`, para decisões de produto aprovadas.
+3. Decisões recentes e explícitas do responsável pelo projeto (partes de `DECISIONS.md` encontram-se desatualizadas e não prevalecem sobre essas definições).
 4. Este documento, para escopo e objetivos.
 5. Hipóteses e propostas de IA, sempre identificadas como propostas até aprovação.
 
 Em caso de divergência, não altere silenciosamente uma decisão aprovada. Registre a divergência e solicite decisão do responsável pelo projeto.
-
 
 ## 9. Fontes técnicas obrigatórias
 
@@ -117,7 +116,7 @@ A captura do mod declara Barotrauma `1.6.18.1`. A branch `master` consultada nã
 - `GEMINI.md`: instruções complementares para Gemini.
 - `Documentation/PROJECT.md`: escopo e objetivos.
 - `Documentation/ARCHITECTURE.md`: arquitetura observada.
-- `Documentation/DECISIONS.md`: decisões aprovadas e divergências.
+- `Documentation/DECISIONS.md`: decisões aprovadas e divergências (alguns trechos desatualizados).
 - `Documentation/TASKS.md`: pendências e estado das tarefas.
 - `Documentation/SOURCES.md`: fontes oficiais e política de evidências.
 - `Documentation/TECHNICAL_RESEARCH.md`: mapa de pesquisa técnica.

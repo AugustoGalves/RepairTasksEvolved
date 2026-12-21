@@ -5,6 +5,8 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Config;
+using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 {
@@ -16,13 +18,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private const float RadiusStepMeters = 25f;
         private const float MaxEchoTimeMs = 800f;
         private const float SoundSpeedMs = 1500f;
-        private const float RangeMatchToleranceMeters = 15f;
-        private const float PingCycleSeconds = 2.6f;
-        private const int ScopeSampleCount = 104;
-
-        // No style.xml vanilla, <BeaconIcon texture="Content/UI/UIPositionIndicators.png" sourcerect="0,256,128,128" origin="0.5,0.5"/>
-        // é carregado diretamente em GUIStyle.BeaconIcon (GUISprite). Mantido como fallback caso um style.xml customizado defina GUIComponentStyle.
-        private const string VanillaBeaconStylePath = "BeaconIcon";
+        private const float RangeMatchToleranceMeters = ModBalanceConfig.Minigames.NavCoordinates.RangeMatchToleranceMeters;
+        private const float PingCycleSeconds = ModBalanceConfig.Minigames.NavCoordinates.PingCycleSeconds;
+        private const int ScopeSampleCount = 72;
 
         private enum PendingVisualState : byte
         {
@@ -110,10 +108,31 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
         private bool _hasSecondaryCache;
         private bool _tooFarCache;
 
+        // Caches de layout e strings para evitar recálculos e alocações por frame.
+        private Rectangle _lastLayoutCanvas = Rectangle.Empty;
+        private float _lastLayoutScale = -1f;
+        private Layout _cachedLayout;
+        private string _txtLockFix = "LOCK FIX";
+        private int _cachedEchoMs1 = int.MinValue;
+        private int _cachedEchoMs2 = int.MinValue;
+        private string _cachedEchoLabel1 = "Δt:0ms";
+        private string _cachedEchoLabel2 = "Δt:0ms";
+        private int _cachedMetersInt1 = int.MinValue;
+        private int _cachedMetersInt2 = int.MinValue;
+        private string _cachedMetersLabel1 = "0m";
+        private string _cachedMetersLabel2 = "0m";
+
         protected override void OnInitialize()
         {
             EnsureRenderTextures();
             EnsureVanillaBeaconSprite();
+            _lastLayoutCanvas = Rectangle.Empty;
+            _lastLayoutScale = -1f;
+            _txtLockFix = T("rte.ui.nav_coord.lock", "LOCK FIX");
+            _cachedEchoMs1 = int.MinValue;
+            _cachedEchoMs2 = int.MinValue;
+            _cachedMetersInt1 = int.MinValue;
+            _cachedMetersInt2 = int.MinValue;
 
             bool validGeometry = false;
             for (int attempt = 0; attempt < 40; attempt++)
@@ -199,7 +218,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             Array.Clear(_sparks, 0, _sparks.Length);
 
             RecomputeGeometryCache();
-            UpdateStatusReadout();
+            StatusReadout = string.Empty;
         }
 
         private float PickOffsetStartRadius(float target)
@@ -282,11 +301,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
         }
 
-        private void UpdateStatusReadout()
-        {
-            StatusReadout = string.Empty;
-        }
-
         private static Color GetVanillaTextColor()
         {
             Color fallback = new Color(228, 217, 167, 255);
@@ -306,7 +320,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 return;
             }
 
-            Sprite? resolved = IsSpriteValid(direct) ? direct : LoadStyleSprite(VanillaBeaconStylePath);
+            Sprite? resolved = IsSpriteValid(direct) ? direct : null;
             if (!IsSpriteValid(resolved))
             {
                 _vanillaBeaconSprite = null;
@@ -365,78 +379,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     return new Rectangle(src.X + minX, src.Y + minY, maxX - minX + 1, maxY - minY + 1);
                 }
             }
-            catch
+            catch (Exception ex)
             {
                 // Se o driver ou formato impedir leitura do atlas, usa o SourceRect completo.
+                ModLog.Warn($"Failed to trim atlas sprite bounds in NavAlignCoordinatesMinigame: {ex.Message}");
             }
 
             return src;
-        }
-
-        private static Sprite? LoadStyleSprite(string stylePath)
-        {
-            if (string.IsNullOrWhiteSpace(stylePath))
-            {
-                return null;
-            }
-
-            string[] parts = stylePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length == 0)
-            {
-                return null;
-            }
-
-            string rootName = parts[0].Trim();
-            if (rootName.Length == 0)
-            {
-                return null;
-            }
-
-            GUIComponentStyle? style = GUIStyle.GetComponentStyle(rootName);
-            for (int i = 1; i < parts.Length && style != null; i++)
-            {
-                string childName = parts[i].Trim();
-                if (childName.Length == 0
-                    || style.ChildStyles == null
-                    || !style.ChildStyles.TryGetValue(new Identifier(childName), out style))
-                {
-                    return null;
-                }
-            }
-
-            return TryGetStyleSprite(style);
-        }
-
-        private static Sprite? TryGetStyleSprite(
-            GUIComponentStyle? style,
-            GUIComponent.ComponentState state = GUIComponent.ComponentState.None)
-        {
-            if (style == null)
-            {
-                return null;
-            }
-
-            if (style.Sprites != null
-                && style.Sprites.TryGetValue(state, out var list)
-                && list != null
-                && list.Count > 0)
-            {
-                Sprite? stateSprite = UnwrapSprite(list[0]);
-                if (IsSpriteValid(stateSprite))
-                {
-                    return stateSprite;
-                }
-            }
-
-            Sprite? fallback = UnwrapSprite(style.GetDefaultSprite());
-            return IsSpriteValid(fallback) ? fallback : null;
-        }
-
-        private static Sprite? UnwrapSprite(object? candidate)
-        {
-            if (candidate is Sprite direct) return direct;
-            if (candidate is UISprite uiSprite) return uiSprite.Sprite;
-            return null;
         }
 
         private static bool IsSpriteValid(Sprite? sprite)
@@ -568,16 +517,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             if (layout.ChartInner.Contains(mousePos))
             {
-                _hoveredBeacon = PickClosestBeaconRing(mousePos, layout.ChartInner, GetGrabBandPx(), out _);
+                _hoveredBeacon = PickClosestBeaconRing(mousePos, layout.ChartInner, GetGrabBandPx());
                 return;
             }
 
             _hoveredBeacon = 0;
         }
 
-        private float GetGrabBandPx() => MathHelper.Lerp(S(11f), S(15f), Context.EffectiveSkillFactor);
+        private float GetGrabBandPx() => MathHelper.Lerp(
+            S(ModBalanceConfig.Minigames.NavCoordinates.GrabBandLowSkillPx),
+            S(ModBalanceConfig.Minigames.NavCoordinates.GrabBandHighSkillPx),
+            Context.EffectiveSkillFactor);
 
-        private int PickClosestBeaconRing(Vector2 mousePos, Rectangle chartInner, float maxBandPx, out float bestDistPx)
+        private int PickClosestBeaconRing(Vector2 mousePos, Rectangle chartInner, float maxBandPx)
         {
             float pxPerMeter = chartInner.Width / GridMaxMeters;
             Vector2 b1Screen = MetersToGridScreen(_beacon1Meters, chartInner);
@@ -588,17 +540,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             if (d1 <= d2 && d1 <= maxBandPx)
             {
-                bestDistPx = d1;
                 return 1;
             }
 
             if (d2 < d1 && d2 <= maxBandPx)
             {
-                bestDistPx = d2;
                 return 2;
             }
 
-            bestDistPx = Math.Min(d1, d2);
             return 0;
         }
 
@@ -664,7 +613,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 if (AreBothAligned && _hasFixCache)
                 {
                     Vector2 fixScreen = MetersToGridScreen(_trueFixMeters, layout.ChartInner);
-                    float captureRadius = MathHelper.Lerp(S(14f), S(22f), Context.EffectiveSkillFactor);
+                    float captureRadius = MathHelper.Lerp(
+                        S(ModBalanceConfig.Minigames.NavCoordinates.CaptureRadiusLowSkillPx),
+                        S(ModBalanceConfig.Minigames.NavCoordinates.CaptureRadiusHighSkillPx),
+                        Context.EffectiveSkillFactor);
                     if (Vector2.Distance(mousePos, fixScreen) <= captureRadius)
                     {
                         TrySubmitFix(layout.ChartInner);
@@ -672,7 +624,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                     }
                 }
 
-                int grabbed = PickClosestBeaconRing(mousePos, layout.ChartInner, GetGrabBandPx(), out _);
+                int grabbed = PickClosestBeaconRing(mousePos, layout.ChartInner, GetGrabBandPx());
                 if (grabbed != 0)
                 {
                     _activeBeacon = grabbed;
@@ -725,7 +677,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
             if (layout.ChartInner.Contains(mousePos))
             {
-                int near = PickClosestBeaconRing(mousePos, layout.ChartInner, float.MaxValue, out _);
+                int near = PickClosestBeaconRing(mousePos, layout.ChartInner, float.MaxValue);
                 SetActiveAndAdjust(near != 0 ? near : _activeBeacon, dir * RadiusStepMeters);
                 return;
             }
@@ -1126,7 +1078,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             Color vanillaText)
         {
             Color drawCol = aligned ? Color.Lerp(baseColor, NominalGreen, 0.40f) : baseColor;
-            int segments = Math.Clamp((int)(radiusPx * 1.45f), 40, 96);
+            int segments = Math.Clamp((int)(radiusPx * 1.1f), 32, 64);
 
             float glowAlpha = (focused ? 0.16f : 0.07f) + pingFlash * 0.15f + (aligned ? 0.05f : 0f);
             DrawCircleArc(sb, beaconPos, radiusPx, 0f, MathHelper.TwoPi, Premul(drawCol, glowAlpha), S(focused ? 4.0f : 2.6f), segments);
@@ -1152,7 +1104,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 tagPos.X = Math.Clamp(tagPos.X, chartInner.X + S(4), chartInner.Right - S(34));
                 tagPos.Y = Math.Clamp(tagPos.Y, chartInner.Y + S(12), chartInner.Bottom - S(16));
                 DrawSolidRect(sb, new Rectangle((int)MathF.Round(tagPos.X) - 2, (int)MathF.Round(tagPos.Y) - 1, Si(30), Si(11)), Premul(AbyssBg, 0.85f));
-                DrawMicroLabel(sb, $"{meters:0}m", tagPos, vanillaText);
+                DrawMicroLabel(sb, GetCachedMetersLabel(meters == _selectedR1Meters ? 1 : 2, meters), tagPos, vanillaText);
             }
         }
 
@@ -1349,7 +1301,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             }
 
             DrawCrispLeftCenteredY(sb, label, cardRect.X + S(20f), headerCenterY, accentColor, 0.62f * Scale);
-            DrawCrispRightCenteredY(sb, $"Δt:{echoTimeMs}ms", cardRect.Right - S(4.5f), headerCenterY, vanillaText, 0.54f * Scale);
+            DrawCrispRightCenteredY(sb, GetCachedEchoLabel(beaconIndex, echoTimeMs), cardRect.Right - S(4.5f), headerCenterY, vanillaText, 0.54f * Scale);
 
             DrawEchoOscilloscope(sb, scopeRect, echoTimeMs, displayMeters, accentColor, aligned, pingNorm, pingFlash, mousePos);
 
@@ -1359,7 +1311,48 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             MinigameRenderHelpers.DrawActionButton(sb, plusBtn, "+", mousePos, plusCol);
 
             Vector2 valCenter = new Vector2((minusBtn.Right + plusBtn.Left) * 0.5f, minusBtn.Center.Y);
-            DrawCrispCenteredText(sb, $"{selectedMeters:0}m", valCenter, vanillaText, 0.64f * Scale);
+            DrawCrispCenteredText(sb, GetCachedMetersLabel(beaconIndex, selectedMeters), valCenter, vanillaText, 0.64f * Scale);
+        }
+
+        private string GetCachedEchoLabel(int beaconIndex, int echoTimeMs)
+        {
+            if (beaconIndex == 1)
+            {
+                if (_cachedEchoMs1 != echoTimeMs)
+                {
+                    _cachedEchoMs1 = echoTimeMs;
+                    _cachedEchoLabel1 = $"Δt:{echoTimeMs}ms";
+                }
+                return _cachedEchoLabel1;
+            }
+
+            if (_cachedEchoMs2 != echoTimeMs)
+            {
+                _cachedEchoMs2 = echoTimeMs;
+                _cachedEchoLabel2 = $"Δt:{echoTimeMs}ms";
+            }
+            return _cachedEchoLabel2;
+        }
+
+        private string GetCachedMetersLabel(int beaconIndex, float meters)
+        {
+            int rounded = (int)MathF.Round(meters);
+            if (beaconIndex == 1)
+            {
+                if (_cachedMetersInt1 != rounded)
+                {
+                    _cachedMetersInt1 = rounded;
+                    _cachedMetersLabel1 = $"{rounded}m";
+                }
+                return _cachedMetersLabel1;
+            }
+
+            if (_cachedMetersInt2 != rounded)
+            {
+                _cachedMetersInt2 = rounded;
+                _cachedMetersLabel2 = $"{rounded}m";
+            }
+            return _cachedMetersLabel2;
         }
 
         private void DrawEchoOscilloscope(
@@ -1592,7 +1585,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         private void DrawConfirmButton(SpriteBatch sb, Layout layout, Vector2 mousePos, Color vanillaText)
         {
-            string btnLabel = T("rte.ui.nav_coord.lock", "LOCK FIX");
+            string btnLabel = _txtLockFix;
             Color btnColor = !_hasFixCache
                 ? (_noFixFlashTimer > 0f ? CriticalRed : vanillaText * 0.55f)
                 : vanillaText;
@@ -1617,7 +1610,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
             if (refFont == null) return;
 
-            float desiredH = refFont.MeasureString("Ag").Y * (0.50f * Scale);
+            float desiredH = CompactOverlayFrame.GetCachedFontLineHeight(refFont) * (0.50f * Scale);
             GUIFont? font = MinigameRenderHelpers.SelectCrispFont(desiredH, out float drawScale);
             if (font == null) return;
 
@@ -1633,7 +1626,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
             if (refFont == null) return;
 
-            float desiredH = refFont.MeasureString("Ag").Y * smallFontEquivalentScale;
+            float desiredH = CompactOverlayFrame.GetCachedFontLineHeight(refFont) * smallFontEquivalentScale;
             GUIFont? font = MinigameRenderHelpers.SelectCrispFont(desiredH, out float drawScale);
             if (font == null) return;
 
@@ -1650,7 +1643,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
             if (refFont == null) return;
 
-            float desiredH = refFont.MeasureString("Ag").Y * smallFontEquivalentScale;
+            float desiredH = CompactOverlayFrame.GetCachedFontLineHeight(refFont) * smallFontEquivalentScale;
             GUIFont? font = MinigameRenderHelpers.SelectCrispFont(desiredH, out float drawScale);
             if (font == null) return;
 
@@ -1773,6 +1766,21 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             DrawLineAA(sb, left, top, strokeColor, thickness);
         }
 
+        internal static void DisposeStaticTextures()
+        {
+            _sonarBgTex?.Dispose();
+            _sweepFanTex?.Dispose();
+            _pixelTex = null;
+            _circleTex = null;
+            _glowTex = null;
+            _sonarBgTex = null;
+            _sweepFanTex = null;
+            _renderDevice = null;
+            _vanillaBeaconSprite = null;
+            _vanillaBeaconTrimRect = Rectangle.Empty;
+            _vanillaBeaconLookupDone = false;
+        }
+
         private static void EnsureRenderTextures()
         {
             GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
@@ -1781,69 +1789,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 return;
             }
 
-            bool deviceChanged = _renderDevice != gd;
-            if (deviceChanged)
+            if (_renderDevice != gd)
             {
-                _pixelTex?.Dispose();
-                _circleTex?.Dispose();
-                _glowTex?.Dispose();
                 _sonarBgTex?.Dispose();
                 _sweepFanTex?.Dispose();
-                _pixelTex = null;
-                _circleTex = null;
-                _glowTex = null;
                 _sonarBgTex = null;
                 _sweepFanTex = null;
                 _renderDevice = gd;
             }
 
-            if (_pixelTex == null || _pixelTex.IsDisposed)
-            {
-                _pixelTex = new Texture2D(gd, 1, 1);
-                _pixelTex.SetData(new[] { Color.White });
-            }
-
-            if (_circleTex == null || _circleTex.IsDisposed)
-            {
-                const int size = 64;
-                _circleTex = new Texture2D(gd, size, size);
-                var data = new Color[size * size];
-                float c = (size - 1) * 0.5f;
-                float maxR = size * 0.5f - 1.5f;
-
-                for (int y = 0; y < size; y++)
-                {
-                    for (int x = 0; x < size; x++)
-                    {
-                        float d = Vector2.Distance(new Vector2(x, y), new Vector2(c, c));
-                        float a = Math.Clamp(maxR - d + 0.75f, 0f, 1f);
-                        byte b = (byte)MathF.Round(a * 255f);
-                        data[y * size + x] = new Color(b, b, b, b);
-                    }
-                }
-                _circleTex.SetData(data);
-            }
-
-            if (_glowTex == null || _glowTex.IsDisposed)
-            {
-                const int size = 128;
-                _glowTex = new Texture2D(gd, size, size);
-                var data = new Color[size * size];
-                float c = (size - 1) * 0.5f;
-                float maxR = size * 0.5f;
-
-                for (int y = 0; y < size; y++)
-                {
-                    for (int x = 0; x < size; x++)
-                    {
-                        float t = Vector2.Distance(new Vector2(x, y), new Vector2(c, c)) / maxR;
-                        float a = t >= 1f ? 0f : MathF.Pow(1f - t, 2.35f);
-                        byte b = (byte)MathF.Round(a * 255f);
-                        data[y * size + x] = new Color(b, b, b, b);
-                    }
-                }
-                _glowTex.SetData(data);
-            }
+            _pixelTex = SharedTextureCache.GetPixelTexture();
+            _circleTex = SharedTextureCache.GetCircleTexture(premultiplied: true);
+            _glowTex = SharedTextureCache.GetGlowTexture();
 
             if (_sonarBgTex == null || _sonarBgTex.IsDisposed)
             {
@@ -1955,6 +1912,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
 
         private Layout ComputeLayout(Rectangle canvas)
         {
+            if (canvas == _lastLayoutCanvas && MathF.Abs(Scale - _lastLayoutScale) < 0.001f)
+            {
+                return _cachedLayout;
+            }
+
             int margin = Si(2);
             int gap = Si(5);
 
@@ -1994,7 +1956,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             PopulateCardChildren(b1Card, out Rectangle b1Scope, out Rectangle b1Minus, out Rectangle b1Plus);
             PopulateCardChildren(b2Card, out Rectangle b2Scope, out Rectangle b2Minus, out Rectangle b2Plus);
 
-            return new Layout
+            _cachedLayout = new Layout
             {
                 GridRect = gridRect,
                 ChartInner = chartInner,
@@ -2008,6 +1970,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 B2Plus = b2Plus,
                 ConfirmBtn = confirmBtn
             };
+            _lastLayoutCanvas = canvas;
+            _lastLayoutScale = Scale;
+            return _cachedLayout;
         }
 
         private void PopulateCardChildren(Rectangle card, out Rectangle scope, out Rectangle minusBtn, out Rectangle plusBtn)

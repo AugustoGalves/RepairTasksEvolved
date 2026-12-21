@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using Barotrauma;
+using RepairTasksEvolved.Config;
 
 namespace RepairTasksEvolved.Minigames
 {
@@ -101,14 +101,31 @@ namespace RepairTasksEvolved.Minigames
     /// </summary>
     public static class MinigameCatalog
     {
+        private const float CriticalConditionThreshold = ModBalanceConfig.SelectionWeights.CriticalConditionThreshold;
+        private const float StructuralDamageWeightMultiplier = ModBalanceConfig.SelectionWeights.StructuralDamageWeightMultiplier;
+        private const float CalibrationWeightMultiplier = ModBalanceConfig.SelectionWeights.CalibrationWeightMultiplier;
+
         private static readonly Dictionary<MinigameId, MinigameDescriptor> ById =
             new Dictionary<MinigameId, MinigameDescriptor>();
 
-        private static readonly Dictionary<EquipmentCategory, List<MinigameDescriptor>> ByCategory =
-            new Dictionary<EquipmentCategory, List<MinigameDescriptor>>();
+        private static readonly Dictionary<EquipmentCategory, IReadOnlyList<MinigameDescriptor>> ByCategory =
+            new Dictionary<EquipmentCategory, IReadOnlyList<MinigameDescriptor>>();
 
         static MinigameCatalog()
         {
+            var builders = new Dictionary<EquipmentCategory, List<MinigameDescriptor>>();
+
+            void Register(MinigameDescriptor descriptor)
+            {
+                ById[descriptor.Id] = descriptor;
+                if (!builders.TryGetValue(descriptor.Category, out List<MinigameDescriptor>? list))
+                {
+                    list = new List<MinigameDescriptor>();
+                    builders[descriptor.Category] = list;
+                }
+                list.Add(descriptor);
+            }
+
             // Status Monitor (2)
             Register(new MinigameDescriptor(MinigameId.Monitor_CalibrateSensors, EquipmentCategory.StatusMonitor, "rte.mg.monitor_calibrate", "electrical", 1.1f, 1.0f, 0.75f, 260, 226));
             Register(new MinigameDescriptor(MinigameId.Monitor_ReconnectCables, EquipmentCategory.StatusMonitor, "rte.mg.monitor_cables", "electrical", 1.0f, 0.9f, 0.55f, 264, 232));
@@ -142,89 +159,97 @@ namespace RepairTasksEvolved.Minigames
             // Nuclear Reactor (2)
             Register(new MinigameDescriptor(MinigameId.Reactor_Minesweeper, EquipmentCategory.NuclearReactor, "rte.mg.rx_minesweeper", "electrical", 1.0f, 1.2f, 0.45f, 286, 262));
             Register(new MinigameDescriptor(MinigameId.Reactor_PipeGrid7x7, EquipmentCategory.NuclearReactor, "rte.mg.rx_pipe", "electrical", 1.1f, 1.2f, 0.50f, 292, 258));
-        }
 
-        private static void Register(MinigameDescriptor descriptor)
-        {
-            ById[descriptor.Id] = descriptor;
-            if (!ByCategory.TryGetValue(descriptor.Category, out var list))
+            foreach (var pair in builders)
             {
-                list = new List<MinigameDescriptor>();
-                ByCategory[descriptor.Category] = list;
+                ByCategory[pair.Key] = pair.Value.AsReadOnly();
             }
-            list.Add(descriptor);
         }
 
         public static bool TryGet(MinigameId id, out MinigameDescriptor descriptor)
             => ById.TryGetValue(id, out descriptor!);
 
         public static IReadOnlyList<MinigameDescriptor> GetForCategory(EquipmentCategory category)
-            => ByCategory.TryGetValue(category, out var list) ? list : Array.Empty<MinigameDescriptor>();
+            => ByCategory.TryGetValue(category, out IReadOnlyList<MinigameDescriptor>? list)
+                ? list
+                : Array.Empty<MinigameDescriptor>();
 
-        public static MinigameDescriptor SelectWeightedMinigame(Item item, EquipmentCategory category, Random rng)
+        public static MinigameDescriptor SelectWeightedMinigame(Item? item, EquipmentCategory category, Random rng)
         {
+            if (rng == null)
+            {
+                throw new ArgumentNullException(nameof(rng));
+            }
+
             IReadOnlyList<MinigameDescriptor> candidates = GetForCategory(category);
             if (candidates.Count == 0)
             {
                 throw new InvalidOperationException($"No minigames registered for category {category}.");
             }
 
-            float conditionFraction = (item != null && item.MaxCondition > 0f)
+            if (candidates.Count == 1)
+            {
+                return candidates[0];
+            }
+
+            float conditionFraction = (item != null && float.IsFinite(item.MaxCondition) && item.MaxCondition > 0f && float.IsFinite(item.Condition))
                 ? Math.Clamp(item.Condition / item.MaxCondition, 0f, 1f)
                 : 0f;
 
-            float[] weights = new float[candidates.Count];
             float totalWeight = 0f;
-
             for (int i = 0; i < candidates.Count; i++)
             {
-                MinigameDescriptor candidate = candidates[i];
-                float w = candidate.BaseWeight;
+                totalWeight += ComputeSelectionWeight(candidates[i], conditionFraction);
+            }
 
-                if (conditionFraction < 0.25f)
-                {
-                    bool isStructural =
-                        candidate.Id == MinigameId.Nav_ReconnectComponents ||
-                        candidate.Id == MinigameId.O2_SealLeaks ||
-                        candidate.Id == MinigameId.Reactor_PipeGrid7x7;
-
-                    if (isStructural)
-                    {
-                        w *= 1.45f;
-                    }
-                }
-                else
-                {
-                    bool isCalibration =
-                        candidate.Id == MinigameId.Monitor_CalibrateSensors ||
-                        candidate.Id == MinigameId.Nav_CalibrateGyroscope ||
-                        candidate.Id == MinigameId.Dist_TightenTerminals ||
-                        candidate.Id == MinigameId.Engine_ShaftSkillCheck ||
-                        candidate.Id == MinigameId.O2_CalibrateMix ||
-                        candidate.Id == MinigameId.Reactor_Minesweeper;
-
-                    if (isCalibration)
-                    {
-                        w *= 1.35f;
-                    }
-                }
-
-                weights[i] = w;
-                totalWeight += w;
+            if (totalWeight <= 0f)
+            {
+                return candidates[0];
             }
 
             double roll = rng.NextDouble() * totalWeight;
             float cumulative = 0f;
             for (int i = 0; i < candidates.Count; i++)
             {
-                cumulative += weights[i];
+                cumulative += ComputeSelectionWeight(candidates[i], conditionFraction);
                 if (roll <= cumulative)
                 {
                     return candidates[i];
                 }
             }
 
-            return candidates.Last();
+            return candidates[candidates.Count - 1];
+        }
+
+        private static float ComputeSelectionWeight(MinigameDescriptor candidate, float conditionFraction)
+        {
+            float w = float.IsFinite(candidate.BaseWeight) && candidate.BaseWeight > 0f
+                ? candidate.BaseWeight
+                : 0f;
+
+            if (conditionFraction < CriticalConditionThreshold)
+            {
+                if (candidate.Id == MinigameId.Nav_ReconnectComponents ||
+                    candidate.Id == MinigameId.O2_SealLeaks ||
+                    candidate.Id == MinigameId.Reactor_PipeGrid7x7)
+                {
+                    w *= StructuralDamageWeightMultiplier;
+                }
+            }
+            else
+            {
+                if (candidate.Id == MinigameId.Monitor_CalibrateSensors ||
+                    candidate.Id == MinigameId.Nav_CalibrateGyroscope ||
+                    candidate.Id == MinigameId.Dist_TightenTerminals ||
+                    candidate.Id == MinigameId.Engine_ShaftSkillCheck ||
+                    candidate.Id == MinigameId.O2_CalibrateMix ||
+                    candidate.Id == MinigameId.Reactor_Minesweeper)
+                {
+                    w *= CalibrationWeightMultiplier;
+                }
+            }
+
+            return w;
         }
     }
 }

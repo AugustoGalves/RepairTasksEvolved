@@ -11,13 +11,17 @@ using RepairTasksEvolved.Server;
 #if CLIENT
 using RepairTasksEvolved.Client;
 using RepairTasksEvolved.Client.Minigames.Implementations.Battery;
+using RepairTasksEvolved.Client.Minigames.Implementations.Cabinet;
 using RepairTasksEvolved.Client.Minigames.Implementations.Door;
+using RepairTasksEvolved.Client.Minigames.Implementations.Engine;
 using RepairTasksEvolved.Client.Minigames.Implementations.LargePump;
 using RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal;
 using RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator;
 using RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor;
 using RepairTasksEvolved.Client.Minigames.Implementations.Reactor;
 using RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor;
+using RepairTasksEvolved.Client.Minigames.Implementations.Turret;
+using RepairTasksEvolved.Client.Minigames.Implementations.TurretLoader;
 using RepairTasksEvolved.Client.UI;
 using RepairTasksEvolved.UI;
 #endif
@@ -102,6 +106,7 @@ namespace RepairTasksEvolved.Core
             CableRenderHelpers.DisposeCachedTextures();
             MinigameRenderHelpers.DisposeCachedTextures();
             BatteryBalanceCellsMinigame.ResetStaticCaches();
+            CabinetLockpickMinigame.DisposeStaticTextures();
             DistTightenTerminalsMinigame.ResetStaticCaches();
             LargePumpCleanFilterMinigame.DisposeStaticTextures();
             MonitorCalibrateSensorsMinigame.ResetStaticCaches();
@@ -111,6 +116,10 @@ namespace RepairTasksEvolved.Core
             O2SealLeaksMinigame.DisposeStaticTextures();
             ReactorMinesweeperMinigame.DisposeStaticTextures();
             DoorRenderAtlas.DisposeStaticTextures();
+            EngineRefillOilMinigame.DisposeStaticTextures();
+            LoaderAlignFeederMinigame.DisposeStaticTextures();
+            LoaderCalibrateTimingMinigame.DisposeStaticTextures();
+            TurretGearAtlas.DisposeStaticTextures();
             SharedTextureCache.DisposeAll();
 #endif
             Network.UnregisterReceivers();

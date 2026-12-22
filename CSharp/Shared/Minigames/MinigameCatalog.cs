@@ -17,7 +17,10 @@ namespace RepairTasksEvolved.Minigames
         Battery = 7,
         OxygenGenerator = 8,
         NuclearReactor = 9,
-        Door = 10
+        Door = 10,
+        SecureCabinet = 11,
+        TurretLoader = 12,
+        Turret = 13
     }
 
     public enum MinigameId : ushort
@@ -37,8 +40,9 @@ namespace RepairTasksEvolved.Minigames
         Dist_ReconnectWires = 6,
         Dist_TightenTerminals = 7,
 
-        // Engine (1)
+        // Engine (2)
         Engine_ShaftSkillCheck = 9,
+        Engine_RefillOil = 28,
 
         // Small Pump (1)
         SmallPump_PipeGrid5x5 = 12,
@@ -59,7 +63,17 @@ namespace RepairTasksEvolved.Minigames
         Reactor_PipeGrid7x7 = 26,
 
         // Doors & Hatches (1)
-        Door_WeldBreaches = 27
+        Door_WeldBreaches = 27,
+
+        // Secure & Toxin Cabinets (1)
+        Cabinet_Lockpick = 29,
+
+        // Turret Ammo Loaders (2)
+        Loader_AlignFeeder = 30,
+        Loader_CalibrateTiming = 31,
+
+        // Exterior Turrets (1)
+        Turret_InstallGears = 32
     }
 
     /// <summary>
@@ -158,8 +172,9 @@ namespace RepairTasksEvolved.Minigames
             Register(new MinigameDescriptor(MinigameId.Dist_ReconnectWires, EquipmentCategory.PowerDistributor, "rte.mg.dist_wires", "electrical", 1.1f, 0.9f, 0.65f, StdW, StdH));
             Register(new MinigameDescriptor(MinigameId.Dist_TightenTerminals, EquipmentCategory.PowerDistributor, "rte.mg.dist_terminals", "electrical", 1.1f, 1.1f, 0.75f, StdW, StdH));
 
-            // Engine (1)
+            // Engine (2)
             Register(new MinigameDescriptor(MinigameId.Engine_ShaftSkillCheck, EquipmentCategory.Engine, "rte.mg.engine_shaft_check", "mechanical", 1.0f, 1.5f, 0.75f, StdW, CompactH));
+            Register(new MinigameDescriptor(MinigameId.Engine_RefillOil, EquipmentCategory.Engine, "rte.mg.engine_oil", "mechanical", 1.0f, 1.2f, 0.65f, StdW, StdH));
 
             // Small Pump (1)
             Register(new MinigameDescriptor(MinigameId.SmallPump_PipeGrid5x5, EquipmentCategory.SmallPump, "rte.mg.spump_grid", "mechanical", 1.0f, 0.9f, 0.50f, WideW, WideH));
@@ -181,6 +196,16 @@ namespace RepairTasksEvolved.Minigames
 
             // Doors & Hatches (1) — orientação Retrato (PortraitW x PortraitH) com chapa alta + mostrador térmico acoplado e console de solda embaixo
             Register(new MinigameDescriptor(MinigameId.Door_WeldBreaches, EquipmentCategory.Door, "rte.mg.door_weld", "mechanical", 1.1f, 1.2f, 0.65f, PortraitW, PortraitH));
+
+            // Secure & Toxin Cabinets (1) — lockpicking mecânico em corte transversal (WideW x WideH)
+            Register(new MinigameDescriptor(MinigameId.Cabinet_Lockpick, EquipmentCategory.SecureCabinet, "rte.mg.cab_lockpick", "mechanical", 1.0f, 1.3f, 0.55f, WideW, WideH));
+
+            // Turret Ammo Loaders (2) — desobstrução/ciclo de culatra + calibragem de disparo
+            Register(new MinigameDescriptor(MinigameId.Loader_AlignFeeder, EquipmentCategory.TurretLoader, "rte.mg.ldr_feed", "mechanical", 1.1f, 1.2f, 0.65f, WideW, WideH));
+            Register(new MinigameDescriptor(MinigameId.Loader_CalibrateTiming, EquipmentCategory.TurretLoader, "rte.mg.ldr_cal", "mechanical", 1.0f, 1.1f, 0.55f, WideW, WideH));
+
+            // Exterior Turrets (1) — montagem de trem de engrenagens internas (WideW x WideH)
+            Register(new MinigameDescriptor(MinigameId.Turret_InstallGears, EquipmentCategory.Turret, "rte.mg.tur_gear", "mechanical", 1.0f, 1.3f, 0.55f, WideW, WideH));
 
             foreach (var pair in builders)
             {

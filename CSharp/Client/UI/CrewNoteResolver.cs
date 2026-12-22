@@ -390,6 +390,7 @@ namespace RepairTasksEvolved.Client.UI
                 MinigameId.Dist_ReconnectWires => "dist_wires",
                 MinigameId.Dist_TightenTerminals => "dist_terminals",
                 MinigameId.Engine_ShaftSkillCheck => "engine_shaft_check",
+                MinigameId.Engine_RefillOil => "engine_oil",
                 MinigameId.SmallPump_PipeGrid5x5 => "spump_grid",
                 MinigameId.LargePump_PipeGrid5x5 => "lpump_grid",
                 MinigameId.LargePump_CleanFilter => "lpump_filter",
@@ -399,6 +400,10 @@ namespace RepairTasksEvolved.Client.UI
                 MinigameId.Reactor_Minesweeper => "rx_minesweeper",
                 MinigameId.Reactor_PipeGrid7x7 => "rx_pipe",
                 MinigameId.Door_WeldBreaches => "door_weld",
+                MinigameId.Cabinet_Lockpick => "cab_lockpick",
+                MinigameId.Loader_AlignFeeder => "ldr_feed",
+                MinigameId.Loader_CalibrateTiming => "ldr_cal",
+                MinigameId.Turret_InstallGears => "tur_gear",
                 _ => "generic"
             };
         }
@@ -409,6 +414,8 @@ namespace RepairTasksEvolved.Client.UI
             {
                 MinigameId.Engine_ShaftSkillCheck =>
                     "Press SPACE or click the red button when the cursor hits the green zone.|Repeat 5 times in a row to finish.",
+                MinigameId.Engine_RefillOil =>
+                    "Hold LMB or SPACE to tilt the jug and pour oil (hold SHIFT for slow pour).|Stop inside the MIN-MAX triangles on the sight glass and press the red button.",
                 MinigameId.Reactor_PipeGrid7x7 =>
                     "Connect the IN tank to the OUT tank.|Left/right-click pipes to rotate (pinned tiles are fixed).",
                 MinigameId.Reactor_Minesweeper =>
@@ -439,6 +446,14 @@ namespace RepairTasksEvolved.Client.UI
                     "Hold LMB on each terminal bolt in the highlighted order until full torque.|Keep the cursor steady so the screwdriver does not slip.",
                 MinigameId.Door_WeldBreaches =>
                     "Hold LMB and weld along the crack to 90% Fill with at least 80% average Quality.|Use Scroll (or W/S) to keep the rod in the green zone and release to cool before the plate warps.",
+                MinigameId.Cabinet_Lockpick =>
+                    "Feel which pin lifts slowly with friction (loose pins spring up fast); hold LMB/W to lift it to the shear line and release.|Once all pins are set, click the cylinder tension wrench on the right to turn and open.",
+                MinigameId.Loader_AlignFeeder =>
+                    "1) Pull all 3 jammed shells out along their arrows; 2) Drag the new belt into the breech and index the pawl to green.|3) Pull the top charging handle to the rear stop, then press the red button.",
+                MinigameId.Loader_CalibrateTiming =>
+                    "Adjust Pulse and Timing dials (drag or scroll; SHIFT = fine) until both the Impulse meter and Sync bar sit in their target zones.|Press the red button once both LEDs turn green.",
+                MinigameId.Turret_InstallGears =>
+                    "Pick the right path (top = CW; bottom = CCW) and fit matching gears onto those shafts without collisions.|Do not bridge both paths at once; once the turret spins in the target direction, press the red button.",
                 _ => "Follow the panel indicators to complete the repair."
             };
         }

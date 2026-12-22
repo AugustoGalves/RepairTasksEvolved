@@ -26,8 +26,9 @@
   <rte.mg.dist_wires>Блокировка трёхфазной шины</rte.mg.dist_wires>
   <rte.mg.dist_terminals>Затяжка динамометрическим ключом (Н·м)</rte.mg.dist_terminals>
 
-  <!-- 2.4 Engine (1) -->
+  <!-- 2.4 Engine (2) -->
   <rte.mg.engine_shaft_check>Муфта вала и синхронизация фазы</rte.mg.engine_shaft_check>
+  <rte.mg.engine_oil>Долив моторного масла</rte.mg.engine_oil>
 
   <!-- 2.5 Small Pump (1) -->
   <rte.mg.spump_grid>Гидравлическая схема 5×5</rte.mg.spump_grid>
@@ -49,6 +50,16 @@
 
   <!-- 2.10 Doors & Hatches (1) -->
   <rte.mg.door_weld>Сварка шва двери / люка</rte.mg.door_weld>
+
+  <!-- 2.11 Secure & Toxin Cabinets (1) -->
+  <rte.mg.cab_lockpick>Взлом цилиндрового замка</rte.mg.cab_lockpick>
+
+  <!-- 2.12 Turret Ammo Loaders (2) -->
+  <rte.mg.ldr_feed>Юстировка податчика боеприпасов</rte.mg.ldr_feed>
+  <rte.mg.ldr_cal>Калибровка затвора и импульса</rte.mg.ldr_cal>
+
+  <!-- 2.13 Exterior Turrets (1) -->
+  <rte.mg.tur_gear>Сборка редуктора турели</rte.mg.tur_gear>
 
   <!-- ===================================================================== -->
   <!-- 3. ИНТЕРФЕЙС ЛОББИ И НАСТРОЙКИ МУЛЬТИПЛЕЕРА                           -->
@@ -139,6 +150,20 @@
   <rte.ui.eng_shaft.engage_ready>СЦЕПИТЬ</rte.ui.eng_shaft.engage_ready>
   <rte.ui.eng_shaft.engage>СЦЕПИТЬ</rte.ui.eng_shaft.engage>
   <rte.ui.eng_shaft.hint>[ПРОБЕЛ] / КЛИК: СЦЕПИТЬ</rte.ui.eng_shaft.hint>
+
+  <!-- 4.4 Engine: Долив масла (EngineRefillOilMinigame) -->
+  <rte.ui.eng_oil.confirm>ЗАКРЫТЬ</rte.ui.eng_oil.confirm>
+  <rte.ui.eng_oil.filler_lbl>ГОРЛОВИНА</rte.ui.eng_oil.filler_lbl>
+  <rte.ui.eng_oil.level_lbl>МАСЛО {0}%</rte.ui.eng_oil.level_lbl>
+  <rte.ui.eng_oil.hint_idle>УДЕРЖ. ЛКМ / ПРОБЕЛ ДЛЯ ДОЛИВА</rte.ui.eng_oil.hint_idle>
+  <rte.ui.eng_oil.hint_pouring>ДОЛИВ... (SHIFT: МЕДЛЕННО)</rte.ui.eng_oil.hint_pouring>
+  <rte.ui.eng_oil.hint_fine>ТОНКАЯ СТРУЯ (SHIFT)</rte.ui.eng_oil.hint_fine>
+  <rte.ui.eng_oil.hint_ready>УРОВЕНЬ В НОРМЕ — ЗАКРЫТЬ</rte.ui.eng_oil.hint_ready>
+  <rte.ui.eng_oil.hint_over>ПЕРЕЛИВ МАСЛА!</rte.ui.eng_oil.hint_over>
+  <rte.ui.eng_oil.status>МАСЛО: {0}% ({1}-{2}%)</rte.ui.eng_oil.status>
+  <rte.ui.eng_oil.outcome_ok>Уровень масла в норме</rte.ui.eng_oil.outcome_ok>
+  <rte.ui.eng_oil.outcome_low>Масла слишком мало</rte.ui.eng_oil.outcome_low>
+  <rte.ui.eng_oil.outcome_over>Картер переполнен</rte.ui.eng_oil.outcome_over>
 
   <!-- 4.5 & 4.6 Схемы трубопроводов (PipeGridMinigameBase, SmallPump & LargePump) -->
   <rte.ui.pipe.in>ВХ</rte.ui.pipe.in>
@@ -244,6 +269,75 @@
   <rte.ui.door_weld.outcome_low_quality>Низкое качество шва</rte.ui.door_weld.outcome_low_quality>
   <rte.ui.door_weld.outcome_warped>Полотно повело</rte.ui.door_weld.outcome_warped>
 
+  <!-- 4.11 Secure Cabinets: Взлом замка (CabinetLockpickMinigame) -->
+  <rte.ui.cab_lock.cylinder_lbl>ЦИЛИНДР</rte.ui.cab_lock.cylinder_lbl>
+  <rte.ui.cab_lock.tension_lbl>НАТЯГ</rte.ui.cab_lock.tension_lbl>
+  <rte.ui.cab_lock.click_turn>КЛИК: ПОВЕРНУТЬ</rte.ui.cab_lock.click_turn>
+  <rte.ui.cab_lock.pick_hp>ОТМЫЧКА: {0}/{1}</rte.ui.cab_lock.pick_hp>
+  <rte.ui.cab_lock.hint_idle>УДЕРЖ. ЛКМ/W НА ТУГОМ ПИНЕ (SHIFT: ТОЧНО)</rte.ui.cab_lock.hint_idle>
+  <rte.ui.cab_lock.hint_binding>ТУГОЙ ПИН (МЕДЛЕННО) — К ЛИНИИ</rte.ui.cab_lock.hint_binding>
+  <rte.ui.cab_lock.hint_release>НА ЛИНИИ! ОТПУСКАЙТЕ!</rte.ui.cab_lock.hint_release>
+  <rte.ui.cab_lock.hint_loose>СВОБОДНЫЙ ПИН — ПРОВЕРЬТЕ ДРУГОЙ</rte.ui.cab_lock.hint_loose>
+  <rte.ui.cab_lock.hint_set>ПИН ЗАФИКСИРОВАН — СЛЕДУЮЩИЙ</rte.ui.cab_lock.hint_set>
+  <rte.ui.cab_lock.hint_overset>ПЕРЕЖАТО! СЛИШКОМ ВЫСОКО!</rte.ui.cab_lock.hint_overset>
+  <rte.ui.cab_lock.hint_ready>ВСЕ ПИНЫ ГОТОВЫ — КЛИКНИТЕ ЦИЛИНДР</rte.ui.cab_lock.hint_ready>
+  <rte.ui.cab_lock.status>ПИНЫ: {0}/{1} | ОТМЫЧКА: {2}</rte.ui.cab_lock.status>
+  <rte.ui.cab_lock.outcome_ok>Замок исправен</rte.ui.cab_lock.outcome_ok>
+  <rte.ui.cab_lock.outcome_jammed>Цилиндр заклинило</rte.ui.cab_lock.outcome_jammed>
+  <rte.ui.cab_lock.outcome_snap>Отмычка сломана</rte.ui.cab_lock.outcome_snap>
+
+  <!-- 4.12 Turret Loaders: Расчистка и цикл казённика (LoaderAlignFeederMinigame) -->
+  <rte.ui.ldr_feed.confirm>ПИТАНИЕ</rte.ui.ldr_feed.confirm>
+  <rte.ui.ldr_feed.step_1>1. ИЗВЛЕЧЬ</rte.ui.ldr_feed.step_1>
+  <rte.ui.ldr_feed.step_2>2. ЛЕНТА</rte.ui.ldr_feed.step_2>
+  <rte.ui.ldr_feed.step_3>3. ЗАТВОР</rte.ui.ldr_feed.step_3>
+  <rte.ui.ldr_feed.hint_extract>ВЫТЯНИТЕ ЗАКЛИНИВШИЕ ГИЛЬЗЫ ПО СТРЕЛКАМ</rte.ui.ldr_feed.hint_extract>
+  <rte.ui.ldr_feed.hint_belt>ВТЯНИТЕ НОВУЮ ЛЕНТУ В КАЗЁННИК</rte.ui.ldr_feed.hint_belt>
+  <rte.ui.ldr_feed.hint_pawl>ПОВЕРНИТЕ ХРАПОВИК В ЗЕЛЁНУЮ ЗОНУ</rte.ui.ldr_feed.hint_pawl>
+  <rte.ui.ldr_feed.hint_bolt>ОТВЕДИТЕ РУКОЯТКУ ЗАТВОРА ДО УПОРА</rte.ui.ldr_feed.hint_bolt>
+  <rte.ui.ldr_feed.hint_ready>КАЗЁННИК ВЗВЕДЁН — ВКЛЮЧИТЕ ПИТАНИЕ</rte.ui.ldr_feed.hint_ready>
+  <rte.ui.ldr_feed.st_unjam>ИЗВЛЕЧЬ: {0}/{1}</rte.ui.ldr_feed.st_unjam>
+  <rte.ui.ldr_feed.st_belt>УСТАНОВИТЕ ЛЕНТУ</rte.ui.ldr_feed.st_belt>
+  <rte.ui.ldr_feed.st_pawl>ВЫСТАВИТЕ ХРАПОВИК</rte.ui.ldr_feed.st_pawl>
+  <rte.ui.ldr_feed.st_bolt>ВЗВЕДИТЕ ЗАТВОР</rte.ui.ldr_feed.st_bolt>
+  <rte.ui.ldr_feed.st_ready>КАЗЁННИК ГОТОВ</rte.ui.ldr_feed.st_ready>
+  <rte.ui.ldr_feed.outcome_ok>Податчик исправен</rte.ui.ldr_feed.outcome_ok>
+  <rte.ui.ldr_feed.outcome_jam>Заклинивание подачи</rte.ui.ldr_feed.outcome_jam>
+
+  <!-- 4.12 Turret Loaders: Калибровка затвора (LoaderCalibrateTimingMinigame) -->
+  <rte.ui.ldr_cal.confirm>КАЛИБР.</rte.ui.ldr_cal.confirm>
+  <rte.ui.ldr_cal.impulse_lbl>ИМПУЛЬС</rte.ui.ldr_cal.impulse_lbl>
+  <rte.ui.ldr_cal.timing_lbl>СИНХР.</rte.ui.ldr_cal.timing_lbl>
+  <rte.ui.ldr_cal.dial_voltage>ЗАРЯД</rte.ui.ldr_cal.dial_voltage>
+  <rte.ui.ldr_cal.dial_cadence>ТЕМП</rte.ui.ldr_cal.dial_cadence>
+  <rte.ui.ldr_cal.hint_tune>ТЯНИТЕ / КОЛЕСО (SHIFT: ТОЧНО)</rte.ui.ldr_cal.hint_tune>
+  <rte.ui.ldr_cal.hint_fine>ТОЧНЫЙ ШАГ (SHIFT)</rte.ui.ldr_cal.hint_fine>
+  <rte.ui.ldr_cal.hint_ready>ОТКАЛИБРОВАНО — ПОДТВЕРДИТЕ</rte.ui.ldr_cal.hint_ready>
+  <rte.ui.ldr_cal.status>ИМП: {0}% | СИНХР: {1}%</rte.ui.ldr_cal.status>
+  <rte.ui.ldr_cal.outcome_ok>Загрузчик откалиброван</rte.ui.ldr_cal.outcome_ok>
+  <rte.ui.ldr_cal.outcome_fail>Сбой калибровки</rte.ui.ldr_cal.outcome_fail>
+
+  <!-- 4.13 Exterior Turrets: Редуктор турели (TurretInstallGearsMinigame) -->
+  <rte.ui.tur_gear.confirm>СЦЕПИТЬ</rte.ui.tur_gear.confirm>
+  <rte.ui.tur_gear.drive_lbl>ПРИВОД</rte.ui.tur_gear.drive_lbl>
+  <rte.ui.tur_gear.out_lbl>ТУРЕЛЬ</rte.ui.tur_gear.out_lbl>
+  <rte.ui.tur_gear.target_dir_lbl>НАПРАВЛ.</rte.ui.tur_gear.target_dir_lbl>
+  <rte.ui.tur_gear.dir_cw>ПО ЧАС. ↻</rte.ui.tur_gear.dir_cw>
+  <rte.ui.tur_gear.dir_ccw>ПРОТИВ ↺</rte.ui.tur_gear.dir_ccw>
+  <rte.ui.tur_gear.state_jam>ЗАКЛИНИЛО</rte.ui.tur_gear.state_jam>
+  <rte.ui.tur_gear.state_ok>КРУТ. МОМ. OK</rte.ui.tur_gear.state_ok>
+  <rte.ui.tur_gear.state_rev>РЕВЕРС</rte.ui.tur_gear.state_rev>
+  <rte.ui.tur_gear.state_open>НЕТ ВРАЩ.</rte.ui.tur_gear.state_open>
+  <rte.ui.tur_gear.hint_drag>ПОДБЕРИТЕ ВЕТВЬ И РАЗМЕРЫ ШЕСТЕРЁН</rte.ui.tur_gear.hint_drag>
+  <rte.ui.tur_gear.hint_jam>СТОЛКНОВЕНИЕ ИЛИ КЛИН КОНТУРА!</rte.ui.tur_gear.hint_jam>
+  <rte.ui.tur_gear.hint_wrong_dir>НЕВЕРНОЕ НАПРАВЛЕНИЕ — ДРУГАЯ ВЕТВЬ</rte.ui.tur_gear.hint_wrong_dir>
+  <rte.ui.tur_gear.hint_ready>ПРИВОД СОЕДИНЁН — СЦЕПИТЕ</rte.ui.tur_gear.hint_ready>
+  <rte.ui.tur_gear.status>ЦЕЛЬ: {0} | {1}</rte.ui.tur_gear.status>
+  <rte.ui.tur_gear.outcome_ok>Редуктор собран</rte.ui.tur_gear.outcome_ok>
+  <rte.ui.tur_gear.outcome_jam>Шестерни заклинило</rte.ui.tur_gear.outcome_jam>
+  <rte.ui.tur_gear.outcome_dir>Обратное вращение</rte.ui.tur_gear.outcome_dir>
+  <rte.ui.tur_gear.outcome_slip>Нет передачи вращения</rte.ui.tur_gear.outcome_slip>
+
   <!-- 5. Баннеры результата (Overlay) -->
   <rte.ui.outcome.verified>РЕМОНТ ПОДТВЕРЖДЁН</rte.ui.outcome.verified>
   <rte.ui.outcome.fault>СБОЙ РЕМОНТА</rte.ui.outcome.fault>
@@ -262,6 +356,9 @@
 
   <rte.help.engine_shaft_check.intro>{mechanic}, вот инструкция, которую ты вечно забываешь.</rte.help.engine_shaft_check.intro>
   <rte.help.engine_shaft_check.steps>Жми ПРОБЕЛ или красную кнопку, когда курсор в зелёной зоне.|Повтори 5 раз подряд для завершения ремонта.</rte.help.engine_shaft_check.steps>
+
+  <rte.help.engine_oil.steps>Зажми ЛКМ или ПРОБЕЛ, чтобы наклонить канистру и долить масло (SHIFT = медленно).|Остановись между стрелками MIN и MAX и нажми красную кнопку.</rte.help.engine_oil.steps>
+  <rte.help.engine_oil.note>Прольёшь масло на палубу машинного — оттирать придётся {assistant}.</rte.help.engine_oil.note>
 
   <rte.help.rx_minesweeper.intro>Инструкция ниже, но молитва, пожалуй, полезнее.</rte.help.rx_minesweeper.intro>
   <rte.help.rx_minesweeper.steps>ЛКМ открывает ячейку; ПКМ помечает очаг радиации.|Цифры показывают число угроз вокруг. Открой все безопасные ячейки.</rte.help.rx_minesweeper.steps>
@@ -306,6 +403,17 @@
   <rte.help.door_weld.steps>Зажми ЛКМ и веди шов до 90% заполнения при среднем качестве >= 80%.|Колесом (или W/S) держи электрод в зелёной зоне и отпускай кнопку при перегреве, чтобы не повело полотно.</rte.help.door_weld.steps>
   <rte.help.door_weld.note>Перегреешь полотно или оставишь слабый шов — дверь не выдержит давление.</rte.help.door_weld.note>
 
+  <rte.help.cab_lockpick.steps>Найди пин, который идёт медленно с трением (свободные взлетают быстро); подними его ЛКМ/W к линии и отпусти.|Когда все пины готовы, кликни по цилиндру справа, чтобы повернуть натяжитель и открыть замок.</rte.help.cab_lockpick.steps>
+  <rte.help.cab_lockpick.note>{security} клянётся, что без ключ-карты этот шкаф не открыть. Наивный.</rte.help.cab_lockpick.note>
+
+  <rte.help.ldr_feed.steps>1) Вытяни 3 заклинившие гильзы по стрелкам; 2) Втяни ленту в казённик и выставь храповик в зелёную зону.|3) Отведи верхнюю рукоятку до упора и нажми красную кнопку.</rte.help.ldr_feed.steps>
+  <rte.help.ldr_feed.note>Заклинит подачу во время атаки Молоха — {security} с тебя шкуру спустит.</rte.help.ldr_feed.note>
+
+  <rte.help.ldr_cal.steps>Подкрути Заряд и Темп регуляторами (Shift = точно), чтобы Импульс и Синхронизация попали в целевые зоны.|Когда оба диода зелёные, нажми красную кнопку.</rte.help.ldr_cal.steps>
+
+  <rte.help.tur_gear.steps>Выбери нужную ветвь (верх = по часовой ↻; низ = против ↺) и подбери шестерни без столкновений.|Не замыкай обе ветви сразу; когда турель закрутится в нужную сторону, жми красную кнопку.</rte.help.tur_gear.steps>
+  <rte.help.tur_gear.note>Только не урони шестерню в бездну, {mechanic}. Запчасти нынче недёшевы.</rte.help.tur_gear.note>
+
   <!-- 7. Внутриигровое меню настроек (ModSettingsMenu) -->
   <rte.menu.pause_btn>Repair Tasks Evolved</rte.menu.pause_btn>
   <rte.menu.open_btn>Меню RTE</rte.menu.open_btn>
@@ -337,6 +445,9 @@
   <rte.menu.cat.distributor>Распред. коробка / Питание</rte.menu.cat.distributor>
   <rte.menu.cat.battery>Аккумулятор / Суперконденсатор</rte.menu.cat.battery>
   <rte.menu.cat.door>Двери и Люки</rte.menu.cat.door>
+  <rte.menu.cat.cabinet>Сейфовые шкафы</rte.menu.cat.cabinet>
+  <rte.menu.cat.turret_loader>Загрузчики орудий</rte.menu.cat.turret_loader>
+  <rte.menu.cat.turret>Внешние турели</rte.menu.cat.turret>
   <rte.menu.btn.reset>Сбросить</rte.menu.btn.reset>
   <rte.menu.btn.reset_tip>Сбросить значения по умолчанию (или только локальный масштаб без прав админа).</rte.menu.btn.reset_tip>
   <rte.menu.btn.cancel>Закрыть</rte.menu.btn.cancel>

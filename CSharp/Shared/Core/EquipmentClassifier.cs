@@ -15,11 +15,14 @@ namespace RepairTasksEvolved.Core
         private static readonly string[] StatusMonitorTokens = { "statusmonitor", "sonar_monitor", "sonarmonitor" };
         private static readonly string[] EngineTokens = { "engine", "shuttleengine" };
         private static readonly string[] OxygenGeneratorTokens = { "oxygengenerator", "o2generator" };
-        private static readonly string[] BatteryTokens = { "battery", "supercapacitor" };
+        private static readonly string[] BatteryTokens = { "battery", "supercapacitor", "dischargecoil" };
         private static readonly string[] PumpTokens = { "pump", "ballast" };
         private static readonly string[] LargePumpTokens = { "largepump", "ballastpump", "ballast" };
         private static readonly string[] PowerDistributorTokens = { "junctionbox", "powerdistributor", "relaycomponent", "chargingdock" };
         private static readonly string[] DoorTokens = { "door", "hatch", "ductblock" };
+        private static readonly string[] SecureCabinetTokens = { "repairablecabinet", "securesteelcabinet", "toxcabinet" };
+        private static readonly string[] TurretLoaderTokens = { "turretammosource", "coilgunloader", "chaingunloader", "flakcannonloader", "pulselaserloader", "railgunloader" };
+        private static readonly string[] ExteriorTurretTokens = { "coilgun", "doublecoilgun", "chaingun", "flakcannon", "pulselaser", "railgun" };
 
         public static EquipmentCategory Classify(Item? item)
         {
@@ -66,8 +69,10 @@ namespace RepairTasksEvolved.Core
                 return EquipmentCategory.OxygenGenerator;
             }
 
-            // 6. Battery Array
-            if (item.GetComponent<PowerContainer>() != null || Matches(BatteryTokens))
+            // 6. Battery Array & Electrical Discharge Coil
+            if (item.GetComponent<PowerContainer>() != null ||
+                item.GetComponent<ElectricalDischarger>() != null ||
+                Matches(BatteryTokens))
             {
                 return EquipmentCategory.Battery;
             }
@@ -95,6 +100,24 @@ namespace RepairTasksEvolved.Core
             if (item.GetComponent<Door>() != null || Matches(DoorTokens))
             {
                 return EquipmentCategory.Door;
+            }
+
+            // 10. Secure & Toxin Cabinets (ex.: Immersive Repairs repairablecabinet / securesteelcabinet / toxcabinet)
+            if (Matches(SecureCabinetTokens))
+            {
+                return EquipmentCategory.SecureCabinet;
+            }
+
+            // 11. Turret Ammo Loaders (carregadores internos de armamento — checado antes das torretas externas)
+            if (Matches(TurretLoaderTokens))
+            {
+                return EquipmentCategory.TurretLoader;
+            }
+
+            // 12. Exterior Turrets (torretas externas no casco, ex.: Immersive Repairs)
+            if (item.GetComponent<Turret>() != null || Matches(ExteriorTurretTokens))
+            {
+                return EquipmentCategory.Turret;
             }
 
             return EquipmentCategory.Unsupported;

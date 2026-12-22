@@ -14,6 +14,8 @@ namespace RepairTasksEvolved.Client.Audio
         private const string NativeGasHissLoopPath = "Content/Items/Diving/ITEMS_divingSuitOxygenLeakLoop.ogg";
         private const string NativeWeldingLoopPath = "Content/Items/Tools/WeldingLoop.ogg";
         private const string NativeDoorLatchPath = "Content/Items/Door/Door1.ogg";
+        private const string NativeBoltCockPath = "Content/Items/Weapons/WEAPON_rifleReload50-_1.ogg";
+        private const string NativeBoltLockPath = "Content/Items/Weapons/ShotgunLoad1.ogg";
 
         private readonly Dictionary<string, long> _lastPlayedTickMs = new Dictionary<string, long>(StringComparer.Ordinal);
         private bool _audioErrorLogged;
@@ -25,16 +27,21 @@ namespace RepairTasksEvolved.Client.Audio
         private Sound? _gasHissSound;
         private Sound? _weldingSound;
         private Sound? _doorLatchSound;
+        private Sound? _boltCockSound;
+        private Sound? _boltLockSound;
         private bool _sprayerLoadFailed;
         private bool _waterSplashLoadFailed;
         private bool _gasHissLoadFailed;
         private bool _weldingLoadFailed;
         private bool _doorLatchLoadFailed;
+        private bool _boltCockLoadFailed;
+        private bool _boltLockLoadFailed;
 
         private SoundChannel? _sprayChannel;
         private SoundChannel? _splashChannel;
         private SoundChannel? _gasHissChannel;
         private SoundChannel? _weldingChannel;
+        private SoundChannel? _oilPourChannel;
 
         public void PlayDialTick() => PlayNativeUi("dial_tick", 45, GUISoundType.UISwitch);
         public void PlaySwitchToggle() => PlayNativeUi("switch_toggle", 50, GUISoundType.TickBox);
@@ -171,7 +178,27 @@ namespace RepairTasksEvolved.Client.Audio
                 hittingBreach ? 0.56f : 0.34f);
         }
 
+        public void SetOilPourActive(bool active, float gain = 0.28f)
+        {
+            if (!active)
+            {
+                StopChannel(ref _oilPourChannel);
+                return;
+            }
+
+            if (GameMain.SoundManager == null || GameMain.SoundManager.Disabled) return;
+
+            EnsureLoopChannel(
+                ref _waterSplashSound,
+                ref _waterSplashLoadFailed,
+                NativeWaterSplashLoopPath,
+                ref _oilPourChannel,
+                Math.Clamp(gain, 0.05f, 0.55f));
+        }
+
         public void PlayDoorLatch() => PlayNativeOneShot("door_latch", 220, ref _doorLatchSound, ref _doorLatchLoadFailed, NativeDoorLatchPath, 0.58f);
+        public void PlayBoltCock() => PlayNativeOneShot("bolt_cock", 260, ref _boltCockSound, ref _boltCockLoadFailed, NativeBoltCockPath, 0.72f);
+        public void PlayBoltLock() => PlayNativeOneShot("bolt_lock", 240, ref _boltLockSound, ref _boltLockLoadFailed, NativeBoltLockPath, 0.76f);
 
         public void StopContinuousLoops()
         {
@@ -179,6 +206,7 @@ namespace RepairTasksEvolved.Client.Audio
             StopChannel(ref _splashChannel);
             StopChannel(ref _gasHissChannel);
             StopChannel(ref _weldingChannel);
+            StopChannel(ref _oilPourChannel);
         }
 
         public void Dispose()
@@ -189,11 +217,15 @@ namespace RepairTasksEvolved.Client.Audio
             DisposeCachedSound(ref _gasHissSound);
             DisposeCachedSound(ref _weldingSound);
             DisposeCachedSound(ref _doorLatchSound);
+            DisposeCachedSound(ref _boltCockSound);
+            DisposeCachedSound(ref _boltLockSound);
             _sprayerLoadFailed = false;
             _waterSplashLoadFailed = false;
             _gasHissLoadFailed = false;
             _weldingLoadFailed = false;
             _doorLatchLoadFailed = false;
+            _boltCockLoadFailed = false;
+            _boltLockLoadFailed = false;
             _lastPlayedTickMs.Clear();
         }
 

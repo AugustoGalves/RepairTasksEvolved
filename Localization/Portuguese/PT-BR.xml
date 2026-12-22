@@ -26,8 +26,9 @@
   <rte.mg.dist_wires>Intertravamento de Barramento Trifásico</rte.mg.dist_wires>
   <rte.mg.dist_terminals>Aperto Calibrado com Torquímetro (N·m)</rte.mg.dist_terminals>
 
-  <!-- 2.4 Engine (1) -->
+  <!-- 2.4 Engine (2) -->
   <rte.mg.engine_shaft_check>Acoplamento de Eixo e Sincronia de Fase</rte.mg.engine_shaft_check>
+  <rte.mg.engine_oil>Reabastecimento de Óleo do Motor</rte.mg.engine_oil>
 
   <!-- 2.5 Small Pump (1) -->
   <rte.mg.spump_grid>Circuito Hidráulico em Grade 5×5</rte.mg.spump_grid>
@@ -49,6 +50,16 @@
 
   <!-- 2.10 Doors & Hatches (1) -->
   <rte.mg.door_weld>Soldagem de Porta / Escotilha</rte.mg.door_weld>
+
+  <!-- 2.11 Secure & Toxin Cabinets (1) -->
+  <rte.mg.cab_lockpick>Destravamento de Cilindro (Lockpicking)</rte.mg.cab_lockpick>
+
+  <!-- 2.12 Turret Ammo Loaders (2) -->
+  <rte.mg.ldr_feed>Alinhamento do Alimentador de Munição</rte.mg.ldr_feed>
+  <rte.mg.ldr_cal>Calibragem de Disparo e Culatra</rte.mg.ldr_cal>
+
+  <!-- 2.13 Exterior Turrets (1) -->
+  <rte.mg.tur_gear>Montagem de Engrenagens da Torreta</rte.mg.tur_gear>
 
   <!-- ===================================================================== -->
   <!-- 3. INTERFACE DO LOBBY E CONFIGURAÇÕES MULTIPLAYER                     -->
@@ -139,6 +150,20 @@
   <rte.ui.eng_shaft.engage_ready>ACOPLAR</rte.ui.eng_shaft.engage_ready>
   <rte.ui.eng_shaft.engage>ACOPLAR</rte.ui.eng_shaft.engage>
   <rte.ui.eng_shaft.hint>[ESPAÇO] / CLIQUE: ACOPLAR</rte.ui.eng_shaft.hint>
+
+  <!-- 4.4 Engine: Reabastecimento de Óleo (EngineRefillOilMinigame) -->
+  <rte.ui.eng_oil.confirm>FECHAR</rte.ui.eng_oil.confirm>
+  <rte.ui.eng_oil.filler_lbl>BOCAL DE ÓLEO</rte.ui.eng_oil.filler_lbl>
+  <rte.ui.eng_oil.level_lbl>ÓLEO {0}%</rte.ui.eng_oil.level_lbl>
+  <rte.ui.eng_oil.hint_idle>SEGURE LMB / ESPAÇO P/ DESPEJAR</rte.ui.eng_oil.hint_idle>
+  <rte.ui.eng_oil.hint_pouring>DESPEJANDO... (SHIFT: LENTO)</rte.ui.eng_oil.hint_pouring>
+  <rte.ui.eng_oil.hint_fine>DESPEJO FINO (SHIFT)</rte.ui.eng_oil.hint_fine>
+  <rte.ui.eng_oil.hint_ready>NÍVEL IDEAL — APERTE FECHAR</rte.ui.eng_oil.hint_ready>
+  <rte.ui.eng_oil.hint_over>EXCESSO DE ÓLEO!</rte.ui.eng_oil.hint_over>
+  <rte.ui.eng_oil.status>ÓLEO: {0}% ({1}-{2}%)</rte.ui.eng_oil.status>
+  <rte.ui.eng_oil.outcome_ok>Óleo no Nível</rte.ui.eng_oil.outcome_ok>
+  <rte.ui.eng_oil.outcome_low>Nível de Óleo Baixo</rte.ui.eng_oil.outcome_low>
+  <rte.ui.eng_oil.outcome_over>Cárter Transbordou</rte.ui.eng_oil.outcome_over>
 
   <!-- 4.5 & 4.6 Grades Hidráulicas (PipeGridMinigameBase, SmallPump & LargePump) -->
   <rte.ui.pipe.in>ENT</rte.ui.pipe.in>
@@ -244,6 +269,75 @@
   <rte.ui.door_weld.outcome_low_quality>Solda de baixa qualidade</rte.ui.door_weld.outcome_low_quality>
   <rte.ui.door_weld.outcome_warped>Chapa Empenada</rte.ui.door_weld.outcome_warped>
 
+  <!-- 4.11 Secure Cabinets: Lockpicking (CabinetLockpickMinigame) -->
+  <rte.ui.cab_lock.cylinder_lbl>CILINDRO</rte.ui.cab_lock.cylinder_lbl>
+  <rte.ui.cab_lock.tension_lbl>TENSÃO</rte.ui.cab_lock.tension_lbl>
+  <rte.ui.cab_lock.click_turn>CLIQUE P/ GIRAR</rte.ui.cab_lock.click_turn>
+  <rte.ui.cab_lock.pick_hp>GAZUA: {0}/{1}</rte.ui.cab_lock.pick_hp>
+  <rte.ui.cab_lock.hint_idle>SEGURE LMB/W NO PINO PRESO (SHIFT: FINO)</rte.ui.cab_lock.hint_idle>
+  <rte.ui.cab_lock.hint_binding>PINO PRESO (LENTO) — ERGA ATÉ A LINHA</rte.ui.cab_lock.hint_binding>
+  <rte.ui.cab_lock.hint_release>NA LINHA! SOLTE AGORA!</rte.ui.cab_lock.hint_release>
+  <rte.ui.cab_lock.hint_loose>PINO SOLTO — TESTE OUTRO</rte.ui.cab_lock.hint_loose>
+  <rte.ui.cab_lock.hint_set>PINO TRAVADO — PRÓXIMO PINO</rte.ui.cab_lock.hint_set>
+  <rte.ui.cab_lock.hint_overset>EXCESSO! PASSOU DA LINHA!</rte.ui.cab_lock.hint_overset>
+  <rte.ui.cab_lock.hint_ready>PINOS ALINHADOS — CLIQUE NO CILINDRO</rte.ui.cab_lock.hint_ready>
+  <rte.ui.cab_lock.status>PINOS: {0}/{1} | GAZUA: {2}</rte.ui.cab_lock.status>
+  <rte.ui.cab_lock.outcome_ok>Tranca Reparada</rte.ui.cab_lock.outcome_ok>
+  <rte.ui.cab_lock.outcome_jammed>Cilindro Emperrado</rte.ui.cab_lock.outcome_jammed>
+  <rte.ui.cab_lock.outcome_snap>Gazua Quebrada</rte.ui.cab_lock.outcome_snap>
+
+  <!-- 4.12 Turret Loaders: Desobstrução e Ciclo de Culatra (LoaderAlignFeederMinigame) -->
+  <rte.ui.ldr_feed.confirm>LIGAR</rte.ui.ldr_feed.confirm>
+  <rte.ui.ldr_feed.step_1>1. EXTRAIR</rte.ui.ldr_feed.step_1>
+  <rte.ui.ldr_feed.step_2>2. CINTA</rte.ui.ldr_feed.step_2>
+  <rte.ui.ldr_feed.step_3>3. CICLAR</rte.ui.ldr_feed.step_3>
+  <rte.ui.ldr_feed.hint_extract>PUXE OS CARTUCHOS ENCRAVADOS NAS SETAS</rte.ui.ldr_feed.hint_extract>
+  <rte.ui.ldr_feed.hint_belt>ARRASTE A CINTA NOVA ATÉ A CULATRA</rte.ui.ldr_feed.hint_belt>
+  <rte.ui.ldr_feed.hint_pawl>GIRE A CATRACA ATÉ O VERDE (ARRASTE/SCROLL)</rte.ui.ldr_feed.hint_pawl>
+  <rte.ui.ldr_feed.hint_bolt>PUXE A ALAVANCA ATÉ O BATENTE TRASEIRO</rte.ui.ldr_feed.hint_bolt>
+  <rte.ui.ldr_feed.hint_ready>CULATRA CICLADA — APERTE LIGAR</rte.ui.ldr_feed.hint_ready>
+  <rte.ui.ldr_feed.st_unjam>EXTRAIR: {0}/{1}</rte.ui.ldr_feed.st_unjam>
+  <rte.ui.ldr_feed.st_belt>ENGATAR CINTA</rte.ui.ldr_feed.st_belt>
+  <rte.ui.ldr_feed.st_pawl>ALINHAR CATRACA</rte.ui.ldr_feed.st_pawl>
+  <rte.ui.ldr_feed.st_bolt>CICLAR ALAVANCA</rte.ui.ldr_feed.st_bolt>
+  <rte.ui.ldr_feed.st_ready>CULATRA PRONTA</rte.ui.ldr_feed.st_ready>
+  <rte.ui.ldr_feed.outcome_ok>Alimentador Operacional</rte.ui.ldr_feed.outcome_ok>
+  <rte.ui.ldr_feed.outcome_jam>Travamento de Munição</rte.ui.ldr_feed.outcome_jam>
+
+  <!-- 4.12 Turret Loaders: Calibragem de Disparo (LoaderCalibrateTimingMinigame) -->
+  <rte.ui.ldr_cal.confirm>CALIBRAR</rte.ui.ldr_cal.confirm>
+  <rte.ui.ldr_cal.impulse_lbl>IMPULSO</rte.ui.ldr_cal.impulse_lbl>
+  <rte.ui.ldr_cal.timing_lbl>SINC.</rte.ui.ldr_cal.timing_lbl>
+  <rte.ui.ldr_cal.dial_voltage>TENSÃO</rte.ui.ldr_cal.dial_voltage>
+  <rte.ui.ldr_cal.dial_cadence>CADÊNCIA</rte.ui.ldr_cal.dial_cadence>
+  <rte.ui.ldr_cal.hint_tune>ARRASTE / SCROLL NOS DIALS (SHIFT: FINO)</rte.ui.ldr_cal.hint_tune>
+  <rte.ui.ldr_cal.hint_fine>PASSO FINO (SHIFT)</rte.ui.ldr_cal.hint_fine>
+  <rte.ui.ldr_cal.hint_ready>CALIBRADO — APERTE CALIBRAR</rte.ui.ldr_cal.hint_ready>
+  <rte.ui.ldr_cal.status>IMP: {0}% | SINC: {1}%</rte.ui.ldr_cal.status>
+  <rte.ui.ldr_cal.outcome_ok>Carregador Calibrado</rte.ui.ldr_cal.outcome_ok>
+  <rte.ui.ldr_cal.outcome_fail>Falha de Calibragem</rte.ui.ldr_cal.outcome_fail>
+
+  <!-- 4.13 Exterior Turrets: Instalação de Engrenagens (TurretInstallGearsMinigame) -->
+  <rte.ui.tur_gear.confirm>ACOPLAR</rte.ui.tur_gear.confirm>
+  <rte.ui.tur_gear.drive_lbl>MOTRIZ</rte.ui.tur_gear.drive_lbl>
+  <rte.ui.tur_gear.out_lbl>CANHÃO</rte.ui.tur_gear.out_lbl>
+  <rte.ui.tur_gear.target_dir_lbl>SENTIDO</rte.ui.tur_gear.target_dir_lbl>
+  <rte.ui.tur_gear.dir_cw>HORÁRIO ↻</rte.ui.tur_gear.dir_cw>
+  <rte.ui.tur_gear.dir_ccw>ANTI-HOR. ↺</rte.ui.tur_gear.dir_ccw>
+  <rte.ui.tur_gear.state_jam>TRAVADO</rte.ui.tur_gear.state_jam>
+  <rte.ui.tur_gear.state_ok>TORQUE OK</rte.ui.tur_gear.state_ok>
+  <rte.ui.tur_gear.state_rev>INVERTIDO</rte.ui.tur_gear.state_rev>
+  <rte.ui.tur_gear.state_open>SEM GIRO</rte.ui.tur_gear.state_open>
+  <rte.ui.tur_gear.hint_drag>MONTE O RAMO CERTO (TAMANHO E SENTIDO)</rte.ui.tur_gear.hint_drag>
+  <rte.ui.tur_gear.hint_jam>COLISÃO OU LOOP TRAVADO!</rte.ui.tur_gear.hint_jam>
+  <rte.ui.tur_gear.hint_wrong_dir>SENTIDO INVERTIDO — USE O OUTRO RAMO</rte.ui.tur_gear.hint_wrong_dir>
+  <rte.ui.tur_gear.hint_ready>TRANSMISSÃO ATIVA — APERTE ACOPLAR</rte.ui.tur_gear.hint_ready>
+  <rte.ui.tur_gear.status>ALVO: {0} | {1}</rte.ui.tur_gear.status>
+  <rte.ui.tur_gear.outcome_ok>Transmissão Acoplada</rte.ui.tur_gear.outcome_ok>
+  <rte.ui.tur_gear.outcome_jam>Engrenagens Travadas</rte.ui.tur_gear.outcome_jam>
+  <rte.ui.tur_gear.outcome_dir>Sentido de Giro Invertido</rte.ui.tur_gear.outcome_dir>
+  <rte.ui.tur_gear.outcome_slip>Sem Transferência de Giro</rte.ui.tur_gear.outcome_slip>
+
   <!-- 5. Banners de Desfecho (Overlay) -->
   <rte.ui.outcome.verified>REPARO VERIFICADO</rte.ui.outcome.verified>
   <rte.ui.outcome.fault>FALHA NO REPARO</rte.ui.outcome.fault>
@@ -262,6 +356,9 @@
 
   <rte.help.engine_shaft_check.intro>{mechanic}, segue o guia que você vive esquecendo.</rte.help.engine_shaft_check.intro>
   <rte.help.engine_shaft_check.steps>Aperte ESPAÇO ou clique no botão vermelho quando o cursor passar pela zona verde.|Repita 5 vezes seguidas para concluir o reparo.</rte.help.engine_shaft_check.steps>
+
+  <rte.help.engine_oil.steps>Segure LMB ou ESPAÇO para inclinar o galão e despejar óleo (SHIFT = fluxo lento).|Pare entre as setas MIN e MAX no visor e aperte o botão vermelho.</rte.help.engine_oil.steps>
+  <rte.help.engine_oil.note>Se derramar óleo no chão da casa de máquinas, é o {assistant} que vai esfregar.</rte.help.engine_oil.note>
 
   <rte.help.rx_minesweeper.intro>Seguem as instruções, mas rezar talvez seja mais útil.</rte.help.rx_minesweeper.intro>
   <rte.help.rx_minesweeper.steps>Botão esquerdo abre células; direito marca riscos de radiação.|Os números indicam quantos focos existem ao redor. Abra todas as células seguras.</rte.help.rx_minesweeper.steps>
@@ -306,6 +403,17 @@
   <rte.help.door_weld.steps>Segure LMB e percorra a fissura até 90% de preenchimento com qualidade média >= 80%.|Use Scroll (ou W/S) para manter a vareta no verde e solte o clique quando a temperatura subir demais para não empenar a chapa.</rte.help.door_weld.steps>
   <rte.help.door_weld.note>Se a chapa empenar pelo calor ou a solda ficar fraca, a porta não segura a pressão do mar.</rte.help.door_weld.note>
 
+  <rte.help.cab_lockpick.steps>Sinta qual pino sobe devagar e com atrito (pinos soltos sobem rápido); erga-o com LMB ou W até a linha de cisalhamento e solte.|Com todos os pinos travados, clique no miolo com a chave tensionadora à direita para girar e abrir.</rte.help.cab_lockpick.steps>
+  <rte.help.cab_lockpick.note>O {security} jura que ninguém sabe abrir esse armário sem o cartão. Coitado.</rte.help.cab_lockpick.note>
+
+  <rte.help.ldr_feed.steps>1) Puxe os 3 cartuchos encravados na direção das setas; 2) Arraste a cinta nova até a culatra e alinhe a catraca na marca verde.|3) Puxe a alavanca superior até o batente traseiro e aperte o botão vermelho.</rte.help.ldr_feed.steps>
+  <rte.help.ldr_feed.note>Se travar no meio de um ataque de Moloch, o {security} vai sobrar em cima de você.</rte.help.ldr_feed.note>
+
+  <rte.help.ldr_cal.steps>Ajuste Tensão e Cadência nos dials (arraste ou scroll; Shift = fino) até estabilizar Impulso e Sincronismo nas faixas alvo.|Com os 2 LEDs verdes, aperte o botão vermelho.</rte.help.ldr_cal.steps>
+
+  <rte.help.tur_gear.steps>Escolha o ramo certo (cima = Horário ↻; baixo = Anti-horário ↺) e encaixe as engrenagens do tamanho certo sem colisões.|Não feche os dois ramos ao mesmo tempo; quando o canhão girar no sentido alvo, aperte o botão vermelho.</rte.help.tur_gear.steps>
+  <rte.help.tur_gear.note>Cuidado para não derrubar uma engrenagem no abismo, {mechanic}. A reposição custa caro.</rte.help.tur_gear.note>
+
   <!-- 7. Menu de Configurações In-Game (ModSettingsMenu) -->
   <rte.menu.pause_btn>Repair Tasks Evolved</rte.menu.pause_btn>
   <rte.menu.open_btn>Menu RTE</rte.menu.open_btn>
@@ -337,6 +445,9 @@
   <rte.menu.cat.distributor>Caixa de Junção / Energia</rte.menu.cat.distributor>
   <rte.menu.cat.battery>Bateria / Supercapacitor</rte.menu.cat.battery>
   <rte.menu.cat.door>Portas e Escotilhas</rte.menu.cat.door>
+  <rte.menu.cat.cabinet>Armários Seguros</rte.menu.cat.cabinet>
+  <rte.menu.cat.turret_loader>Carregadores de Armamento</rte.menu.cat.turret_loader>
+  <rte.menu.cat.turret>Torretas Externas</rte.menu.cat.turret>
   <rte.menu.btn.reset>Restaurar Padrões</rte.menu.btn.reset>
   <rte.menu.btn.reset_tip>Restaura os valores padrão (ou apenas a escala local se não for admin).</rte.menu.btn.reset_tip>
   <rte.menu.btn.cancel>Fechar</rte.menu.btn.cancel>

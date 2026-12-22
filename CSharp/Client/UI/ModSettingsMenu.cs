@@ -31,7 +31,8 @@ namespace RepairTasksEvolved.Client.UI
             EquipmentCategory.OxygenGenerator,
             EquipmentCategory.Engine,
             EquipmentCategory.LargePump,
-            EquipmentCategory.SmallPump
+            EquipmentCategory.SmallPump,
+            EquipmentCategory.TurretLoader
         };
 
         private static readonly EquipmentCategory[] RightMinigameCategories =
@@ -40,7 +41,9 @@ namespace RepairTasksEvolved.Client.UI
             EquipmentCategory.StatusMonitor,
             EquipmentCategory.PowerDistributor,
             EquipmentCategory.Battery,
-            EquipmentCategory.Door
+            EquipmentCategory.Door,
+            EquipmentCategory.SecureCabinet,
+            EquipmentCategory.Turret
         };
 
         private sealed class SliderBinding
@@ -857,6 +860,9 @@ namespace RepairTasksEvolved.Client.UI
                 EquipmentCategory.PowerDistributor => T("rte.menu.cat.distributor", "Junction Box / Power"),
                 EquipmentCategory.Battery => T("rte.menu.cat.battery", "Battery / Supercapacitor"),
                 EquipmentCategory.Door => T("rte.menu.cat.door", "Doors & Hatches"),
+                EquipmentCategory.SecureCabinet => T("rte.menu.cat.cabinet", "Secure Cabinets"),
+                EquipmentCategory.TurretLoader => T("rte.menu.cat.turret_loader", "Turret Loaders"),
+                EquipmentCategory.Turret => T("rte.menu.cat.turret", "Exterior Turrets"),
                 _ => category.ToString()
             };
         }

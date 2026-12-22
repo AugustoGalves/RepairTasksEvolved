@@ -494,6 +494,38 @@ namespace RepairTasksEvolved.Config
                 public const float RequiredCoverage = 0.90f;
                 public const float RequiredQuality = 0.80f;
             }
+
+            public static class EngineOil
+            {
+                public const float StartLevelMin = 0.14f;
+                public const float StartLevelMax = 0.32f;
+                public const float TargetMinLevel = 0.72f;
+                public const float TargetMaxLevel = 0.88f;
+                public const float MaxPourRatePerSec = 0.34f;
+                public const float FinePourScale = 0.38f;
+            }
+
+            public static class CabinetLockpick
+            {
+                public const int MinPins = 4;
+                public const int MaxPins = 5;
+                public const int MaxPickStrikes = 3;
+                public const float BaseShearTolerance = 0.085f;
+                public const float LiftSpeedPerSec = 0.72f;
+                public const float FineLiftScale = 0.38f;
+            }
+
+            public static class TurretLoader
+            {
+                public const int FeedGuideCount = 3;
+                public const float BaseAlignTolerance = 0.095f;
+                public const float BaseCalibTolerance = 0.085f;
+            }
+
+            public static class TurretGears
+            {
+                public const int LooseGearCount = 6;
+            }
         }
     }
 }

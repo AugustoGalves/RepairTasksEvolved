@@ -26,8 +26,9 @@
   <rte.mg.dist_wires>Three-Phase Busbar Interlock</rte.mg.dist_wires>
   <rte.mg.dist_terminals>Calibrated Torque Wrench Tightening (N·m)</rte.mg.dist_terminals>
 
-  <!-- 2.4 Engine (1) -->
+  <!-- 2.4 Engine (2) -->
   <rte.mg.engine_shaft_check>Shaft Coupling &amp; Phase Synchronization</rte.mg.engine_shaft_check>
+  <rte.mg.engine_oil>Engine Oil Refill</rte.mg.engine_oil>
 
   <!-- 2.5 Small Pump (1) -->
   <rte.mg.spump_grid>5×5 Hydraulic Pipe Grid</rte.mg.spump_grid>
@@ -49,6 +50,16 @@
 
   <!-- 2.10 Doors & Hatches (1) -->
   <rte.mg.door_weld>Door / Hatch Seam Welding</rte.mg.door_weld>
+
+  <!-- 2.11 Secure & Toxin Cabinets (1) -->
+  <rte.mg.cab_lockpick>Cylinder Lockpicking</rte.mg.cab_lockpick>
+
+  <!-- 2.12 Turret Ammo Loaders (2) -->
+  <rte.mg.ldr_feed>Ammo Feeder Alignment</rte.mg.ldr_feed>
+  <rte.mg.ldr_cal>Loader Firing Calibration</rte.mg.ldr_cal>
+
+  <!-- 2.13 Exterior Turrets (1) -->
+  <rte.mg.tur_gear>Turret Gearbox Assembly</rte.mg.tur_gear>
 
   <!-- ===================================================================== -->
   <!-- 3. LOBBY UI & MULTIPLAYER SETTINGS                                    -->
@@ -139,6 +150,20 @@
   <rte.ui.eng_shaft.engage_ready>COUPLE</rte.ui.eng_shaft.engage_ready>
   <rte.ui.eng_shaft.engage>COUPLE</rte.ui.eng_shaft.engage>
   <rte.ui.eng_shaft.hint>[SPACE] / CLICK: COUPLE</rte.ui.eng_shaft.hint>
+
+  <!-- 4.4 Engine: Oil Refill (EngineRefillOilMinigame) -->
+  <rte.ui.eng_oil.confirm>SEAL</rte.ui.eng_oil.confirm>
+  <rte.ui.eng_oil.filler_lbl>OIL FILL</rte.ui.eng_oil.filler_lbl>
+  <rte.ui.eng_oil.level_lbl>OIL {0}%</rte.ui.eng_oil.level_lbl>
+  <rte.ui.eng_oil.hint_idle>HOLD LMB / SPACE TO POUR</rte.ui.eng_oil.hint_idle>
+  <rte.ui.eng_oil.hint_pouring>POURING... (SHIFT: SLOW)</rte.ui.eng_oil.hint_pouring>
+  <rte.ui.eng_oil.hint_fine>FINE POUR (SHIFT)</rte.ui.eng_oil.hint_fine>
+  <rte.ui.eng_oil.hint_ready>LEVEL OK — PRESS SEAL</rte.ui.eng_oil.hint_ready>
+  <rte.ui.eng_oil.hint_over>OIL OVERFILLED!</rte.ui.eng_oil.hint_over>
+  <rte.ui.eng_oil.status>OIL: {0}% ({1}-{2}%)</rte.ui.eng_oil.status>
+  <rte.ui.eng_oil.outcome_ok>Oil Level Verified</rte.ui.eng_oil.outcome_ok>
+  <rte.ui.eng_oil.outcome_low>Oil Level Too Low</rte.ui.eng_oil.outcome_low>
+  <rte.ui.eng_oil.outcome_over>Crankcase Overfilled</rte.ui.eng_oil.outcome_over>
 
   <!-- 4.5 & 4.6 Pipe Grids (PipeGridMinigameBase, SmallPump & LargePump) -->
   <rte.ui.pipe.in>IN</rte.ui.pipe.in>
@@ -244,6 +269,75 @@
   <rte.ui.door_weld.outcome_low_quality>Low Quality Weld</rte.ui.door_weld.outcome_low_quality>
   <rte.ui.door_weld.outcome_warped>Plate Warped</rte.ui.door_weld.outcome_warped>
 
+  <!-- 4.11 Secure Cabinets: Lockpicking (CabinetLockpickMinigame) -->
+  <rte.ui.cab_lock.cylinder_lbl>CYLINDER</rte.ui.cab_lock.cylinder_lbl>
+  <rte.ui.cab_lock.tension_lbl>TENSION</rte.ui.cab_lock.tension_lbl>
+  <rte.ui.cab_lock.click_turn>CLICK TO TURN</rte.ui.cab_lock.click_turn>
+  <rte.ui.cab_lock.pick_hp>PICK: {0}/{1}</rte.ui.cab_lock.pick_hp>
+  <rte.ui.cab_lock.hint_idle>HOLD LMB/W ON BINDING PIN (SHIFT: FINE)</rte.ui.cab_lock.hint_idle>
+  <rte.ui.cab_lock.hint_binding>BINDING PIN (SLOW) — LIFT TO LINE</rte.ui.cab_lock.hint_binding>
+  <rte.ui.cab_lock.hint_release>ON SHEAR LINE — RELEASE!</rte.ui.cab_lock.hint_release>
+  <rte.ui.cab_lock.hint_loose>LOOSE PIN — TRY ANOTHER</rte.ui.cab_lock.hint_loose>
+  <rte.ui.cab_lock.hint_set>PIN CLICKED — NEXT PIN</rte.ui.cab_lock.hint_set>
+  <rte.ui.cab_lock.hint_overset>OVERSET! PUSHED TOO HIGH!</rte.ui.cab_lock.hint_overset>
+  <rte.ui.cab_lock.hint_ready>ALL PINS SET — CLICK CYLINDER TO TURN</rte.ui.cab_lock.hint_ready>
+  <rte.ui.cab_lock.status>PINS: {0}/{1} | PICK: {2}</rte.ui.cab_lock.status>
+  <rte.ui.cab_lock.outcome_ok>Lock Repaired</rte.ui.cab_lock.outcome_ok>
+  <rte.ui.cab_lock.outcome_jammed>Cylinder Jammed</rte.ui.cab_lock.outcome_jammed>
+  <rte.ui.cab_lock.outcome_snap>Pick Snapped</rte.ui.cab_lock.outcome_snap>
+
+  <!-- 4.12 Turret Loaders: Breech Unjam & Cycle (LoaderAlignFeederMinigame) -->
+  <rte.ui.ldr_feed.confirm>POWER</rte.ui.ldr_feed.confirm>
+  <rte.ui.ldr_feed.step_1>1. UNJAM</rte.ui.ldr_feed.step_1>
+  <rte.ui.ldr_feed.step_2>2. BELT</rte.ui.ldr_feed.step_2>
+  <rte.ui.ldr_feed.step_3>3. CYCLE</rte.ui.ldr_feed.step_3>
+  <rte.ui.ldr_feed.hint_extract>PULL JAMMED SHELLS ALONG ARROWS</rte.ui.ldr_feed.hint_extract>
+  <rte.ui.ldr_feed.hint_belt>DRAG NEW BELT INTO BREECH</rte.ui.ldr_feed.hint_belt>
+  <rte.ui.ldr_feed.hint_pawl>TURN PAWL WHEEL TO GREEN NOTCH (DRAG/SCROLL)</rte.ui.ldr_feed.hint_pawl>
+  <rte.ui.ldr_feed.hint_bolt>PULL CHARGING HANDLE TO REAR STOP</rte.ui.ldr_feed.hint_bolt>
+  <rte.ui.ldr_feed.hint_ready>BREECH CYCLED — PRESS POWER</rte.ui.ldr_feed.hint_ready>
+  <rte.ui.ldr_feed.st_unjam>UNJAM: {0}/{1}</rte.ui.ldr_feed.st_unjam>
+  <rte.ui.ldr_feed.st_belt>SEAT AMMO BELT</rte.ui.ldr_feed.st_belt>
+  <rte.ui.ldr_feed.st_pawl>INDEX FEED PAWL</rte.ui.ldr_feed.st_pawl>
+  <rte.ui.ldr_feed.st_bolt>CYCLE CHARGING HANDLE</rte.ui.ldr_feed.st_bolt>
+  <rte.ui.ldr_feed.st_ready>BREECH READY</rte.ui.ldr_feed.st_ready>
+  <rte.ui.ldr_feed.outcome_ok>Feeder Operational</rte.ui.ldr_feed.outcome_ok>
+  <rte.ui.ldr_feed.outcome_jam>Ammo Feed Jam</rte.ui.ldr_feed.outcome_jam>
+
+  <!-- 4.12 Turret Loaders: Firing Calibration (LoaderCalibrateTimingMinigame) -->
+  <rte.ui.ldr_cal.confirm>CALIBRATE</rte.ui.ldr_cal.confirm>
+  <rte.ui.ldr_cal.impulse_lbl>IMPULSE</rte.ui.ldr_cal.impulse_lbl>
+  <rte.ui.ldr_cal.timing_lbl>SYNC</rte.ui.ldr_cal.timing_lbl>
+  <rte.ui.ldr_cal.dial_voltage>PULSE</rte.ui.ldr_cal.dial_voltage>
+  <rte.ui.ldr_cal.dial_cadence>TIMING</rte.ui.ldr_cal.dial_cadence>
+  <rte.ui.ldr_cal.hint_tune>DRAG / SCROLL DIALS (SHIFT: FINE)</rte.ui.ldr_cal.hint_tune>
+  <rte.ui.ldr_cal.hint_fine>FINE STEP (SHIFT)</rte.ui.ldr_cal.hint_fine>
+  <rte.ui.ldr_cal.hint_ready>CALIBRATED — PRESS BUTTON</rte.ui.ldr_cal.hint_ready>
+  <rte.ui.ldr_cal.status>IMP: {0}% | SYNC: {1}%</rte.ui.ldr_cal.status>
+  <rte.ui.ldr_cal.outcome_ok>Loader Calibrated</rte.ui.ldr_cal.outcome_ok>
+  <rte.ui.ldr_cal.outcome_fail>Misfire Calibration</rte.ui.ldr_cal.outcome_fail>
+
+  <!-- 4.13 Exterior Turrets: Gearbox Assembly (TurretInstallGearsMinigame) -->
+  <rte.ui.tur_gear.confirm>ENGAGE</rte.ui.tur_gear.confirm>
+  <rte.ui.tur_gear.drive_lbl>DRIVE</rte.ui.tur_gear.drive_lbl>
+  <rte.ui.tur_gear.out_lbl>TURRET</rte.ui.tur_gear.out_lbl>
+  <rte.ui.tur_gear.target_dir_lbl>TARGET</rte.ui.tur_gear.target_dir_lbl>
+  <rte.ui.tur_gear.dir_cw>CW ↻</rte.ui.tur_gear.dir_cw>
+  <rte.ui.tur_gear.dir_ccw>CCW ↺</rte.ui.tur_gear.dir_ccw>
+  <rte.ui.tur_gear.state_jam>JAMMED</rte.ui.tur_gear.state_jam>
+  <rte.ui.tur_gear.state_ok>TORQUE OK</rte.ui.tur_gear.state_ok>
+  <rte.ui.tur_gear.state_rev>REVERSED</rte.ui.tur_gear.state_rev>
+  <rte.ui.tur_gear.state_open>NO DRIVE</rte.ui.tur_gear.state_open>
+  <rte.ui.tur_gear.hint_drag>MATCH GEAR SIZES &amp; SPIN DIRECTION</rte.ui.tur_gear.hint_drag>
+  <rte.ui.tur_gear.hint_jam>COLLISION OR LOCKED LOOP!</rte.ui.tur_gear.hint_jam>
+  <rte.ui.tur_gear.hint_wrong_dir>WRONG SPIN DIRECTION — USE OTHER PATH</rte.ui.tur_gear.hint_wrong_dir>
+  <rte.ui.tur_gear.hint_ready>DRIVE COUPLED — PRESS ENGAGE</rte.ui.tur_gear.hint_ready>
+  <rte.ui.tur_gear.status>TARGET: {0} | {1}</rte.ui.tur_gear.status>
+  <rte.ui.tur_gear.outcome_ok>Gearbox Coupled</rte.ui.tur_gear.outcome_ok>
+  <rte.ui.tur_gear.outcome_jam>Gears Jammed</rte.ui.tur_gear.outcome_jam>
+  <rte.ui.tur_gear.outcome_dir>Wrong Spin Direction</rte.ui.tur_gear.outcome_dir>
+  <rte.ui.tur_gear.outcome_slip>No Torque Transfer</rte.ui.tur_gear.outcome_slip>
+
   <!-- 5. Outcome Banners (Overlay) -->
   <rte.ui.outcome.verified>REPAIR VERIFIED</rte.ui.outcome.verified>
   <rte.ui.outcome.fault>REPAIR FAULT</rte.ui.outcome.fault>
@@ -262,6 +356,9 @@
 
   <rte.help.engine_shaft_check.intro>{mechanic}, here is the guide you keep forgetting.</rte.help.engine_shaft_check.intro>
   <rte.help.engine_shaft_check.steps>Press SPACE or click the red button when the cursor crosses the green zone.|Repeat 5 times in a row to complete the repair.</rte.help.engine_shaft_check.steps>
+
+  <rte.help.engine_oil.steps>Hold LMB or SPACE to tilt the jug and pour oil (SHIFT = slow trickle).|Stop between the MIN and MAX arrows on the sight glass and press the red button.</rte.help.engine_oil.steps>
+  <rte.help.engine_oil.note>Spill oil on the engine room floor and {assistant} is the one mopping it up.</rte.help.engine_oil.note>
 
   <rte.help.rx_minesweeper.intro>Instructions below, though praying might be more useful.</rte.help.rx_minesweeper.intro>
   <rte.help.rx_minesweeper.steps>Left-click to open cells; right-click to flag radiation hazards.|Numbers show nearby hazards. Clear every safe cell to finish.</rte.help.rx_minesweeper.steps>
@@ -306,6 +403,17 @@
   <rte.help.door_weld.steps>Hold LMB and weld along the crack to 90% Fill with at least 80% average Quality.|Use Scroll (or W/S) to keep the rod in the green zone and release to cool before the plate warps.</rte.help.door_weld.steps>
   <rte.help.door_weld.note>Overheat the plate or leave a weak weld and that door will never hold hull pressure.</rte.help.door_weld.note>
 
+  <rte.help.cab_lockpick.steps>Feel which pin lifts slowly with friction (loose pins spring up fast); hold LMB or W to lift it to the shear line and release.|Once all pins are set, click the cylinder tension wrench on the right to turn and open.</rte.help.cab_lockpick.steps>
+  <rte.help.cab_lockpick.note>{security} swears nobody can open this cabinet without an ID card. Bless their heart.</rte.help.cab_lockpick.note>
+
+  <rte.help.ldr_feed.steps>1) Pull all 3 jammed shells out along their arrows; 2) Drag the new belt into the breech and index the pawl to green.|3) Pull the top charging handle to the rear stop, then press the red button.</rte.help.ldr_feed.steps>
+  <rte.help.ldr_feed.note>Jam the gun mid-Moloch attack and {security} will have your head.</rte.help.ldr_feed.note>
+
+  <rte.help.ldr_cal.steps>Tune Pulse and Timing dials (drag or scroll; Shift = fine) until both Impulse and Sync sit in their green zones.|Press the red button once both LEDs turn green.</rte.help.ldr_cal.steps>
+
+  <rte.help.tur_gear.steps>Pick the right path (top = CW ↻; bottom = CCW ↺) and fit matching gears onto those shafts without collisions.|Do not bridge both paths at once; once the turret spins in the target direction, press the red button.</rte.help.tur_gear.steps>
+  <rte.help.tur_gear.note>Try not to drop a gear into the abyss, {mechanic}. Spares are not cheap.</rte.help.tur_gear.note>
+
   <!-- 7. In-Game Settings Menu (ModSettingsMenu) -->
   <rte.menu.pause_btn>Repair Tasks Evolved</rte.menu.pause_btn>
   <rte.menu.open_btn>RTE Menu</rte.menu.open_btn>
@@ -337,6 +445,9 @@
   <rte.menu.cat.distributor>Junction Box / Power</rte.menu.cat.distributor>
   <rte.menu.cat.battery>Battery / Supercapacitor</rte.menu.cat.battery>
   <rte.menu.cat.door>Doors &amp; Hatches</rte.menu.cat.door>
+  <rte.menu.cat.cabinet>Secure Cabinets</rte.menu.cat.cabinet>
+  <rte.menu.cat.turret_loader>Turret Loaders</rte.menu.cat.turret_loader>
+  <rte.menu.cat.turret>Exterior Turrets</rte.menu.cat.turret>
   <rte.menu.btn.reset>Reset Defaults</rte.menu.btn.reset>
   <rte.menu.btn.reset_tip>Restores default values (or only local overlay scale if non-admin).</rte.menu.btn.reset_tip>
   <rte.menu.btn.cancel>Close</rte.menu.btn.cancel>

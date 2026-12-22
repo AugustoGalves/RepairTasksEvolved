@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using RepairTasksEvolved.Client.Minigames.Implementations.Battery;
+using RepairTasksEvolved.Client.Minigames.Implementations.Cabinet;
 using RepairTasksEvolved.Client.Minigames.Implementations.Door;
 using RepairTasksEvolved.Client.Minigames.Implementations.Engine;
 using RepairTasksEvolved.Client.Minigames.Implementations.LargePump;
@@ -14,6 +15,8 @@ using RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor;
 using RepairTasksEvolved.Client.Minigames.Implementations.Reactor;
 using RepairTasksEvolved.Client.Minigames.Implementations.SmallPump;
 using RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor;
+using RepairTasksEvolved.Client.Minigames.Implementations.Turret;
+using RepairTasksEvolved.Client.Minigames.Implementations.TurretLoader;
 using RepairTasksEvolved.Client.UI;
 using RepairTasksEvolved.Core;
 using RepairTasksEvolved.Minigames;
@@ -95,8 +98,9 @@ namespace RepairTasksEvolved.Client.Minigames
             ClientMinigameFactory.Register(MinigameId.Dist_ReconnectWires, () => new DistReconnectWiresMinigame());
             ClientMinigameFactory.Register(MinigameId.Dist_TightenTerminals, () => new DistTightenTerminalsMinigame());
 
-            // Engine (1)
+            // Engine (2)
             ClientMinigameFactory.Register(MinigameId.Engine_ShaftSkillCheck, () => new EngineShaftSkillCheckMinigame());
+            ClientMinigameFactory.Register(MinigameId.Engine_RefillOil, () => new EngineRefillOilMinigame());
 
             // Small Pump (1)
             ClientMinigameFactory.Register(MinigameId.SmallPump_PipeGrid5x5, () => new SmallPumpPipeGrid5x5Minigame());
@@ -118,6 +122,16 @@ namespace RepairTasksEvolved.Client.Minigames
 
             // Doors & Hatches (1)
             ClientMinigameFactory.Register(MinigameId.Door_WeldBreaches, () => new DoorWeldBreachesMinigame());
+
+            // Secure & Toxin Cabinets (1)
+            ClientMinigameFactory.Register(MinigameId.Cabinet_Lockpick, () => new CabinetLockpickMinigame());
+
+            // Turret Ammo Loaders (2)
+            ClientMinigameFactory.Register(MinigameId.Loader_AlignFeeder, () => new LoaderAlignFeederMinigame());
+            ClientMinigameFactory.Register(MinigameId.Loader_CalibrateTiming, () => new LoaderCalibrateTimingMinigame());
+
+            // Exterior Turrets (1)
+            ClientMinigameFactory.Register(MinigameId.Turret_InstallGears, () => new TurretInstallGearsMinigame());
         }
     }
 }

@@ -8,6 +8,7 @@ using HarmonyLib;
 using Microsoft.Xna.Framework;
 using RepairTasksEvolved.Config;
 using RepairTasksEvolved.Core;
+using RepairTasksEvolved.Networking;
 
 namespace RepairTasksEvolved.UI
 {
@@ -20,6 +21,55 @@ namespace RepairTasksEvolved.UI
         private static FieldInfo? _cachedListBoxField;
         private static PropertyInfo? _cachedListBoxProp;
         private static FieldInfo? _cachedComponentField;
+
+        private static bool _syncEventSubscribed;
+        private static bool _applyingSyncedUi;
+        private static WeakReference<GUIDropDown>? _activePolicyDropdown;
+        private static WeakReference<GUITickBox>? _activeBypassTickBox;
+
+        internal static void ResetStaticCaches()
+        {
+            if (_syncEventSubscribed)
+            {
+                ModNetworkHandler.OnClientSettingsSynced -= HandleClientSettingsSynced;
+                _syncEventSubscribed = false;
+            }
+
+            _applyingSyncedUi = false;
+            _activePolicyDropdown = null;
+            _activeBypassTickBox = null;
+            _listBoxReflectionResolved = false;
+            _cachedListBoxField = null;
+            _cachedListBoxProp = null;
+            _cachedComponentField = null;
+        }
+
+        private static void HandleClientSettingsSynced()
+        {
+            if (_applyingSyncedUi) return;
+
+            _applyingSyncedUi = true;
+            try
+            {
+                if (_activePolicyDropdown != null && _activePolicyDropdown.TryGetTarget(out GUIDropDown? dropdown))
+                {
+                    dropdown.SelectItem(ModSettings.Current.UnmoddedPolicy);
+                }
+
+                if (_activeBypassTickBox != null && _activeBypassTickBox.TryGetTarget(out GUITickBox? tickBox))
+                {
+                    tickBox.Selected = ModSettings.Current.EnableHighSkillBypass;
+                }
+            }
+            catch (Exception ex)
+            {
+                ModLog.Warn($"Failed to refresh lobby settings controls after sync: {ex.Message}");
+            }
+            finally
+            {
+                _applyingSyncedUi = false;
+            }
+        }
 
         [HarmonyPostfix]
         [HarmonyPatch(nameof(ServerSettings.CreateSettingsFrame))]
@@ -64,6 +114,7 @@ namespace RepairTasksEvolved.UI
 
                 policyDropdown.OnSelected = (selected, userData) =>
                 {
+                    if (_applyingSyncedUi) return true;
                     var network = PluginEntry.Instance?.Network;
                     if (!canManage || network == null) return false;
 
@@ -75,13 +126,14 @@ namespace RepairTasksEvolved.UI
                     return false;
                 };
 
-                new GUITickBox(new RectTransform(new Vector2(0.24f, 0.85f), layout.RectTransform),
+                var bypassTickBox = new GUITickBox(new RectTransform(new Vector2(0.24f, 0.85f), layout.RectTransform),
                     TextManager.Get("rte.lobby.skill_bypass").Fallback("Skill Bypass (>=40% / +30)"))
                 {
                     Enabled = canManage,
                     Selected = ModSettings.Current.EnableHighSkillBypass,
                     OnSelected = (box) =>
                     {
+                        if (_applyingSyncedUi) return true;
                         var network = PluginEntry.Instance?.Network;
                         if (!canManage || network == null)
                         {
@@ -93,6 +145,14 @@ namespace RepairTasksEvolved.UI
                         return true;
                     }
                 };
+
+                _activePolicyDropdown = new WeakReference<GUIDropDown>(policyDropdown);
+                _activeBypassTickBox = new WeakReference<GUITickBox>(bypassTickBox);
+                if (!_syncEventSubscribed)
+                {
+                    ModNetworkHandler.OnClientSettingsSynced += HandleClientSettingsSynced;
+                    _syncEventSubscribed = true;
+                }
             }
             catch (Exception ex)
             {

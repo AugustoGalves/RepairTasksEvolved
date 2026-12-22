@@ -75,7 +75,7 @@ namespace RepairTasksEvolved.Server
             return false;
         }
 
-        private static Item? GetBestRepairItem(Character character, Repairable repairable)
+        internal static Item? GetBestRepairItem(Character character, Repairable repairable)
         {
             if (character.HeldItems == null) return null;
 

@@ -18,6 +18,7 @@ using RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor;
 using RepairTasksEvolved.Client.Minigames.Implementations.Reactor;
 using RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.UI;
 #endif
 
 namespace RepairTasksEvolved.Core
@@ -43,29 +44,44 @@ namespace RepairTasksEvolved.Core
 
         private static string? _cachedModRootDir;
         private Harmony? _harmony;
-        private readonly ModConsoleCommands _commands = new ModConsoleCommands();
+        private ModConsoleCommands? _commands;
 
         public void Initialize()
         {
             Instance = this;
             _cachedModRootDir = null;
 
-            ModSettings.Load();
+            try
+            {
+                ModSettings.Load();
 
-            ApplyHarmonyPatches();
-            _commands.Register();
-            Network.RegisterReceivers();
+                ApplyHarmonyPatches();
+                _commands = new ModConsoleCommands();
+                _commands.Register();
+                Network.EnsureReceiversRegistered();
 
 #if CLIENT
-            ClientController.Initialize();
+                ClientController.Initialize();
 #endif
 
-            ModLog.Info("Initialized (Engineering Minigames Ready).");
+                ModLog.Info("Initialized (Engineering Minigames Ready).");
+            }
+            catch (MemberAccessException ex)
+            {
+                ModLog.Error(
+                    "Initialization blocked by MemberAccessException (commonly caused by another C# mod declaring a public IgnoresAccessChecksToAttribute shim; place Repair Tasks Evolved ABOVE conflicting C# mods in the load order)",
+                    ex);
+            }
+            catch (Exception ex)
+            {
+                ModLog.Error("Unexpected error during plugin initialization", ex);
+            }
         }
 
         public void OnLoadCompleted()
         {
             _cachedModRootDir = null;
+            Network.EnsureReceiversRegistered();
 #if CLIENT
             Network.SendClientHello();
 #endif
@@ -80,6 +96,7 @@ namespace RepairTasksEvolved.Core
 #if CLIENT
             ClientController.Dispose();
             CompactOverlayFrame.ResetStaticCaches();
+            ServerLobbySettingsPatch.ResetStaticCaches();
             CableRenderHelpers.DisposeCachedTextures();
             MinigameRenderHelpers.DisposeCachedTextures();
             BatteryBalanceCellsMinigame.ResetStaticCaches();
@@ -94,7 +111,8 @@ namespace RepairTasksEvolved.Core
             SharedTextureCache.DisposeAll();
 #endif
             Network.UnregisterReceivers();
-            _commands.Unregister();
+            _commands?.Unregister();
+            _commands = null;
             UnpatchHarmony();
             Sessions.Clear();
             HandshakeGuard.Reset();
@@ -169,12 +187,15 @@ namespace RepairTasksEvolved.Core
     internal static class GameMainUpdatePatch
     {
         private static long _lastTickTimestamp;
+#if SERVER
+        private static object? _lastServerInstance;
+#endif
 #if CLIENT
         private const int MaxFastHelloRetries = 5;
-        private const int MaxTotalHelloRetries = 8;
         private const float SlowHelloRetryIntervalSeconds = 10.0f;
 
         private static object? _lastClientInstance;
+        private static bool _wasClientReadyForHello;
         private static float _helloRetryTimer;
         private static int _helloRetryCount;
 #endif
@@ -182,8 +203,12 @@ namespace RepairTasksEvolved.Core
         internal static void ResetState()
         {
             _lastTickTimestamp = 0;
+#if SERVER
+            _lastServerInstance = null;
+#endif
 #if CLIENT
             _lastClientInstance = null;
+            _wasClientReadyForHello = false;
             _helloRetryTimer = 0f;
             _helloRetryCount = 0;
 #endif
@@ -227,33 +252,61 @@ namespace RepairTasksEvolved.Core
                 ModConstants.MinFrameDeltaSeconds,
                 ModConstants.MaxFrameDeltaSeconds);
 
-#if CLIENT
             PluginEntry? plugin = PluginEntry.Instance;
+#if SERVER
+            if (!ReferenceEquals(GameMain.Server, _lastServerInstance))
+            {
+                _lastServerInstance = GameMain.Server;
+                if (plugin != null)
+                {
+                    plugin.Sessions.Clear();
+                    plugin.HandshakeGuard.Reset();
+                    plugin.Network.ResetServerRateLimits();
+                    if (GameMain.Server != null)
+                    {
+                        plugin.Network.EnsureReceiversRegistered();
+                    }
+                }
+            }
+#endif
+#if CLIENT
             if (!ReferenceEquals(GameMain.Client, _lastClientInstance))
             {
                 _lastClientInstance = GameMain.Client;
+                _wasClientReadyForHello = false;
                 _helloRetryTimer = 0f;
                 _helloRetryCount = 0;
                 plugin?.Network.ResetHandshakeState();
                 if (GameMain.Client != null)
                 {
-                    plugin?.Network.SendClientHello();
+                    plugin?.Network.EnsureReceiversRegistered();
                 }
             }
-            else if (GameMain.Client != null &&
-                     plugin != null &&
-                     !plugin.Network.IsClientHandshakeAcknowledged &&
-                     _helloRetryCount < MaxTotalHelloRetries)
+
+            if (GameMain.Client != null && plugin != null)
             {
-                _helloRetryTimer += dt;
-                float interval = _helloRetryCount < MaxFastHelloRetries
-                    ? ModConstants.ClientHelloRetryIntervalSeconds
-                    : SlowHelloRetryIntervalSeconds;
-                if (_helloRetryTimer >= interval)
+                bool clientReady = Screen.Selected == GameMain.NetLobbyScreen || Screen.Selected == GameMain.GameScreen;
+                if (clientReady && !_wasClientReadyForHello)
                 {
+                    _wasClientReadyForHello = true;
                     _helloRetryTimer = 0f;
-                    _helloRetryCount++;
+                    _helloRetryCount = 0;
+                    plugin.Network.EnsureReceiversRegistered();
                     plugin.Network.SendClientHello();
+                }
+                else if (clientReady && !plugin.Network.IsClientHandshakeAcknowledged)
+                {
+                    _helloRetryTimer += dt;
+                    float interval = _helloRetryCount < MaxFastHelloRetries
+                        ? ModConstants.ClientHelloRetryIntervalSeconds
+                        : SlowHelloRetryIntervalSeconds;
+                    if (_helloRetryTimer >= interval)
+                    {
+                        _helloRetryTimer = 0f;
+                        if (_helloRetryCount < MaxFastHelloRetries) _helloRetryCount++;
+                        plugin.Network.EnsureReceiversRegistered();
+                        plugin.Network.SendClientHello();
+                    }
                 }
             }
 
@@ -263,7 +316,7 @@ namespace RepairTasksEvolved.Core
             }
 #endif
 
-            PluginEntry.Instance?.OnGameTick(dt);
+            plugin?.OnGameTick(dt);
         }
     }
 
@@ -288,6 +341,7 @@ namespace RepairTasksEvolved.Core
             if (plugin == null) return;
 
             plugin.Sessions.Clear();
+            plugin.Network.EnsureReceiversRegistered();
 #if CLIENT
             plugin.ClientController.ResetForRound();
             plugin.Network.SendClientHello();
@@ -315,8 +369,9 @@ namespace RepairTasksEvolved.Core
             PluginEntry? plugin = PluginEntry.Instance;
             if (plugin == null) return;
 
+            // Não reseta HandshakeGuard no fim do round: clientes continuam conectados no lobby
+            // e clientes desconectados já são removidos automaticamente em ClientHandshakeGuard.Update.
             plugin.Sessions.Clear();
-            plugin.HandshakeGuard.Reset();
 #if CLIENT
             plugin.ClientController.ResetForRound();
 #endif

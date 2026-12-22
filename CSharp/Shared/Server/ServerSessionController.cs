@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reflection;
 using Barotrauma;
 using Barotrauma.Items.Components;
+using Barotrauma.Networking;
 using Microsoft.Xna.Framework;
 using RepairTasksEvolved.Compatibility;
 using RepairTasksEvolved.Config;
@@ -93,6 +94,8 @@ namespace RepairTasksEvolved.Server
                 ClientHandshakeGuard? guard = PluginEntry.Instance?.HandshakeGuard;
                 if (guard != null && !guard.IsClientModded(owningClient))
                 {
+                    guard.RequestImmediateProbe(owningClient);
+
                     switch (ModSettings.Current.UnmoddedPolicy)
                     {
                         case UnmoddedClientPolicy.AllowVanilla:
@@ -103,7 +106,7 @@ namespace RepairTasksEvolved.Server
                             blockVanillaCompletely = true;
                             if (guard.CanSendBlockedWarning(owningClient))
                             {
-                                SendBlockedNotification(owningClient, "rte.unmodded_blocked");
+                                SendUnmoddedBlockedWarning(owningClient);
                             }
                             return true;
                     }
@@ -333,10 +336,16 @@ namespace RepairTasksEvolved.Server
                 repairable.StopRepairing(repairable.CurrentFixer);
             }
 
+            Item? bestRepairItem = FailurePenaltyService.GetBestRepairItem(character, repairable);
+            Holdable? holdable = bestRepairItem?.GetComponent<Holdable>();
+            bool holdableHasOnUse = holdable != null && holdable.HasStatusEffectsOfType(ActionType.OnUse);
+            bool holdableHasOnSuccess = holdable != null && holdable.HasStatusEffectsOfType(ActionType.OnSuccess);
+
             bool itemRemovedDuringEffects = false;
             try
             {
-                // Associa CurrentFixer durante os StatusEffects para que condicionais XML e OnUse rodem como no vanilla.
+                // Associa CurrentFixer durante os StatusEffects para que condicionais XML e OnUse rodem como no vanilla
+                // (incluindo desgaste/consumo de peças de mods como Immersive Repairs).
                 repairable.CurrentFixer = character;
 
                 float remaining = simulatedDuration;
@@ -350,6 +359,10 @@ namespace RepairTasksEvolved.Server
 
                     float dt = Math.Min(StatusEffectStepDelta, remaining);
                     repairable.ApplyStatusEffects(ActionType.OnUse, dt, character);
+                    if (holdableHasOnUse && holdable?.Item != null && !holdable.Item.Removed)
+                    {
+                        holdable.ApplyStatusEffects(ActionType.OnUse, dt, character);
+                    }
                     remaining -= dt;
                 }
 
@@ -357,6 +370,10 @@ namespace RepairTasksEvolved.Server
                 {
                     item.Condition = item.MaxCondition;
                     repairable.ApplyStatusEffects(ActionType.OnSuccess, 1.0f, character);
+                    if (holdableHasOnSuccess && holdable?.Item != null && !holdable.Item.Removed)
+                    {
+                        holdable.ApplyStatusEffects(ActionType.OnSuccess, 1.0f, character);
+                    }
                 }
             }
             finally
@@ -490,6 +507,36 @@ namespace RepairTasksEvolved.Server
         {
 #if SERVER
             PluginEntry.Instance?.Network.SendNotifyMessage(client, localizationKey);
+#endif
+        }
+
+        private static void SendUnmoddedBlockedWarning(NetClient client)
+        {
+#if SERVER
+            if (client?.Connection == null || GameMain.Server == null) return;
+
+            // Envia aviso pelo chat nativo do Barotrauma para funcionar mesmo em clientes sem o mod/C# ativo.
+            LocalizedString loc = TextManager.Get("rte.unmodded_blocked");
+            string text = loc.Loaded
+                ? loc.Value
+                : "This server requires the \"Repair Tasks Evolved\" mod (with LuaCs C# enabled) to repair equipment.";
+
+            try
+            {
+                ChatMessage chatMsg = ChatMessage.Create(
+                    string.Empty,
+                    $"{ModConstants.LogPrefix} {text}",
+                    ChatMessageType.Error,
+                    sender: null);
+                GameMain.Server.SendDirectChatMessage(chatMsg, client);
+            }
+            catch (Exception ex)
+            {
+                ModLog.Warn($"Failed to send native repair-block warning to '{client.Name}': {ex.Message}");
+            }
+
+            // Também envia pelo canal do mod caso o cliente tenha RTE ativo e esteja apenas sincronizando o handshake.
+            PluginEntry.Instance?.Network.SendNotifyMessage(client, "rte.unmodded_blocked");
 #endif
         }
     }

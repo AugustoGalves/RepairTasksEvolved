@@ -17,7 +17,8 @@ namespace RepairTasksEvolved.Networking
         SubmitResult = 4,
         EndMinigame = 5,
         NotifyMessage = 6,
-        UpdateSettings = 7
+        UpdateSettings = 7,
+        RequestHello = 8
     }
 
     /// <summary>
@@ -30,19 +31,21 @@ namespace RepairTasksEvolved.Networking
 
         public static event Action<RepairSession>? OnClientStartMinigame;
         public static event Action<Guid, RepairSessionOutcome>? OnClientEndMinigame;
+        public static event Action? OnClientSettingsSynced;
 
         private const double AdminPacketMinIntervalSeconds = 0.5;
 
         private static int _receiverGeneration;
         private bool _receiversRegistered;
         private int _registeredGeneration;
+        private object? _registeredNetworkingInstance;
 #if SERVER
         private readonly Dictionary<byte, long> _lastHelloTimestamps = new Dictionary<byte, long>();
         private readonly Dictionary<byte, long> _lastSettingsTimestamps = new Dictionary<byte, long>();
 #endif
 
         private static bool IsValidPacketType(byte value)
-            => value >= (byte)NetPacketType.ClientHello && value <= (byte)NetPacketType.UpdateSettings;
+            => value >= (byte)NetPacketType.ClientHello && value <= (byte)NetPacketType.RequestHello;
 
         private static bool IsValidPolicy(byte value)
             => value <= (byte)UnmoddedClientPolicy.KickClient;
@@ -106,19 +109,25 @@ namespace RepairTasksEvolved.Networking
             IsClientHandshakeAcknowledged = false;
         }
 
+        public void EnsureReceiversRegistered() => RegisterReceivers();
+
         public void RegisterReceivers()
         {
-            if (_receiversRegistered) return;
-
             var networking = LuaCsSetup.Instance?.Networking;
             if (networking == null)
             {
-                ModLog.Warn("LuaCs networking service is unavailable; receivers were not registered.");
+                if (!_receiversRegistered)
+                {
+                    ModLog.Warn("LuaCs networking service is unavailable; receivers will retry automatically.");
+                }
                 return;
             }
 
+            if (_receiversRegistered && ReferenceEquals(_registeredNetworkingInstance, networking)) return;
+
             int gen = ++_receiverGeneration;
             _registeredGeneration = gen;
+            _registeredNetworkingInstance = networking;
 
 #if SERVER
             networking.Receive(ChannelName, (object[] args) =>
@@ -143,6 +152,14 @@ namespace RepairTasksEvolved.Networking
             _receiversRegistered = true;
         }
 
+        public void ResetServerRateLimits()
+        {
+#if SERVER
+            _lastHelloTimestamps.Clear();
+            _lastSettingsTimestamps.Clear();
+#endif
+        }
+
         public void UnregisterReceivers()
         {
             if (_receiversRegistered && _registeredGeneration == _receiverGeneration)
@@ -153,11 +170,10 @@ namespace RepairTasksEvolved.Networking
             IsClientHandshakeAcknowledged = false;
             OnClientStartMinigame = null;
             OnClientEndMinigame = null;
+            OnClientSettingsSynced = null;
             _receiversRegistered = false;
-#if SERVER
-            _lastHelloTimestamps.Clear();
-            _lastSettingsTimestamps.Clear();
-#endif
+            _registeredNetworkingInstance = null;
+            ResetServerRateLimits();
         }
 
 #if CLIENT
@@ -165,13 +181,21 @@ namespace RepairTasksEvolved.Networking
         {
             if (GameMain.IsSingleplayer || GameMain.Client == null) return;
 
+            EnsureReceiversRegistered();
             var networking = LuaCsSetup.Instance?.Networking;
             if (networking == null) return;
 
-            IWriteMessage msg = networking.Start(ChannelName);
-            msg.WriteByte((byte)NetPacketType.ClientHello);
-            msg.WriteUInt32(ProtocolVersion);
-            networking.Send(msg);
+            try
+            {
+                IWriteMessage msg = networking.Start(ChannelName);
+                msg.WriteByte((byte)NetPacketType.ClientHello);
+                msg.WriteUInt32(ProtocolVersion);
+                networking.Send(msg);
+            }
+            catch (Exception ex)
+            {
+                ModLog.Warn($"Deferred ClientHello send until connection is ready: {ex.Message}");
+            }
         }
 
         public void SendUpdateSettings(UnmoddedClientPolicy policy, bool enableHighSkillBypass)
@@ -268,6 +292,10 @@ namespace RepairTasksEvolved.Networking
                         }
                         break;
                     }
+
+                    case NetPacketType.RequestHello:
+                        SendClientHello();
+                        break;
                 }
             }
             catch (Exception ex)
@@ -280,6 +308,7 @@ namespace RepairTasksEvolved.Networking
         {
             IsClientHandshakeAcknowledged = true;
             ReadAndApplyGameplaySettingsFields(msg, ModSettings.Current);
+            OnClientSettingsSynced?.Invoke();
         }
 
         private static void HandleStartMinigamePacket(IReadMessage msg)
@@ -391,7 +420,7 @@ namespace RepairTasksEvolved.Networking
                     case NetPacketType.ClientHello:
                     {
                         uint clientProtocol = msg.ReadUInt32();
-                        if (IsRateLimited(_lastHelloTimestamps, sender.ID, AdminPacketMinIntervalSeconds)) return;
+                        if (IsRateLimited(_lastHelloTimestamps, sender.SessionId, AdminPacketMinIntervalSeconds)) return;
                         var guard = PluginEntry.Instance?.HandshakeGuard;
                         guard?.RegisterClientHello(sender, clientProtocol);
                         if (guard == null || guard.IsClientModded(sender))
@@ -420,7 +449,7 @@ namespace RepairTasksEvolved.Networking
                         incoming.CopyFrom(ModSettings.Current);
                         ReadAndApplyGameplaySettingsFields(msg, incoming);
 
-                        if (IsRateLimited(_lastSettingsTimestamps, sender.ID, AdminPacketMinIntervalSeconds))
+                        if (IsRateLimited(_lastSettingsTimestamps, sender.SessionId, AdminPacketMinIntervalSeconds))
                         {
                             return;
                         }
@@ -520,6 +549,7 @@ namespace RepairTasksEvolved.Networking
                 return;
             }
 
+            EnsureReceiversRegistered();
             var networking = LuaCsSetup.Instance?.Networking;
             if (networking == null) return;
 
@@ -527,6 +557,26 @@ namespace RepairTasksEvolved.Networking
             msg.WriteByte((byte)NetPacketType.NotifyMessage);
             msg.WriteString(localizationKey);
             networking.Send(msg, targetClient.Connection);
+        }
+
+        public void SendRequestHello(NetClient? targetClient)
+        {
+            if (targetClient?.Connection == null || GameMain.Server == null) return;
+
+            EnsureReceiversRegistered();
+            var networking = LuaCsSetup.Instance?.Networking;
+            if (networking == null) return;
+
+            try
+            {
+                IWriteMessage msg = networking.Start(ChannelName);
+                msg.WriteByte((byte)NetPacketType.RequestHello);
+                networking.Send(msg, targetClient.Connection);
+            }
+            catch (Exception ex)
+            {
+                ModLog.Warn($"Failed to send RequestHello to '{targetClient.Name}': {ex.Message}");
+            }
         }
 #endif
 

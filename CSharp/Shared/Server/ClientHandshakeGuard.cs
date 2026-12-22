@@ -15,6 +15,8 @@ namespace RepairTasksEvolved.Server
     public sealed class ClientHandshakeGuard
     {
         private const double BlockedWarningCooldownSeconds = 4.0;
+        private const double HelloProbeIntervalSeconds = 4.0;
+        private const double ImmediateProbeCooldownSeconds = 2.0;
         private const float UpdateIntervalSeconds = 0.5f;
 
         private sealed class ClientModState
@@ -23,6 +25,7 @@ namespace RepairTasksEvolved.Server
             public uint ProtocolVersion;
             public long FirstSeenTimestamp;
             public long LastWarningTimestamp;
+            public long LastHelloProbeTimestamp;
             public bool ProtocolMismatchLogged;
         }
 
@@ -101,6 +104,35 @@ namespace RepairTasksEvolved.Server
             return false;
         }
 
+        public void RequestImmediateProbe(NetClient? client)
+        {
+#if SERVER
+            if (client?.Connection == null || GameMain.Server == null) return;
+
+            long nowTs = MonotonicClock.GetTimestamp();
+            if (!_clientStates.TryGetValue(client.SessionId, out ClientModState? state))
+            {
+                state = new ClientModState
+                {
+                    HasMod = false,
+                    FirstSeenTimestamp = nowTs,
+                    LastWarningTimestamp = 0,
+                    LastHelloProbeTimestamp = 0
+                };
+                _clientStates[client.SessionId] = state;
+            }
+
+            if (state.HasMod) return;
+
+            if (state.LastHelloProbeTimestamp == 0 ||
+                MonotonicClock.GetElapsedSeconds(state.LastHelloProbeTimestamp, nowTs) >= ImmediateProbeCooldownSeconds)
+            {
+                state.LastHelloProbeTimestamp = nowTs;
+                PluginEntry.Instance?.Network.SendRequestHello(client);
+            }
+#endif
+        }
+
         public void Update(float deltaTime)
         {
 #if SERVER
@@ -153,6 +185,16 @@ namespace RepairTasksEvolved.Server
                         LastWarningTimestamp = 0
                     };
                     _clientStates[client.SessionId] = state;
+                }
+
+                if (!state.HasMod && client.Connection != null)
+                {
+                    if (state.LastHelloProbeTimestamp == 0 ||
+                        MonotonicClock.GetElapsedSeconds(state.LastHelloProbeTimestamp, nowTs) >= HelloProbeIntervalSeconds)
+                    {
+                        state.LastHelloProbeTimestamp = nowTs;
+                        PluginEntry.Instance?.Network.SendRequestHello(client);
+                    }
                 }
 
                 if (!state.HasMod &&

@@ -33,6 +33,7 @@ namespace RepairTasksEvolved.Client.UI
         private static bool _vanillaSpritesResolved;
         private static Sprite? _cachedDragHandleSprite;
         private static Sprite? _cachedSettingsSprite;
+        private static Sprite? _cachedHelpSprite;
 
         private static readonly Dictionary<GUIFont, float> FontLineHeightCache =
             new Dictionary<GUIFont, float>();
@@ -65,7 +66,12 @@ namespace RepairTasksEvolved.Client.UI
         private readonly GUIFrame _rootFrame;
         private readonly GUIDragHandle _dragHandle;
         private readonly GUIButton _settingsButton;
+        private readonly GUIButton _helpButton;
         private readonly GUIFrame _canvasHolder;
+        private readonly RepairHelpNoteRenderer _helpNoteRenderer = new RepairHelpNoteRenderer();
+
+        private bool _isHelpNoteOpen;
+        private bool _helpNoteResolved;
 
         private string _statusText = string.Empty;
         private string _cachedDefaultStatusText = string.Empty;
@@ -200,7 +206,28 @@ namespace RepairTasksEvolved.Client.UI
                 ToolTip = TextManager.Get("uigamesettings").Fallback("Settings"),
                 OnClicked = (_, __) =>
                 {
+                    _isHelpNoteOpen = false;
                     OpenVanillaSettingsContextMenu();
+                    return true;
+                }
+            };
+
+            _helpButton = new GUIButton(
+                new RectTransform(new Point(gearSize, gearSize), _rootFrame.RectTransform, Anchor.TopRight)
+                {
+                    AbsoluteOffset = new Point(gearX, gearY)
+                },
+                string.Empty,
+                style: null)
+            {
+                Color = Color.Transparent,
+                HoverColor = Color.Transparent,
+                PressedColor = Color.Transparent,
+                OutlineColor = Color.Transparent,
+                ToolTip = CrewNoteResolver.GetTooltipText(),
+                OnClicked = (_, __) =>
+                {
+                    ToggleHelpNote();
                     return true;
                 }
             };
@@ -245,10 +272,12 @@ namespace RepairTasksEvolved.Client.UI
             if (_disposed) return;
 
             _disposed = true;
+            _isHelpNoteOpen = false;
             SetOverlayCursorHidden(false);
             CloseActiveContextMenu();
             GUI.PreventPauseMenuToggle = false;
             _settingsButton.OnClicked = null;
+            _helpButton.OnClicked = null;
             _rootFrame.Visible = false;
             _rootFrame.ClearChildren();
             _rootFrame.RectTransform.Parent = null;
@@ -260,8 +289,10 @@ namespace RepairTasksEvolved.Client.UI
             _vanillaSpritesResolved = false;
             _cachedDragHandleSprite = null;
             _cachedSettingsSprite = null;
+            _cachedHelpSprite = null;
             _resolvedLanguage = LanguageIdentifier.None;
             FontLineHeightCache.Clear();
+            CrewNoteResolver.ResetCache();
         }
 
         private void SetOverlayCursorHidden(bool hide)
@@ -312,10 +343,39 @@ namespace RepairTasksEvolved.Client.UI
 
         private void SetOutcome(RepairSessionOutcome outcome)
         {
+            _isHelpNoteOpen = false;
             SetOverlayCursorHidden(false);
             CloseActiveContextMenu();
             ResolvedOutcome = outcome;
             GUI.PreventPauseMenuToggle = false;
+        }
+
+        private void ToggleHelpNote()
+        {
+            SetHelpNoteOpen(!_isHelpNoteOpen);
+        }
+
+        private void SetHelpNoteOpen(bool open)
+        {
+            if (_isHelpNoteOpen == open) return;
+
+            if (open)
+            {
+                CloseActiveContextMenu();
+                if (!_helpNoteResolved)
+                {
+                    RepairHelpNoteContent content = CrewNoteResolver.BuildForSession(_session, _descriptor);
+                    _helpNoteRenderer.SetContent(content);
+                    _helpNoteResolved = true;
+                }
+                _isHelpNoteOpen = true;
+                _context.Audio.PlayWireSnap();
+            }
+            else
+            {
+                _isHelpNoteOpen = false;
+                _context.Audio.PlaySwitchToggle();
+            }
         }
 
         private static bool IsPrimaryMouseDown()
@@ -364,7 +424,8 @@ namespace RepairTasksEvolved.Client.UI
         {
             if (_vanillaSpritesResolved &&
                 (_cachedDragHandleSprite == null || (_cachedDragHandleSprite.Texture != null && !_cachedDragHandleSprite.Texture.IsDisposed)) &&
-                (_cachedSettingsSprite == null || (_cachedSettingsSprite.Texture != null && !_cachedSettingsSprite.Texture.IsDisposed)))
+                (_cachedSettingsSprite == null || (_cachedSettingsSprite.Texture != null && !_cachedSettingsSprite.Texture.IsDisposed)) &&
+                (_cachedHelpSprite == null || (_cachedHelpSprite.Texture != null && !_cachedHelpSprite.Texture.IsDisposed)))
             {
                 return;
             }
@@ -373,6 +434,8 @@ namespace RepairTasksEvolved.Client.UI
             _cachedDragHandleSprite = MinigameRenderHelpers.GetStyleSprite("GUIDragIndicatorHorizontal")
                                    ?? MinigameRenderHelpers.GetStyleSprite("GUIDragIndicator");
             _cachedSettingsSprite = MinigameRenderHelpers.GetStyleSprite("GUIButtonSettings");
+            _cachedHelpSprite = MinigameRenderHelpers.GetStyleSprite("HelpIcon")
+                             ?? MinigameRenderHelpers.GetStyleSprite("GUIButtonInfo");
         }
 
         private void CloseActiveContextMenu()
@@ -462,6 +525,10 @@ namespace RepairTasksEvolved.Client.UI
                 _settingsButton.RectTransform.NonScaledSize = new Point(gearSize, gearSize);
                 _settingsButton.RectTransform.AbsoluteOffset = new Point(gearX, gearY);
 
+                _helpButton.RectTransform.NonScaledSize = new Point(gearSize, gearSize);
+                _helpButton.RectTransform.AbsoluteOffset = new Point(gearX, gearY);
+                _helpNoteRenderer.InvalidateLayout();
+
                 _canvasHolder.RectTransform.AbsoluteOffset = new Point(0, canvasTop);
                 _canvasHolder.RectTransform.NonScaledSize = new Point(
                     Math.Max(80, size.X - sidePad * 2),
@@ -488,15 +555,25 @@ namespace RepairTasksEvolved.Client.UI
             Vector2 rawMousePos = PlayerInput.MousePosition;
             Point rawMousePt = new Point((int)rawMousePos.X, (int)rawMousePos.Y);
 
+            if (_isHelpNoteOpen)
+            {
+                _helpNoteRenderer.EnsureLayout(_rootFrame.Rect, uiScale);
+            }
+            bool mouseOnHelpNote = _isHelpNoteOpen && _helpNoteRenderer.Contains(rawMousePt);
+
             if (activeMenu != null && activeMenu.Rect.Contains(rawMousePt))
             {
                 GUI.MouseOn = FindHoveredContextMenuChild(activeMenu, rawMousePt) ?? activeMenu;
             }
-            else if (activeMenu == null && (_rootFrame.Rect.Contains(rawMousePt) || GUI.IsMouseOn(_dragHandle)))
+            else if (activeMenu == null && (_rootFrame.Rect.Contains(rawMousePt) || mouseOnHelpNote || GUI.IsMouseOn(_dragHandle)))
             {
                 if (_settingsButton.Rect.Contains(rawMousePt))
                 {
                     GUI.MouseOn = _settingsButton;
+                }
+                else if (_helpButton.Rect.Contains(rawMousePt))
+                {
+                    GUI.MouseOn = _helpButton;
                 }
                 else if (_dragHandle.Rect.Contains(rawMousePt))
                 {
@@ -511,9 +588,17 @@ namespace RepairTasksEvolved.Client.UI
             Rectangle canvasRect = GetCanvasRect();
             RepairMinigameBase? minigameBase = _minigame as RepairMinigameBase;
             bool inOutcomeTransition = minigameBase?.ActiveTransitionOutcome.HasValue == true;
+            if (inOutcomeTransition && _isHelpNoteOpen)
+            {
+                _isHelpNoteOpen = false;
+                mouseOnHelpNote = false;
+            }
 
             // Perturbação física do cursor causada por aceleração e impactos do submarino (somente na área do minigame).
-            bool onHeaderControl = _dragHandle.Rect.Contains(rawMousePt) || _settingsButton.Rect.Contains(rawMousePt);
+            bool onHeaderControl = _dragHandle.Rect.Contains(rawMousePt) ||
+                                   _settingsButton.Rect.Contains(rawMousePt) ||
+                                   _helpButton.Rect.Contains(rawMousePt) ||
+                                   mouseOnHelpNote;
             bool applyMotionToCursor = activeMenu == null &&
                                        !inOutcomeTransition &&
                                        !onHeaderControl &&
@@ -540,6 +625,10 @@ namespace RepairTasksEvolved.Client.UI
                     if (activeMenu != null)
                     {
                         CloseActiveContextMenu();
+                    }
+                    else if (mouseOnHelpNote)
+                    {
+                        SetHelpNoteOpen(false);
                     }
                     else if (_minigame.ShouldCloseOnRightClick(_rootFrame.Rect, canvasRect, rawMousePos))
                     {
@@ -573,6 +662,10 @@ namespace RepairTasksEvolved.Client.UI
                     {
                         CloseActiveContextMenu();
                     }
+                    else if (_isHelpNoteOpen)
+                    {
+                        SetHelpNoteOpen(false);
+                    }
                     else
                     {
                         SetOutcome(RepairSessionOutcome.Cancelled);
@@ -584,7 +677,14 @@ namespace RepairTasksEvolved.Client.UI
                 bool leftDown = IsPrimaryMouseDown();
                 if (leftDown && !_wasLeftDown)
                 {
-                    if (activeMenu == null && !onHeaderControl && canvasRect.Contains(rawMousePt))
+                    if (activeMenu == null && mouseOnHelpNote)
+                    {
+                        if (_helpNoteRenderer.IsCloseButtonHit(rawMousePt))
+                        {
+                            SetHelpNoteOpen(false);
+                        }
+                    }
+                    else if (activeMenu == null && !onHeaderControl && canvasRect.Contains(rawMousePt))
                     {
                         _isLeftMouseForwarded = true;
                         _minigame.OnMouseDown(MinigameMouseButton.Left, mousePos, canvasRect);
@@ -671,6 +771,11 @@ namespace RepairTasksEvolved.Client.UI
             if (_minigame is RepairMinigameBase mgBase && mgBase.OverlayFeedbackOutcome.HasValue)
             {
                 DrawOutcomeTransitionOverlay(spriteBatch, canvasRect, mgBase.OverlayFeedbackOutcome.Value, mgBase.OverlayFeedbackProgress);
+            }
+
+            if (_isHelpNoteOpen)
+            {
+                _helpNoteRenderer.Draw(spriteBatch, _rootFrame.Rect, EffectiveScale, rawMousePos);
             }
 
             GUIContextMenu? activeMenu = GUIContextMenu.CurrentContextMenu;
@@ -946,8 +1051,32 @@ namespace RepairTasksEvolved.Client.UI
                 GUI.DrawRectangle(sb, new Rectangle((int)(c.X - hole * 0.5f), (int)(c.Y - hole * 0.5f), hole, hole), new Color(24, 32, 28, 255), isFilled: true);
             }
 
+            Rectangle hr = _helpButton.Rect;
+            bool helpHovered = hr.Contains(mousePos);
+            Color helpTint = helpHovered
+                ? (leftDown ? VanillaHeaderIconPressedColor : VanillaHeaderIconHoverColor)
+                : (_isHelpNoteOpen ? VanillaHeaderIconHoverColor : VanillaHeaderIconColor);
+
+            if (_cachedHelpSprite != null)
+            {
+                float fitScale = Math.Min(
+                    (float)hr.Width / Math.Max(1f, _cachedHelpSprite.size.X),
+                    (float)hr.Height / Math.Max(1f, _cachedHelpSprite.size.Y));
+                _cachedHelpSprite.Draw(
+                    sb,
+                    hr.Center.ToVector2(),
+                    helpTint,
+                    _cachedHelpSprite.Origin,
+                    rotate: 0f,
+                    scale: fitScale);
+            }
+            else
+            {
+                VanillaUiTheme.DrawCenteredText(sb, "?", hr.Center.ToVector2(), helpTint, UiFontRole.Body, EffectiveScale, hr.Width, shadow: true);
+            }
+
             Rectangle dr = _dragHandle.Rect;
-            bool dragHovered = dr.Contains(mousePos) && !gearHovered;
+            bool dragHovered = dr.Contains(mousePos) && !gearHovered && !helpHovered;
             Color gripTint = _isPositionLocked
                 ? VanillaDragHandleLockedColor
                 : (dragHovered ? VanillaHeaderIconHoverColor : VanillaDragHandleColor);

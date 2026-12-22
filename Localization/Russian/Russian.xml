@@ -227,4 +227,59 @@
   <rte.ui.outcome.verified>РЕМОНТ ПОДТВЕРЖДЁН</rte.ui.outcome.verified>
   <rte.ui.outcome.fault>СБОЙ РЕМОНТА</rte.ui.outcome.fault>
 
+  <!-- 6. Памятки механика (Справка) -->
+  <rte.help.header>ПАМЯТКА</rte.help.header>
+  <rte.help.tooltip>Инструкция по ремонту</rte.help.tooltip>
+  <rte.help.fallback.mechanic>Механик</rte.help.fallback.mechanic>
+  <rte.help.fallback.engineer>Инженер</rte.help.fallback.engineer>
+  <rte.help.fallback.captain>Капитан</rte.help.fallback.captain>
+  <rte.help.fallback.medic>Медик</rte.help.fallback.medic>
+  <rte.help.fallback.security>Охранник</rte.help.fallback.security>
+  <rte.help.fallback.assistant>Помощник</rte.help.fallback.assistant>
+  <rte.help.fallback.player>Член экипажа</rte.help.fallback.player>
+  <rte.help.fallback.sub>подлодка</rte.help.fallback.sub>
+
+  <rte.help.engine_shaft_check.intro>{mechanic}, вот инструкция, которую ты вечно забываешь.</rte.help.engine_shaft_check.intro>
+  <rte.help.engine_shaft_check.steps>Жми ПРОБЕЛ или красную кнопку, когда курсор в зелёной зоне.|Повтори 5 раз подряд для завершения ремонта.</rte.help.engine_shaft_check.steps>
+
+  <rte.help.rx_minesweeper.intro>Инструкция ниже, но молитва, пожалуй, полезнее.</rte.help.rx_minesweeper.intro>
+  <rte.help.rx_minesweeper.steps>ЛКМ открывает ячейку; ПКМ помечает очаг радиации.|Цифры показывают число угроз вокруг. Открой все безопасные ячейки.</rte.help.rx_minesweeper.steps>
+
+  <rte.help.rx_pipe.steps>Соедини бак IN с баком OUT.|ЛКМ или ПКМ поворачивают трубы (сегменты с болтами закреплены).</rte.help.rx_pipe.steps>
+  <rte.help.rx_pipe.note>У меня самая опасная работа на «{sub}», а самую большую зарплату получает {captain}... Может, поднимем бунт?</rte.help.rx_pipe.note>
+
+  <rte.help.spump_grid.steps>Поворачивай трубы (клик или колёсико), чтобы соединить бак IN и бак OUT.|Когда поток пойдёт, нажми красную кнопку.</rte.help.spump_grid.steps>
+  <rte.help.lpump_grid.steps>Поворачивай трубы (клик или колёсико), чтобы соединить бак IN и бак OUT.|Когда поток пойдёт, нажми красную кнопку.</rte.help.lpump_grid.steps>
+
+  <rte.help.lpump_filter.steps>Зажми ЛКМ и смывай грязь струёй воды минимум на 95%.|Нажми красную кнопку, чтобы установить фильтр обратно.</rte.help.lpump_filter.steps>
+  <rte.help.lpump_filter.note>Маску не снимать! Запах у этой флоры жуткий.</rte.help.lpump_filter.note>
+
+  <rte.help.bat_cells.intro>{mechanic}, не забывай про еженедельное ТО.</rte.help.bat_cells.intro>
+  <rte.help.bat_cells.steps>Кнопками + и - выровняй все 4 ячейки на 24.0V (между красными стрелками).|Клик по шкале ставит паузу. Когда все 4 диода зелёные — жми красную кнопку.</rte.help.bat_cells.steps>
+
+  <rte.help.o2_mix.steps>Крути регуляторы (перетаскиванием или колёсиком; Shift = точно), пока O2 в зелёной зоне, а H2 &lt; 4%.|Включи рекомбинатор при росте H2 и нажми красную кнопку.</rte.help.o2_mix.steps>
+  <rte.help.o2_mix.note>В прошлый раз, когда забыли про высокий H2, мы чуть не взлетели на воздух.</rte.help.o2_mix.note>
+
+  <rte.help.o2_seals.steps>1) Счисти старую прокладку; 2) Смой масло; 3) Уложи кольцо ПТФЭ.|4) Затяни 4 болта крест-накрест; 5) Держи клапан до 20 бар и отпусти в зелёной зоне.</rte.help.o2_seals.steps>
+  <rte.help.o2_seals.note>Затягивай всегда крест-накрест! Затянешь соседний болт — деталь поведёт, вычтут из твоей зарплаты.</rte.help.o2_seals.note>
+
+  <rte.help.nav_gyroscope.steps>Обнули Момент, Тангаж и Крен регуляторами (клик по горизонту гасит колебания).|Когда загорятся 3 зелёных диода — нажми красную кнопку.</rte.help.nav_gyroscope.steps>
+  <rte.help.nav_gyroscope.note>{captain} клянётся, что лодку саму потянуло в ледяную стену.</rte.help.nav_gyroscope.note>
+
+  <rte.help.nav_coordinates.steps>Подбери дальность обоих маяков (B1 и B2) на шкалах или кнопками +/-.|Кликни в точку пересечения дуг на радаре и нажми красную кнопку.</rte.help.nav_coordinates.steps>
+
+  <rte.help.nav_components.steps>Перетащи каждый чип в соответствующий разъём.|Держи паяльник до 183–228°C (Shift = медленнее) и отпусти до перегрева.</rte.help.nav_components.steps>
+  <rte.help.nav_components.note>Выше 228°C плата сгорит. Поаккуратнее с паяльником.</rte.help.nav_components.note>
+
+  <rte.help.monitor_calibrate.steps>Совмести ползунки Амплитуды, Частоты и Фазы с эталонной волной.|Нажми красную кнопку на обоих этапах калибровки.</rte.help.monitor_calibrate.steps>
+
+  <rte.help.monitor_cables.steps>Перетащи каждый цветной кабель на подходящую клемму.|Переключи 120 Ом при помехах и нажми красную кнопку.</rte.help.monitor_cables.steps>
+  <rte.help.monitor_cables.note>Кто перерезал эти провода? Спорю, это {assistant} искал металлолом.</rte.help.monitor_cables.note>
+
+  <rte.help.dist_wires.steps>Подключи каждый провод слева к соответствующей клемме справа.|Подсоедини все линии без короткого замыкания.</rte.help.dist_wires.steps>
+  <rte.help.dist_wires.note>Правило №1 от {engineer}: если вокруг вода — сначала глуши реактор.</rte.help.dist_wires.note>
+
+  <rte.help.dist_terminals.steps>Зажми ЛКМ на каждом болте в указанном порядке до полной затяжки.|Держи курсор ровно, чтобы отвёртка не сорвалась.</rte.help.dist_terminals.steps>
+  <rte.help.dist_terminals.note>{assistant}, верни мою счастливую отвёртку.</rte.help.dist_terminals.note>
+
 </infotexts>

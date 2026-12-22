@@ -227,4 +227,59 @@
   <rte.ui.outcome.verified>REPARO VERIFICADO</rte.ui.outcome.verified>
   <rte.ui.outcome.fault>FALHA NO REPARO</rte.ui.outcome.fault>
 
+  <!-- 6. Post-it de Ajuda (Manual de Campo) -->
+  <rte.help.header>NOTA DE REPARO</rte.help.header>
+  <rte.help.tooltip>Manual de Reparo</rte.help.tooltip>
+  <rte.help.fallback.mechanic>Mecânico</rte.help.fallback.mechanic>
+  <rte.help.fallback.engineer>Engenheiro</rte.help.fallback.engineer>
+  <rte.help.fallback.captain>Capitão</rte.help.fallback.captain>
+  <rte.help.fallback.medic>Médico</rte.help.fallback.medic>
+  <rte.help.fallback.security>Segurança</rte.help.fallback.security>
+  <rte.help.fallback.assistant>Novato</rte.help.fallback.assistant>
+  <rte.help.fallback.player>Tripulante</rte.help.fallback.player>
+  <rte.help.fallback.sub>submarino</rte.help.fallback.sub>
+
+  <rte.help.engine_shaft_check.intro>{mechanic}, segue o guia que você vive esquecendo.</rte.help.engine_shaft_check.intro>
+  <rte.help.engine_shaft_check.steps>Aperte ESPAÇO ou clique no botão vermelho quando o cursor passar pela zona verde.|Repita 5 vezes seguidas para concluir o reparo.</rte.help.engine_shaft_check.steps>
+
+  <rte.help.rx_minesweeper.intro>Seguem as instruções, mas rezar talvez seja mais útil.</rte.help.rx_minesweeper.intro>
+  <rte.help.rx_minesweeper.steps>Botão esquerdo abre células; direito marca riscos de radiação.|Os números indicam quantos focos existem ao redor. Abra todas as células seguras.</rte.help.rx_minesweeper.steps>
+
+  <rte.help.rx_pipe.steps>Conecte o tanque IN ao tanque OUT.|Use botão esquerdo ou direito para girar os canos (peças com pinos são fixas).</rte.help.rx_pipe.steps>
+  <rte.help.rx_pipe.note>Eu faço o trabalho mais perigoso do {sub}, mas o {captain} tem o maior salário... Talvez devêssemos fazer um motim.</rte.help.rx_pipe.note>
+
+  <rte.help.spump_grid.steps>Gire os canos (clique ou scroll) para conectar o tanque IN ao tanque OUT.|Aperte o botão vermelho quando o fluxo conectar.</rte.help.spump_grid.steps>
+  <rte.help.lpump_grid.steps>Gire os canos (clique ou scroll) para conectar o tanque IN ao tanque OUT.|Aperte o botão vermelho quando o fluxo conectar.</rte.help.lpump_grid.steps>
+
+  <rte.help.lpump_filter.steps>Segure o botão esquerdo para pulverizar água até limpar 95% da sujeira.|Aperte o botão vermelho para recolocar o filtro.</rte.help.lpump_filter.steps>
+  <rte.help.lpump_filter.note>Não tirar a máscara! O cheiro da flora é horrível.</rte.help.lpump_filter.note>
+
+  <rte.help.bat_cells.intro>{mechanic}, não esqueça a manutenção semanal.</rte.help.bat_cells.intro>
+  <rte.help.bat_cells.steps>Use + e - para equilibrar as 4 células em 24.0V (entre as setas vermelhas).|Clique na barra para pausar. Com os 4 LEDs verdes, aperte o botão vermelho.</rte.help.bat_cells.steps>
+
+  <rte.help.o2_mix.steps>Ajuste os dials (arraste ou scroll; Shift = ajuste fino) até O2 na zona verde e H2 &lt; 4%.|Ative o Recombinador se o H2 subir e aperte o botão vermelho.</rte.help.o2_mix.steps>
+  <rte.help.o2_mix.note>Da última vez que esqueceram o H2 alto, quase viramos uma bola de fogo.</rte.help.o2_mix.note>
+
+  <rte.help.o2_seals.steps>1) Raspe a junta velha; 2) Pulverize o óleo; 3) Encaixe o anel PTFE.|4) Aperte os 4 parafusos em X (opostos); 5) Segure a válvula até 20 bar e solte no verde.</rte.help.o2_seals.steps>
+  <rte.help.o2_seals.note>Aperte sempre em X! Se apertar o parafuso vizinho a peça empena e vai sair do seu salário.</rte.help.o2_seals.note>
+
+  <rte.help.nav_gyroscope.steps>Zere Torque, Arfagem e Rolagem nos dials (clique no horizonte para amortecer).|Quando os 3 LEDs ficarem verdes, aperte o botão vermelho.</rte.help.nav_gyroscope.steps>
+  <rte.help.nav_gyroscope.note>O {captain} jura que o submarino puxou sozinho pra parede de gelo.</rte.help.nav_gyroscope.note>
+
+  <rte.help.nav_coordinates.steps>Ajuste o alcance dos dois beacons (B1 e B2) nos osciloscópios ou botões +/-.|Clique no cruzamento dos arcos no radar e aperte o botão vermelho.</rte.help.nav_coordinates.steps>
+
+  <rte.help.nav_components.steps>Arraste cada chip para o soquete correspondente.|Segure o ferro de solda até a zona verde (183–228°C; Shift = lento) e solte sem superaquecer.</rte.help.nav_components.steps>
+  <rte.help.nav_components.note>Se passar de 228°C frita a placa. Calma com o ferro de solda.</rte.help.nav_components.note>
+
+  <rte.help.monitor_calibrate.steps>Ajuste Amplitude, Frequência e Fase até alinhar a onda com a referência.|Aperte o botão vermelho para validar os 2 estágios.</rte.help.monitor_calibrate.steps>
+
+  <rte.help.monitor_cables.steps>Arraste cada cabo colorido até o borne correspondente.|Ajuste a chave 120 Ohm se o sinal oscilar e aperte o botão vermelho.</rte.help.monitor_cables.steps>
+  <rte.help.monitor_cables.note>Quem cortou esses fios? Aposto que foi o {assistant} procurando sucata.</rte.help.monitor_cables.note>
+
+  <rte.help.dist_wires.steps>Conecte cada fio da esquerda ao terminal correspondente à direita.|Ligue todos os fios sem causar curto-circuito.</rte.help.dist_wires.steps>
+  <rte.help.dist_wires.note>Regra nº 1 do {engineer}: Se estiver embaixo d'água, desligue o reator antes.</rte.help.dist_wires.note>
+
+  <rte.help.dist_terminals.steps>Segure o clique em cada parafuso na ordem destacada até completar o torque.|Mantenha o cursor firme para a chave não escapar.</rte.help.dist_terminals.steps>
+  <rte.help.dist_terminals.note>{assistant}, me devolve minha chave de fenda da sorte.</rte.help.dist_terminals.note>
+
 </infotexts>

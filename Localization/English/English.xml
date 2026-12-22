@@ -227,4 +227,59 @@
   <rte.ui.outcome.verified>REPAIR VERIFIED</rte.ui.outcome.verified>
   <rte.ui.outcome.fault>REPAIR FAULT</rte.ui.outcome.fault>
 
+  <!-- 6. Repair Field Notes (Help Post-it) -->
+  <rte.help.header>FIELD NOTE</rte.help.header>
+  <rte.help.tooltip>Repair Guide</rte.help.tooltip>
+  <rte.help.fallback.mechanic>Mechanic</rte.help.fallback.mechanic>
+  <rte.help.fallback.engineer>Engineer</rte.help.fallback.engineer>
+  <rte.help.fallback.captain>Captain</rte.help.fallback.captain>
+  <rte.help.fallback.medic>Medic</rte.help.fallback.medic>
+  <rte.help.fallback.security>Security</rte.help.fallback.security>
+  <rte.help.fallback.assistant>Rookie</rte.help.fallback.assistant>
+  <rte.help.fallback.player>Crewman</rte.help.fallback.player>
+  <rte.help.fallback.sub>submarine</rte.help.fallback.sub>
+
+  <rte.help.engine_shaft_check.intro>{mechanic}, here is the guide you keep forgetting.</rte.help.engine_shaft_check.intro>
+  <rte.help.engine_shaft_check.steps>Press SPACE or click the red button when the cursor crosses the green zone.|Repeat 5 times in a row to complete the repair.</rte.help.engine_shaft_check.steps>
+
+  <rte.help.rx_minesweeper.intro>Instructions below, though praying might be more useful.</rte.help.rx_minesweeper.intro>
+  <rte.help.rx_minesweeper.steps>Left-click to open cells; right-click to flag radiation hazards.|Numbers show nearby hazards. Clear every safe cell to finish.</rte.help.rx_minesweeper.steps>
+
+  <rte.help.rx_pipe.steps>Connect the IN tank to the OUT tank.|Left or right-click pipes to rotate them (pinned tiles are fixed).</rte.help.rx_pipe.steps>
+  <rte.help.rx_pipe.note>I do the most dangerous job on the {sub}, yet {captain} gets the highest salary... Maybe we should start a mutiny.</rte.help.rx_pipe.note>
+
+  <rte.help.spump_grid.steps>Rotate pipes (click or scroll) to link the IN tank to the OUT tank.|Press the red button once the flow connects.</rte.help.spump_grid.steps>
+  <rte.help.lpump_grid.steps>Rotate pipes (click or scroll) to link the IN tank to the OUT tank.|Press the red button once the flow connects.</rte.help.lpump_grid.steps>
+
+  <rte.help.lpump_filter.steps>Hold left-click to spray water until at least 95% of the grime is gone.|Press the red button to reseat the filter.</rte.help.lpump_filter.steps>
+  <rte.help.lpump_filter.note>Keep your mask on! The ballast flora smells awful.</rte.help.lpump_filter.note>
+
+  <rte.help.bat_cells.intro>{mechanic}, do not forget weekly maintenance.</rte.help.bat_cells.intro>
+  <rte.help.bat_cells.steps>Use + and - to balance all 4 cells at 24.0V (between the red arrows).|Click a bar to pause it. Press the red button when all 4 LEDs are green.</rte.help.bat_cells.steps>
+
+  <rte.help.o2_mix.steps>Adjust both dials (drag or scroll; Shift = fine) until O2 is green and H2 &lt; 4%.|Switch on the H2 Recombiner if H2 climbs, then press the red button.</rte.help.o2_mix.steps>
+  <rte.help.o2_mix.note>Last time someone left H2 too high, we nearly turned into a fireball.</rte.help.o2_mix.note>
+
+  <rte.help.o2_seals.steps>1) Scrape old gasket; 2) Spray off oil; 3) Seat the PTFE ring.|4) Torque the 4 bolts in an X pattern (opposites); 5) Hold valve to 20 bar and release in green.</rte.help.o2_seals.steps>
+  <rte.help.o2_seals.note>Always tighten in an X! Tightening an adjacent bolt warps the flange and comes out of your paycheck.</rte.help.o2_seals.note>
+
+  <rte.help.nav_gyroscope.steps>Zero Torque, Pitch, and Roll with the dials (click the horizon to damp).|When all 3 LEDs turn green, press the red button.</rte.help.nav_gyroscope.steps>
+  <rte.help.nav_gyroscope.note>{captain} swears the sub pulled itself into that ice wall.</rte.help.nav_gyroscope.note>
+
+  <rte.help.nav_coordinates.steps>Match both beacon ranges (B1 and B2) on the scopes or +/- buttons.|Click where the arcs intersect on the radar, then press the red button.</rte.help.nav_coordinates.steps>
+
+  <rte.help.nav_components.steps>Drag each chip into its matching socket.|Hold the iron to solder inside 183–228°C (Shift = slower) and release before overheating.</rte.help.nav_components.steps>
+  <rte.help.nav_components.note>Go past 228°C and you fry the board. Easy on the iron.</rte.help.nav_components.note>
+
+  <rte.help.monitor_calibrate.steps>Match Amplitude, Frequency, and Phase sliders to the reference wave.|Press the red button to lock both stages.</rte.help.monitor_calibrate.steps>
+
+  <rte.help.monitor_cables.steps>Drag each colored cable to its matching terminal.|Flip the 120 Ohm switch if the signal rings, then press the red button.</rte.help.monitor_cables.steps>
+  <rte.help.monitor_cables.note>Who cut these wires? Bet it was {assistant} looking for scrap.</rte.help.monitor_cables.note>
+
+  <rte.help.dist_wires.steps>Connect each wire on the left to its matching terminal on the right.|Wire all leads cleanly without causing a short circuit.</rte.help.dist_wires.steps>
+  <rte.help.dist_wires.note>{engineer}'s Rule #1: If you are underwater, shut down the reactor first.</rte.help.dist_wires.note>
+
+  <rte.help.dist_terminals.steps>Hold left-click on each bolt in the highlighted order until full torque.|Keep the cursor steady so the screwdriver does not slip.</rte.help.dist_terminals.steps>
+  <rte.help.dist_terminals.note>{assistant}, give me back my lucky screwdriver.</rte.help.dist_terminals.note>
+
 </infotexts>

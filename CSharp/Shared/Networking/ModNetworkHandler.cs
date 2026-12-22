@@ -594,6 +594,8 @@ namespace RepairTasksEvolved.Networking
             msg.WriteSingle(settings.SessionTimeoutSeconds);
             msg.WriteSingle(settings.MinCompletionTimeMultiplier);
             msg.WriteSingle(settings.RepairSkillGainMultiplier);
+            msg.WriteUInt64(settings.DisabledMinigamesMask);
+            msg.WriteSingle(settings.HandshakeTimeoutSeconds);
         }
 
         private static void ReadAndApplyGameplaySettingsFields(IReadMessage msg, ModSettings target)
@@ -611,6 +613,9 @@ namespace RepairTasksEvolved.Networking
             float minCompMult = msg.ReadSingle();
             float skillGainMult = msg.ReadSingle();
 
+            ulong disabledMask = msg.BitPosition + 64 <= msg.LengthBits ? msg.ReadUInt64() : target.DisabledMinigamesMask;
+            float handshakeTimeout = msg.BitPosition + 32 <= msg.LengthBits ? msg.ReadSingle() : target.HandshakeTimeoutSeconds;
+
             if (IsValidPolicy(rawPolicy))
             {
                 target.UnmoddedPolicy = (UnmoddedClientPolicy)rawPolicy;
@@ -627,6 +632,8 @@ namespace RepairTasksEvolved.Networking
             if (float.IsFinite(sessionTimeout)) target.SessionTimeoutSeconds = sessionTimeout;
             if (float.IsFinite(minCompMult)) target.MinCompletionTimeMultiplier = minCompMult;
             if (float.IsFinite(skillGainMult)) target.RepairSkillGainMultiplier = skillGainMult;
+            target.DisabledMinigamesMask = disabledMask;
+            if (float.IsFinite(handshakeTimeout)) target.HandshakeTimeoutSeconds = handshakeTimeout;
             target.ClampAll();
         }
 

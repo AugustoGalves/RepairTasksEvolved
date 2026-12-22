@@ -6,6 +6,7 @@ using Barotrauma;
 using Barotrauma.Networking;
 using HarmonyLib;
 using Microsoft.Xna.Framework;
+using RepairTasksEvolved.Client.UI;
 using RepairTasksEvolved.Config;
 using RepairTasksEvolved.Core;
 using RepairTasksEvolved.Networking;
@@ -98,18 +99,22 @@ namespace RepairTasksEvolved.UI
                     RelativeSpacing = 0.02f
                 };
 
-                new GUITextBlock(new RectTransform(new Vector2(0.42f, 1.0f), layout.RectTransform),
-                    TextManager.Get("rte.lobby.unmodded_label").Fallback("Repair Tasks Evolved - Unmodded Clients:"),
+                new GUITextBlock(new RectTransform(new Vector2(0.35f, 1.0f), layout.RectTransform),
+                    CrewNoteResolver.GetLocalized("rte.lobby.unmodded_label", "Repair Tasks Evolved - Unmodded Clients:"),
                     font: GUIStyle.SmallFont,
-                    textAlignment: Alignment.CenterLeft);
+                    textAlignment: Alignment.CenterLeft)
+                {
+                    AutoScaleHorizontal = true
+                };
 
-                var policyDropdown = new GUIDropDown(new RectTransform(new Vector2(0.32f, 0.85f), layout.RectTransform))
+                var policyDropdown = new GUIDropDown(new RectTransform(new Vector2(0.27f, 0.85f), layout.RectTransform))
                 {
                     Enabled = canManage
                 };
-                policyDropdown.AddItem(TextManager.Get("rte.lobby.policy_allow").Fallback("Allow Vanilla Repair"), UnmoddedClientPolicy.AllowVanilla);
-                policyDropdown.AddItem(TextManager.Get("rte.lobby.policy_block").Fallback("Block Repair"), UnmoddedClientPolicy.BlockRepair);
-                policyDropdown.AddItem(TextManager.Get("rte.lobby.policy_kick").Fallback("Kick Unmodded Client"), UnmoddedClientPolicy.KickClient);
+                policyDropdown.Button.TextBlock.AutoScaleHorizontal = true;
+                policyDropdown.AddItem(CrewNoteResolver.GetLocalized("rte.lobby.policy_allow", "Allow Vanilla Repair"), UnmoddedClientPolicy.AllowVanilla);
+                policyDropdown.AddItem(CrewNoteResolver.GetLocalized("rte.lobby.policy_block", "Block Repair"), UnmoddedClientPolicy.BlockRepair);
+                policyDropdown.AddItem(CrewNoteResolver.GetLocalized("rte.lobby.policy_kick", "Kick Unmodded Client"), UnmoddedClientPolicy.KickClient);
                 policyDropdown.SelectItem(ModSettings.Current.UnmoddedPolicy);
 
                 policyDropdown.OnSelected = (selected, userData) =>
@@ -126,8 +131,8 @@ namespace RepairTasksEvolved.UI
                     return false;
                 };
 
-                var bypassTickBox = new GUITickBox(new RectTransform(new Vector2(0.24f, 0.85f), layout.RectTransform),
-                    TextManager.Get("rte.lobby.skill_bypass").Fallback("Skill Bypass (>=40% / +30)"))
+                var bypassTickBox = new GUITickBox(new RectTransform(new Vector2(0.22f, 0.85f), layout.RectTransform),
+                    CrewNoteResolver.GetLocalized("rte.lobby.skill_bypass", "Skill Bypass (>=40% / +30)"))
                 {
                     Enabled = canManage,
                     Selected = ModSettings.Current.EnableHighSkillBypass,
@@ -145,6 +150,20 @@ namespace RepairTasksEvolved.UI
                         return true;
                     }
                 };
+                bypassTickBox.TextBlock.AutoScaleHorizontal = true;
+
+                var openMenuButton = new GUIButton(
+                    new RectTransform(new Vector2(0.14f, 0.85f), layout.RectTransform),
+                    CrewNoteResolver.GetLocalized("rte.menu.open_btn", "RTE Menu"),
+                    style: "GUIButtonSmall")
+                {
+                    OnClicked = (_, __) =>
+                    {
+                        ModSettingsMenu.Open();
+                        return true;
+                    }
+                };
+                openMenuButton.TextBlock.AutoScaleHorizontal = true;
 
                 _activePolicyDropdown = new WeakReference<GUIDropDown>(policyDropdown);
                 _activeBypassTickBox = new WeakReference<GUITickBox>(bypassTickBox);

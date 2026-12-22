@@ -133,6 +133,7 @@ namespace RepairTasksEvolved.Server
 
             MinigameDescriptor descriptor;
             if (sessions.TryGetPersistedSelection(character.ID, item.ID, out MinigameId persistedId) &&
+                ModSettings.Current.IsMinigameEnabled(persistedId) &&
                 MinigameCatalog.TryGet(persistedId, out MinigameDescriptor persistedDesc) &&
                 persistedDesc.Category == category)
             {
@@ -141,7 +142,13 @@ namespace RepairTasksEvolved.Server
             else
             {
                 sessions.TryGetLastFailedMinigame(character.ID, item.ID, out MinigameId lastFailedId);
-                descriptor = MinigameCatalog.SelectWeightedMinigame(item, category, _rng, lastFailedId);
+                if (!MinigameCatalog.TrySelectWeightedMinigame(item, category, _rng, lastFailedId, out MinigameDescriptor? selected) || selected == null)
+                {
+                    // Todos os minigames desta categoria foram desativados: libera o reparo vanilla.
+                    sessions.ClearPersistedForItem(item.ID);
+                    return false;
+                }
+                descriptor = selected;
                 sessions.PersistSelection(character.ID, item.ID, descriptor.Id);
             }
 

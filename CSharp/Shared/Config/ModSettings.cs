@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Xml.Linq;
 using RepairTasksEvolved.Core;
+using RepairTasksEvolved.Minigames;
 
 namespace RepairTasksEvolved.Config
 {
@@ -77,6 +79,28 @@ namespace RepairTasksEvolved.Config
         public float MinCompletionTimeMultiplier { get; set; } = DefaultMinCompletionTimeMultiplier;
         public float RepairSkillGainMultiplier { get; set; } = DefaultRepairSkillGainMultiplier;
         public float OverlayScaleMultiplier { get; set; } = DefaultOverlayScaleMultiplier;
+        public ulong DisabledMinigamesMask { get; set; }
+
+        public bool IsMinigameEnabled(MinigameId id)
+        {
+            int bit = (int)id;
+            if (bit <= 0 || bit >= 63) return true;
+            return (DisabledMinigamesMask & (1UL << bit)) == 0UL;
+        }
+
+        public void SetMinigameEnabled(MinigameId id, bool enabled)
+        {
+            int bit = (int)id;
+            if (bit <= 0 || bit >= 63) return;
+            if (enabled)
+            {
+                DisabledMinigamesMask &= ~(1UL << bit);
+            }
+            else
+            {
+                DisabledMinigamesMask |= (1UL << bit);
+            }
+        }
 
         public void ResetToDefaults()
         {
@@ -94,6 +118,7 @@ namespace RepairTasksEvolved.Config
             MinCompletionTimeMultiplier = DefaultMinCompletionTimeMultiplier;
             RepairSkillGainMultiplier = DefaultRepairSkillGainMultiplier;
             OverlayScaleMultiplier = DefaultOverlayScaleMultiplier;
+            DisabledMinigamesMask = 0UL;
         }
 
         public void ClampAll()
@@ -128,6 +153,7 @@ namespace RepairTasksEvolved.Config
             MinCompletionTimeMultiplier = other.MinCompletionTimeMultiplier;
             RepairSkillGainMultiplier = other.RepairSkillGainMultiplier;
             OverlayScaleMultiplier = other.OverlayScaleMultiplier;
+            DisabledMinigamesMask = other.DisabledMinigamesMask;
             ClampAll();
         }
 
@@ -227,6 +253,19 @@ namespace RepairTasksEvolved.Config
             if (float.TryParse(root.Attribute("OverlayScaleMultiplier")?.Value, NumberStyles.Float, CultureInfo.InvariantCulture, out float overlayScale))
                 settings.OverlayScaleMultiplier = overlayScale;
 
+            string? disabledRaw = root.Attribute("DisabledMinigames")?.Value;
+            if (!string.IsNullOrWhiteSpace(disabledRaw))
+            {
+                string[] parts = disabledRaw.Split(',', StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < parts.Length; i++)
+                {
+                    if (Enum.TryParse(parts[i].Trim(), ignoreCase: true, out MinigameId id) && id != MinigameId.None)
+                    {
+                        settings.SetMinigameEnabled(id, false);
+                    }
+                }
+            }
+
             settings.ClampAll();
             Current = settings;
         }
@@ -258,7 +297,8 @@ namespace RepairTasksEvolved.Config
                         new XAttribute("SessionTimeoutSeconds", Current.SessionTimeoutSeconds.ToString("F0", CultureInfo.InvariantCulture)),
                         new XAttribute("MinCompletionTimeMultiplier", Current.MinCompletionTimeMultiplier.ToString("F2", CultureInfo.InvariantCulture)),
                         new XAttribute("RepairSkillGainMultiplier", Current.RepairSkillGainMultiplier.ToString("F2", CultureInfo.InvariantCulture)),
-                        new XAttribute("OverlayScaleMultiplier", Current.OverlayScaleMultiplier.ToString("F2", CultureInfo.InvariantCulture))
+                        new XAttribute("OverlayScaleMultiplier", Current.OverlayScaleMultiplier.ToString("F2", CultureInfo.InvariantCulture)),
+                        new XAttribute("DisabledMinigames", FormatDisabledMinigames(Current.DisabledMinigamesMask))
                     )
                 );
 
@@ -268,6 +308,23 @@ namespace RepairTasksEvolved.Config
             {
                 ModLog.Error($"Failed to save {ModConstants.SettingsFileName}", ex);
             }
+        }
+
+        private static string FormatDisabledMinigames(ulong mask)
+        {
+            if (mask == 0UL) return string.Empty;
+
+            var disabled = new List<string>();
+            foreach (MinigameId id in Enum.GetValues(typeof(MinigameId)))
+            {
+                int bit = (int)id;
+                if (bit > 0 && bit < 63 && (mask & (1UL << bit)) != 0UL)
+                {
+                    disabled.Add(id.ToString());
+                }
+            }
+
+            return string.Join(",", disabled);
         }
     }
 

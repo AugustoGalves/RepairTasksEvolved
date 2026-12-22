@@ -282,4 +282,67 @@
   <rte.help.dist_terminals.steps>Segure o clique em cada parafuso na ordem destacada até completar o torque.|Mantenha o cursor firme para a chave não escapar.</rte.help.dist_terminals.steps>
   <rte.help.dist_terminals.note>{assistant}, me devolve minha chave de fenda da sorte.</rte.help.dist_terminals.note>
 
+  <!-- 7. Menu de Configurações In-Game (ModSettingsMenu) -->
+  <rte.menu.pause_btn>Repair Tasks Evolved</rte.menu.pause_btn>
+  <rte.menu.open_btn>Menu RTE</rte.menu.open_btn>
+  <rte.menu.title>REPAIR TASKS EVOLVED</rte.menu.title>
+  <rte.menu.banner.sp>Singleplayer: alterações salvas localmente em ModSettings.xml.</rte.menu.banner.sp>
+  <rte.menu.banner.mp_admin>Multiplayer (Admin): alterações sincronizam ao vivo para todos os jogadores.</rte.menu.banner.mp_admin>
+  <rte.menu.banner.mp_readonly>Apenas admins do servidor podem alterar regras. A escala do overlay é local.</rte.menu.banner.mp_readonly>
+  <rte.menu.tab.gameplay>Jogabilidade e Dificuldade</rte.menu.tab.gameplay>
+  <rte.menu.tab.minigames>Minigames</rte.menu.tab.minigames>
+  <rte.menu.tab.interface_misc>Interface e Miscelânea</rte.menu.tab.interface_misc>
+  <rte.menu.sec.client>Interface e Gráficos (Local)</rte.menu.sec.client>
+  <rte.menu.sec.progression>Progressão</rte.menu.sec.progression>
+  <rte.menu.sec.bypass>Bypass por Habilidade</rte.menu.sec.bypass>
+  <rte.menu.sec.balance>Dificuldade e Física do Submarino</rte.menu.sec.balance>
+  <rte.menu.sec.penalties>Consequências de Falha</rte.menu.sec.penalties>
+  <rte.menu.sec.mp_policy>Clientes sem Mod</rte.menu.sec.mp_policy>
+  <rte.menu.sec.session>Sessão e Anti-Cheat</rte.menu.sec.session>
+  <rte.menu.ui.local_note>Preferências visuais locais afetam apenas a sua tela e funcionam mesmo em servidores multiplayer onde você não é admin.</rte.menu.ui.local_note>
+  <rte.menu.mg.hint>Desativar todos os minigames de um equipamento restaura o reparo vanilla para ele.</rte.menu.mg.hint>
+  <rte.menu.mg.enable_all>Ativar Todos</rte.menu.mg.enable_all>
+  <rte.menu.mg.disable_all>Desativar Todos</rte.menu.mg.disable_all>
+  <rte.menu.cat.reactor>Reator Nuclear</rte.menu.cat.reactor>
+  <rte.menu.cat.o2>Gerador de Oxigênio</rte.menu.cat.o2>
+  <rte.menu.cat.engine>Motor</rte.menu.cat.engine>
+  <rte.menu.cat.large_pump>Bomba Grande / Lastro</rte.menu.cat.large_pump>
+  <rte.menu.cat.small_pump>Bomba Pequena</rte.menu.cat.small_pump>
+  <rte.menu.cat.nav>Terminal de Navegação</rte.menu.cat.nav>
+  <rte.menu.cat.monitor>Monitor de Status</rte.menu.cat.monitor>
+  <rte.menu.cat.distributor>Caixa de Junção / Energia</rte.menu.cat.distributor>
+  <rte.menu.cat.battery>Bateria / Supercapacitor</rte.menu.cat.battery>
+  <rte.menu.btn.reset>Restaurar Padrões</rte.menu.btn.reset>
+  <rte.menu.btn.reset_tip>Restaura os valores padrão (ou apenas a escala local se não for admin).</rte.menu.btn.reset_tip>
+  <rte.menu.btn.cancel>Fechar</rte.menu.btn.cancel>
+  <rte.menu.btn.apply>Aplicar</rte.menu.btn.apply>
+  <rte.menu.opt.overlay_scale>Escala dos Minigames [LOCAL]</rte.menu.opt.overlay_scale>
+  <rte.menu.tip.overlay_scale>Ajusta o tamanho das janelas de minigame apenas na sua tela, sem afetar outros jogadores.</rte.menu.tip.overlay_scale>
+  <rte.menu.opt.enable_bypass>Permitir Bypass Vanilla (Habilidade Alta)</rte.menu.opt.enable_bypass>
+  <rte.menu.tip.enable_bypass>Permite que tripulantes muito habilidosos pulem o minigame e usem o reparo vanilla se condição e habilidade excedente atingirem o mínimo abaixo.</rte.menu.tip.enable_bypass>
+  <rte.menu.opt.bypass_cond>Condição Mínima p/ Bypass</rte.menu.opt.bypass_cond>
+  <rte.menu.tip.bypass_cond>Condição mínima do equipamento necessária para liberar o reparo vanilla por habilidade.</rte.menu.tip.bypass_cond>
+  <rte.menu.opt.bypass_skill>Habilidade Excedente p/ Bypass</rte.menu.opt.bypass_skill>
+  <rte.menu.tip.bypass_skill>Pontos de habilidade acima do requisito do equipamento necessários para ativar o bypass.</rte.menu.tip.bypass_skill>
+  <rte.menu.opt.skill_gain>Multiplicador de Ganho de Habilidade</rte.menu.opt.skill_gain>
+  <rte.menu.tip.skill_gain>Multiplica o XP de mecânica/elétrica ganho ao concluir um minigame de reparo.</rte.menu.tip.skill_gain>
+  <rte.menu.opt.global_diff>Dificuldade Global dos Minigames</rte.menu.opt.global_diff>
+  <rte.menu.tip.global_diff>Ajusta tolerâncias, velocidades e complexidade geral em todos os minigames.</rte.menu.tip.global_diff>
+  <rte.menu.opt.skill_relief>Alívio por Habilidade</rte.menu.opt.skill_relief>
+  <rte.menu.tip.skill_relief>Controla o quanto a habilidade alta do personagem facilita os minigames.</rte.menu.tip.skill_relief>
+  <rte.menu.opt.sub_motion>Movimento e Impactos do Submarino</rte.menu.opt.sub_motion>
+  <rte.menu.tip.sub_motion>Intensidade do balanço e trancos no cursor causados por aceleração e colisões do submarino (0.0x desativa).</rte.menu.tip.sub_motion>
+  <rte.menu.opt.elec_shock>Choque Elétrico ao Falhar</rte.menu.opt.elec_shock>
+  <rte.menu.tip.elec_shock>Aplica o choque elétrico vanilla ao falhar em minigames de equipamentos energizados.</rte.menu.tip.elec_shock>
+  <rte.menu.opt.fail_penalty>Multiplicador de Penalidade de Falha</rte.menu.opt.fail_penalty>
+  <rte.menu.tip.fail_penalty>Quantas vezes os efeitos OnFailure do jogo vanilla são aplicados ao falhar no minigame (0 = sem dano físico).</rte.menu.tip.fail_penalty>
+  <rte.menu.opt.unmodded_policy>Política p/ Clientes sem Mod</rte.menu.opt.unmodded_policy>
+  <rte.menu.tip.unmodded_policy>Define o que acontece quando um jogador sem Repair Tasks Evolved conecta ou tenta reparar.</rte.menu.tip.unmodded_policy>
+  <rte.menu.opt.handshake_timeout>Tempo Limite do Handshake</rte.menu.opt.handshake_timeout>
+  <rte.menu.tip.handshake_timeout>Segundos de espera pela confirmação do mod em clientes que acabaram de entrar antes de aplicar a política.</rte.menu.tip.handshake_timeout>
+  <rte.menu.opt.session_timeout>Duração Máxima da Sessão de Reparo</rte.menu.opt.session_timeout>
+  <rte.menu.tip.session_timeout>Tempo máximo em segundos que um minigame aberto trava o equipamento antes de cancelar automaticamente.</rte.menu.tip.session_timeout>
+  <rte.menu.opt.min_completion>Proteção de Tempo Mínimo (Anti-Cheat)</rte.menu.opt.min_completion>
+  <rte.menu.tip.min_completion>Multiplicador de tempo mínimo plausível para conclusão no servidor (0.0x desativa a verificação).</rte.menu.tip.min_completion>
+
 </infotexts>

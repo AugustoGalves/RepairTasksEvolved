@@ -111,6 +111,10 @@ namespace RepairTasksEvolved.Minigames
         private static readonly Dictionary<EquipmentCategory, IReadOnlyList<MinigameDescriptor>> ByCategory =
             new Dictionary<EquipmentCategory, IReadOnlyList<MinigameDescriptor>>();
 
+        private static readonly List<MinigameDescriptor> AllList = new List<MinigameDescriptor>();
+
+        public static IReadOnlyList<MinigameDescriptor> AllDescriptors => AllList;
+
         static MinigameCatalog()
         {
             var builders = new Dictionary<EquipmentCategory, List<MinigameDescriptor>>();
@@ -118,6 +122,7 @@ namespace RepairTasksEvolved.Minigames
             void Register(MinigameDescriptor descriptor)
             {
                 ById[descriptor.Id] = descriptor;
+                AllList.Add(descriptor);
                 if (!builders.TryGetValue(descriptor.Category, out List<MinigameDescriptor>? list))
                 {
                     list = new List<MinigameDescriptor>();
@@ -182,24 +187,37 @@ namespace RepairTasksEvolved.Minigames
                 ? list
                 : Array.Empty<MinigameDescriptor>();
 
-        public static MinigameDescriptor SelectWeightedMinigame(
+        public static bool TrySelectWeightedMinigame(
             Item? item,
             EquipmentCategory category,
             Random rng,
-            MinigameId excludedId = MinigameId.None)
+            MinigameId excludedId,
+            out MinigameDescriptor? selected)
         {
+            selected = null;
             if (rng == null)
             {
                 throw new ArgumentNullException(nameof(rng));
             }
 
             IReadOnlyList<MinigameDescriptor> candidates = GetForCategory(category);
-            if (candidates.Count == 0)
+            if (candidates.Count == 0) return false;
+
+            int enabledCount = 0;
+            int singleEnabledIndex = -1;
+            for (int i = 0; i < candidates.Count; i++)
             {
-                throw new InvalidOperationException($"No minigames registered for category {category}.");
+                if (!ModSettings.Current.IsMinigameEnabled(candidates[i].Id)) continue;
+                enabledCount++;
+                singleEnabledIndex = i;
             }
 
-            if (candidates.Count == 1) return candidates[0];
+            if (enabledCount == 0) return false;
+            if (enabledCount == 1)
+            {
+                selected = candidates[singleEnabledIndex];
+                return true;
+            }
 
             bool excludeActive = excludedId != MinigameId.None;
             float conditionFraction = (item != null && float.IsFinite(item.MaxCondition) && item.MaxCondition > 0f && float.IsFinite(item.Condition))
@@ -211,6 +229,7 @@ namespace RepairTasksEvolved.Minigames
             int lastEligibleIndex = -1;
             for (int i = 0; i < candidates.Count; i++)
             {
+                if (!ModSettings.Current.IsMinigameEnabled(candidates[i].Id)) continue;
                 if (excludeActive && candidates[i].Id == excludedId) continue;
                 if (firstEligibleIndex < 0) firstEligibleIndex = i;
                 lastEligibleIndex = i;
@@ -219,29 +238,59 @@ namespace RepairTasksEvolved.Minigames
 
             if (firstEligibleIndex < 0)
             {
-                // Segurança: se todos tiverem o mesmo ID por algum motivo, cai para seleção completa.
                 excludeActive = false;
-                firstEligibleIndex = 0;
-                lastEligibleIndex = candidates.Count - 1;
                 totalWeight = 0f;
                 for (int i = 0; i < candidates.Count; i++)
                 {
+                    if (!ModSettings.Current.IsMinigameEnabled(candidates[i].Id)) continue;
+                    if (firstEligibleIndex < 0) firstEligibleIndex = i;
+                    lastEligibleIndex = i;
                     totalWeight += ComputeSelectionWeight(candidates[i], conditionFraction);
                 }
             }
 
-            if (totalWeight <= 0f) return candidates[firstEligibleIndex];
+            if (firstEligibleIndex < 0) return false;
+            if (totalWeight <= 0f)
+            {
+                selected = candidates[firstEligibleIndex];
+                return true;
+            }
 
             double roll = rng.NextDouble() * totalWeight;
             float cumulative = 0f;
             for (int i = 0; i < candidates.Count; i++)
             {
+                if (!ModSettings.Current.IsMinigameEnabled(candidates[i].Id)) continue;
                 if (excludeActive && candidates[i].Id == excludedId) continue;
                 cumulative += ComputeSelectionWeight(candidates[i], conditionFraction);
-                if (roll <= cumulative) return candidates[i];
+                if (roll <= cumulative)
+                {
+                    selected = candidates[i];
+                    return true;
+                }
             }
 
-            return candidates[lastEligibleIndex];
+            selected = candidates[lastEligibleIndex];
+            return true;
+        }
+
+        public static MinigameDescriptor SelectWeightedMinigame(
+            Item? item,
+            EquipmentCategory category,
+            Random rng,
+            MinigameId excludedId = MinigameId.None)
+        {
+            if (TrySelectWeightedMinigame(item, category, rng, excludedId, out MinigameDescriptor? selected) && selected != null)
+            {
+                return selected;
+            }
+
+            IReadOnlyList<MinigameDescriptor> candidates = GetForCategory(category);
+            if (candidates.Count == 0)
+            {
+                throw new InvalidOperationException($"No minigames registered for category {category}.");
+            }
+            return candidates[0];
         }
 
         private static float ComputeSelectionWeight(MinigameDescriptor candidate, float conditionFraction)

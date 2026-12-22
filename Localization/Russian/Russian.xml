@@ -282,4 +282,67 @@
   <rte.help.dist_terminals.steps>Зажми ЛКМ на каждом болте в указанном порядке до полной затяжки.|Держи курсор ровно, чтобы отвёртка не сорвалась.</rte.help.dist_terminals.steps>
   <rte.help.dist_terminals.note>{assistant}, верни мою счастливую отвёртку.</rte.help.dist_terminals.note>
 
+  <!-- 7. Внутриигровое меню настроек (ModSettingsMenu) -->
+  <rte.menu.pause_btn>Repair Tasks Evolved</rte.menu.pause_btn>
+  <rte.menu.open_btn>Меню RTE</rte.menu.open_btn>
+  <rte.menu.title>REPAIR TASKS EVOLVED</rte.menu.title>
+  <rte.menu.banner.sp>Одиночная игра: изменения сохраняются локально в ModSettings.xml.</rte.menu.banner.sp>
+  <rte.menu.banner.mp_admin>Мультиплеер (Админ): изменения синхронизируются со всеми игроками.</rte.menu.banner.mp_admin>
+  <rte.menu.banner.mp_readonly>Только админы сервера меняют правила. Масштаб окна локальный.</rte.menu.banner.mp_readonly>
+  <rte.menu.tab.gameplay>Геймплей и Сложность</rte.menu.tab.gameplay>
+  <rte.menu.tab.minigames>Мини-игры</rte.menu.tab.minigames>
+  <rte.menu.tab.interface_misc>Интерфейс и Прочее</rte.menu.tab.interface_misc>
+  <rte.menu.sec.client>Интерфейс и Графика (Локально)</rte.menu.sec.client>
+  <rte.menu.sec.progression>Прогрессия</rte.menu.sec.progression>
+  <rte.menu.sec.bypass>Обход по навыку</rte.menu.sec.bypass>
+  <rte.menu.sec.balance>Сложность и физика подлодки</rte.menu.sec.balance>
+  <rte.menu.sec.penalties>Последствия провала</rte.menu.sec.penalties>
+  <rte.menu.sec.mp_policy>Клиенты без мода</rte.menu.sec.mp_policy>
+  <rte.menu.sec.session>Сессия и античит</rte.menu.sec.session>
+  <rte.menu.ui.local_note>Локальные визуальные настройки действуют только на вашем экране и работают даже на серверах без прав админа.</rte.menu.ui.local_note>
+  <rte.menu.mg.hint>Отключение всех мини-игр для прибора возвращает для него ванильный ремонт.</rte.menu.mg.hint>
+  <rte.menu.mg.enable_all>Включить все</rte.menu.mg.enable_all>
+  <rte.menu.mg.disable_all>Отключить все</rte.menu.mg.disable_all>
+  <rte.menu.cat.reactor>Ядерный реактор</rte.menu.cat.reactor>
+  <rte.menu.cat.o2>Генератор кислорода</rte.menu.cat.o2>
+  <rte.menu.cat.engine>Двигатель</rte.menu.cat.engine>
+  <rte.menu.cat.large_pump>Балластный / Большой насос</rte.menu.cat.large_pump>
+  <rte.menu.cat.small_pump>Малый насос</rte.menu.cat.small_pump>
+  <rte.menu.cat.nav>Навигационный терминал</rte.menu.cat.nav>
+  <rte.menu.cat.monitor>Монитор состояния</rte.menu.cat.monitor>
+  <rte.menu.cat.distributor>Распред. коробка / Питание</rte.menu.cat.distributor>
+  <rte.menu.cat.battery>Аккумулятор / Суперконденсатор</rte.menu.cat.battery>
+  <rte.menu.btn.reset>Сбросить</rte.menu.btn.reset>
+  <rte.menu.btn.reset_tip>Сбросить значения по умолчанию (или только локальный масштаб без прав админа).</rte.menu.btn.reset_tip>
+  <rte.menu.btn.cancel>Закрыть</rte.menu.btn.cancel>
+  <rte.menu.btn.apply>Применить</rte.menu.btn.apply>
+  <rte.menu.opt.overlay_scale>Масштаб мини-игр [ЛОКАЛЬНО]</rte.menu.opt.overlay_scale>
+  <rte.menu.tip.overlay_scale>Изменяет размер окон мини-игр только на вашем экране, не влияя на других игроков.</rte.menu.tip.overlay_scale>
+  <rte.menu.opt.enable_bypass>Ванильный обход при высоком навыке</rte.menu.opt.enable_bypass>
+  <rte.menu.tip.enable_bypass>Позволяет опытным членам экипажа пропускать мини-игры и чинить ванильно, если состояние и запас навыка выше порогов ниже.</rte.menu.tip.enable_bypass>
+  <rte.menu.opt.bypass_cond>Мин. состояние для обхода</rte.menu.opt.bypass_cond>
+  <rte.menu.tip.bypass_cond>Минимальное состояние прибора для срабатывания обхода мини-игры.</rte.menu.tip.bypass_cond>
+  <rte.menu.opt.bypass_skill>Запас навыка для обхода</rte.menu.opt.bypass_skill>
+  <rte.menu.tip.bypass_skill>На сколько очков навык должен превышать требование прибора для обхода.</rte.menu.tip.bypass_skill>
+  <rte.menu.opt.skill_gain>Множитель роста навыка</rte.menu.opt.skill_gain>
+  <rte.menu.tip.skill_gain>Умножает опыт механики/электрики за успешное прохождение мини-игры.</rte.menu.tip.skill_gain>
+  <rte.menu.opt.global_diff>Общая сложность мини-игр</rte.menu.opt.global_diff>
+  <rte.menu.tip.global_diff>Масштабирует допуски, скорость и сложность всех мини-игр.</rte.menu.tip.global_diff>
+  <rte.menu.opt.skill_relief>Смягчение от навыка</rte.menu.opt.skill_relief>
+  <rte.menu.tip.skill_relief>Определяет, насколько сильно высокий навык персонажа облегчает мини-игры.</rte.menu.tip.skill_relief>
+  <rte.menu.opt.sub_motion>Тряска от движения и ударов</rte.menu.opt.sub_motion>
+  <rte.menu.tip.sub_motion>Сила смещения курсора от ускорения и столкновений подлодки (0.0x — отключено).</rte.menu.tip.sub_motion>
+  <rte.menu.opt.elec_shock>Удар током при провале</rte.menu.opt.elec_shock>
+  <rte.menu.tip.elec_shock>Применяет ванильный удар током при провале мини-игры на запитанном электроприборе.</rte.menu.tip.elec_shock>
+  <rte.menu.opt.fail_penalty>Множитель штрафа при провале</rte.menu.opt.fail_penalty>
+  <rte.menu.tip.fail_penalty>Сколько раз применяются ванильные эффекты OnFailure при провале (0 — без физического урона).</rte.menu.tip.fail_penalty>
+  <rte.menu.opt.unmodded_policy>Политика для клиентов без мода</rte.menu.opt.unmodded_policy>
+  <rte.menu.tip.unmodded_policy>Действие сервера, если игрок без Repair Tasks Evolved подключается или пытается чинить.</rte.menu.tip.unmodded_policy>
+  <rte.menu.opt.handshake_timeout>Таймаут рукопожатия</rte.menu.opt.handshake_timeout>
+  <rte.menu.tip.handshake_timeout>Сколько секунд ждать подтверждения мода от нового клиента до применения политики.</rte.menu.tip.handshake_timeout>
+  <rte.menu.opt.session_timeout>Макс. время сессии ремонта</rte.menu.opt.session_timeout>
+  <rte.menu.tip.session_timeout>Максимум секунд, на которые открытая мини-игра блокирует прибор до автоотмены.</rte.menu.tip.session_timeout>
+  <rte.menu.opt.min_completion>Защита мин. времени (Античит)</rte.menu.opt.min_completion>
+  <rte.menu.tip.min_completion>Серверный множитель минимально возможного времени ремонта (0.0x — отключить проверку).</rte.menu.tip.min_completion>
+
 </infotexts>

@@ -50,6 +50,12 @@ namespace RepairTasksEvolved.Client.UI
 
         public static string GetTooltipText() => GetLoc("rte.help.tooltip", "Repair Guide");
 
+        /// <summary>
+        /// Busca localizada com fallback direto nos XMLs do mod (garante tradução imediata
+        /// mesmo quando TextManager ainda está com cache antigo após hot-reload).
+        /// </summary>
+        public static string GetLocalized(string key, string fallback) => GetLoc(key, fallback);
+
         public static RepairHelpNoteContent BuildForSession(RepairSession session, MinigameDescriptor descriptor)
         {
             string slug = GetSlug(descriptor.Id);
@@ -353,7 +359,7 @@ namespace RepairTasksEvolved.Client.UI
             foreach (XElement elem in root.Elements())
             {
                 string key = elem.Name.LocalName;
-                if (key.StartsWith("rte.help.", StringComparison.OrdinalIgnoreCase))
+                if (key.StartsWith("rte.", StringComparison.OrdinalIgnoreCase))
                 {
                     target[key] = elem.Value;
                 }

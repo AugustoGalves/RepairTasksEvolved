@@ -94,6 +94,7 @@ namespace RepairTasksEvolved.Core
         public void Dispose()
         {
 #if CLIENT
+            ModSettingsMenu.Close();
             ClientController.Dispose();
             CompactOverlayFrame.ResetStaticCaches();
             ServerLobbySettingsPatch.ResetStaticCaches();

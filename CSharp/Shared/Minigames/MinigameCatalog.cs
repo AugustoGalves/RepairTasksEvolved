@@ -126,39 +126,47 @@ namespace RepairTasksEvolved.Minigames
                 list.Add(descriptor);
             }
 
+            // Tamanhos padronizados de janela: padrão único (286x258) para a maioria dos minigames,
+            // com exceções apenas onde o formato horizontal/compacto melhora claramente a UI/UX.
+            const int StdW = 286;
+            const int StdH = 258;
+            const int CompactH = 224;
+            const int WideW = 310;
+            const int WideH = 220;
+
             // Status Monitor (2)
-            Register(new MinigameDescriptor(MinigameId.Monitor_CalibrateSensors, EquipmentCategory.StatusMonitor, "rte.mg.monitor_calibrate", "electrical", 1.1f, 1.0f, 0.75f, 260, 226));
-            Register(new MinigameDescriptor(MinigameId.Monitor_ReconnectCables, EquipmentCategory.StatusMonitor, "rte.mg.monitor_cables", "electrical", 1.0f, 0.9f, 0.55f, 264, 232));
+            Register(new MinigameDescriptor(MinigameId.Monitor_CalibrateSensors, EquipmentCategory.StatusMonitor, "rte.mg.monitor_calibrate", "electrical", 1.1f, 1.0f, 0.75f, StdW, CompactH));
+            Register(new MinigameDescriptor(MinigameId.Monitor_ReconnectCables, EquipmentCategory.StatusMonitor, "rte.mg.monitor_cables", "electrical", 1.0f, 0.9f, 0.55f, StdW, StdH));
 
             // Navigation Terminal (3)
-            Register(new MinigameDescriptor(MinigameId.Nav_CalibrateGyroscope, EquipmentCategory.NavigationTerminal, "rte.mg.nav_gyroscope", "helm", 1.1f, 1.0f, 0.80f, 264, 232));
-            Register(new MinigameDescriptor(MinigameId.Nav_AlignCoordinates, EquipmentCategory.NavigationTerminal, "rte.mg.nav_coordinates", "helm", 1.0f, 1.1f, 0.65f, 268, 236));
-            Register(new MinigameDescriptor(MinigameId.Nav_ReconnectComponents, EquipmentCategory.NavigationTerminal, "rte.mg.nav_components", "electrical", 1.0f, 1.2f, 0.75f, 268, 236));
+            Register(new MinigameDescriptor(MinigameId.Nav_CalibrateGyroscope, EquipmentCategory.NavigationTerminal, "rte.mg.nav_gyroscope", "helm", 1.1f, 1.0f, 0.80f, 320, 238));
+            Register(new MinigameDescriptor(MinigameId.Nav_AlignCoordinates, EquipmentCategory.NavigationTerminal, "rte.mg.nav_coordinates", "helm", 1.0f, 1.1f, 0.65f, StdW, StdH));
+            Register(new MinigameDescriptor(MinigameId.Nav_ReconnectComponents, EquipmentCategory.NavigationTerminal, "rte.mg.nav_components", "electrical", 1.0f, 1.2f, 0.75f, StdW, StdH));
 
             // Power Distributor / Junction Box (2)
-            Register(new MinigameDescriptor(MinigameId.Dist_ReconnectWires, EquipmentCategory.PowerDistributor, "rte.mg.dist_wires", "electrical", 1.1f, 0.9f, 0.65f, 260, 224));
-            Register(new MinigameDescriptor(MinigameId.Dist_TightenTerminals, EquipmentCategory.PowerDistributor, "rte.mg.dist_terminals", "electrical", 1.1f, 1.1f, 0.75f, 264, 232));
+            Register(new MinigameDescriptor(MinigameId.Dist_ReconnectWires, EquipmentCategory.PowerDistributor, "rte.mg.dist_wires", "electrical", 1.1f, 0.9f, 0.65f, StdW, StdH));
+            Register(new MinigameDescriptor(MinigameId.Dist_TightenTerminals, EquipmentCategory.PowerDistributor, "rte.mg.dist_terminals", "electrical", 1.1f, 1.1f, 0.75f, StdW, StdH));
 
             // Engine (1)
-            Register(new MinigameDescriptor(MinigameId.Engine_ShaftSkillCheck, EquipmentCategory.Engine, "rte.mg.engine_shaft_check", "mechanical", 1.0f, 1.5f, 0.75f, 268, 244));
+            Register(new MinigameDescriptor(MinigameId.Engine_ShaftSkillCheck, EquipmentCategory.Engine, "rte.mg.engine_shaft_check", "mechanical", 1.0f, 1.5f, 0.75f, StdW, CompactH));
 
             // Small Pump (1)
-            Register(new MinigameDescriptor(MinigameId.SmallPump_PipeGrid5x5, EquipmentCategory.SmallPump, "rte.mg.spump_grid", "mechanical", 1.0f, 0.9f, 0.50f, 264, 236));
+            Register(new MinigameDescriptor(MinigameId.SmallPump_PipeGrid5x5, EquipmentCategory.SmallPump, "rte.mg.spump_grid", "mechanical", 1.0f, 0.9f, 0.50f, WideW, WideH));
 
             // Ballast / Large Pumps (2)
-            Register(new MinigameDescriptor(MinigameId.LargePump_PipeGrid5x5, EquipmentCategory.LargePump, "rte.mg.lpump_grid", "mechanical", 1.1f, 1.1f, 0.55f, 272, 240));
-            Register(new MinigameDescriptor(MinigameId.LargePump_CleanFilter, EquipmentCategory.LargePump, "rte.mg.lpump_filter", "mechanical", 1.0f, 1.2f, 0.55f, 272, 240));
+            Register(new MinigameDescriptor(MinigameId.LargePump_PipeGrid5x5, EquipmentCategory.LargePump, "rte.mg.lpump_grid", "mechanical", 1.1f, 1.1f, 0.55f, WideW, WideH));
+            Register(new MinigameDescriptor(MinigameId.LargePump_CleanFilter, EquipmentCategory.LargePump, "rte.mg.lpump_filter", "mechanical", 1.0f, 1.2f, 0.55f, StdW, StdH));
 
             // Batteries (1)
-            Register(new MinigameDescriptor(MinigameId.Battery_BalanceCells, EquipmentCategory.Battery, "rte.mg.bat_cells", "electrical", 1.0f, 1.2f, 0.60f, 268, 234));
+            Register(new MinigameDescriptor(MinigameId.Battery_BalanceCells, EquipmentCategory.Battery, "rte.mg.bat_cells", "electrical", 1.0f, 1.2f, 0.60f, WideW, WideH));
 
             // Oxygen Generator (2)
-            Register(new MinigameDescriptor(MinigameId.O2_CalibrateMix, EquipmentCategory.OxygenGenerator, "rte.mg.o2_mix", "mechanical", 1.1f, 1.1f, 0.65f, 264, 230));
-            Register(new MinigameDescriptor(MinigameId.O2_SealLeaks, EquipmentCategory.OxygenGenerator, "rte.mg.o2_seals", "mechanical", 1.0f, 1.2f, 0.85f, 268, 234));
+            Register(new MinigameDescriptor(MinigameId.O2_CalibrateMix, EquipmentCategory.OxygenGenerator, "rte.mg.o2_mix", "mechanical", 1.1f, 1.1f, 0.65f, WideW, WideH));
+            Register(new MinigameDescriptor(MinigameId.O2_SealLeaks, EquipmentCategory.OxygenGenerator, "rte.mg.o2_seals", "mechanical", 1.0f, 1.2f, 0.85f, StdW, StdH));
 
             // Nuclear Reactor (2)
-            Register(new MinigameDescriptor(MinigameId.Reactor_Minesweeper, EquipmentCategory.NuclearReactor, "rte.mg.rx_minesweeper", "electrical", 1.0f, 1.2f, 0.45f, 286, 262));
-            Register(new MinigameDescriptor(MinigameId.Reactor_PipeGrid7x7, EquipmentCategory.NuclearReactor, "rte.mg.rx_pipe", "electrical", 1.1f, 1.2f, 0.50f, 292, 258));
+            Register(new MinigameDescriptor(MinigameId.Reactor_Minesweeper, EquipmentCategory.NuclearReactor, "rte.mg.rx_minesweeper", "electrical", 1.0f, 1.2f, 0.45f, StdW, StdH));
+            Register(new MinigameDescriptor(MinigameId.Reactor_PipeGrid7x7, EquipmentCategory.NuclearReactor, "rte.mg.rx_pipe", "electrical", 1.1f, 1.2f, 0.50f, StdW, StdH));
 
             foreach (var pair in builders)
             {
@@ -187,10 +195,7 @@ namespace RepairTasksEvolved.Minigames
                 throw new InvalidOperationException($"No minigames registered for category {category}.");
             }
 
-            if (candidates.Count == 1)
-            {
-                return candidates[0];
-            }
+            if (candidates.Count == 1) return candidates[0];
 
             float conditionFraction = (item != null && float.IsFinite(item.MaxCondition) && item.MaxCondition > 0f && float.IsFinite(item.Condition))
                 ? Math.Clamp(item.Condition / item.MaxCondition, 0f, 1f)
@@ -202,20 +207,14 @@ namespace RepairTasksEvolved.Minigames
                 totalWeight += ComputeSelectionWeight(candidates[i], conditionFraction);
             }
 
-            if (totalWeight <= 0f)
-            {
-                return candidates[0];
-            }
+            if (totalWeight <= 0f) return candidates[0];
 
             double roll = rng.NextDouble() * totalWeight;
             float cumulative = 0f;
             for (int i = 0; i < candidates.Count; i++)
             {
                 cumulative += ComputeSelectionWeight(candidates[i], conditionFraction);
-                if (roll <= cumulative)
-                {
-                    return candidates[i];
-                }
+                if (roll <= cumulative) return candidates[i];
             }
 
             return candidates[candidates.Count - 1];

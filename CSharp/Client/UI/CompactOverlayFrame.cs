@@ -165,6 +165,7 @@ namespace RepairTasksEvolved.Client.UI
 
             _rootFrame = new GUIFrame(new RectTransform(size, GUI.Canvas, Anchor.Center), style: "ItemUI")
             {
+                Color = Color.White,
                 CanBeFocused = false
             };
 
@@ -210,11 +211,11 @@ namespace RepairTasksEvolved.Client.UI
                 {
                     AbsoluteOffset = new Point(0, canvasTop)
                 },
-                style: "InnerFrame")
+                style: null)
             {
-                Color = new Color(12, 16, 20, 225),
-                OutlineColor = MinigameRenderHelpers.BorderSteel,
-                OutlineThickness = Math.Max(1, (int)MathF.Round(uiScale * 0.85f)),
+                Color = Color.Transparent,
+                OutlineColor = Color.Transparent,
+                OutlineThickness = 0,
                 CanBeFocused = false
             };
 
@@ -240,10 +241,7 @@ namespace RepairTasksEvolved.Client.UI
 
         public void Dispose()
         {
-            if (_disposed)
-            {
-                return;
-            }
+            if (_disposed) return;
 
             _disposed = true;
             SetOverlayCursorHidden(false);
@@ -307,7 +305,7 @@ namespace RepairTasksEvolved.Client.UI
 
             int titleBandHeight = (int)MathF.Round(24f * uiScale);
             canvasTop = topBarHeight + titleBandHeight;
-            footerHeight = (int)MathF.Round(22f * uiScale);
+            footerHeight = (int)MathF.Round(25f * uiScale);
             sidePad = (int)MathF.Round(12f * uiScale);
         }
 
@@ -321,10 +319,7 @@ namespace RepairTasksEvolved.Client.UI
 
         private static bool IsPrimaryMouseDown()
         {
-            if (GameMain.Instance != null && !GameMain.Instance.IsActive)
-            {
-                return false;
-            }
+            if (GameMain.Instance != null && !GameMain.Instance.IsActive) return false;
 
             return PlayerInput.PrimaryMouseButtonDown() ||
                    Mouse.GetState().LeftButton == ButtonState.Pressed;
@@ -332,10 +327,7 @@ namespace RepairTasksEvolved.Client.UI
 
         private static bool IsSecondaryMouseDown()
         {
-            if (GameMain.Instance != null && !GameMain.Instance.IsActive)
-            {
-                return false;
-            }
+            if (GameMain.Instance != null && !GameMain.Instance.IsActive) return false;
 
             return PlayerInput.SecondaryMouseButtonDown() ||
                    Mouse.GetState().RightButton == ButtonState.Pressed;
@@ -344,10 +336,7 @@ namespace RepairTasksEvolved.Client.UI
         private static void EnsureVanillaContextTextsResolved()
         {
             LanguageIdentifier currentLang = GameSettings.CurrentConfig.Language;
-            if (_resolvedLanguage == currentLang && _resolvedLanguage != LanguageIdentifier.None)
-            {
-                return;
-            }
+            if (_resolvedLanguage == currentLang && _resolvedLanguage != LanguageIdentifier.None) return;
             _resolvedLanguage = currentLang;
 
             _resolvedResetText = TryGetDirectText("item.resetuiposition", "resetuiposition", "resetposition") ?? "Reset position";
@@ -387,16 +376,10 @@ namespace RepairTasksEvolved.Client.UI
 
         private void CloseActiveContextMenu()
         {
-            if (!_contextMenuOpenedBySelf)
-            {
-                return;
-            }
+            if (!_contextMenuOpenedBySelf) return;
 
             _contextMenuOpenedBySelf = false;
-            if (GUIContextMenu.CurrentContextMenu == null)
-            {
-                return;
-            }
+            if (GUIContextMenu.CurrentContextMenu == null) return;
 
             try
             {
@@ -448,10 +431,7 @@ namespace RepairTasksEvolved.Client.UI
 
         public void Update(float deltaTime)
         {
-            if (_disposed || ResolvedOutcome.HasValue)
-            {
-                return;
-            }
+            if (_disposed || ResolvedOutcome.HasValue) return;
 
             GUI.PreventPauseMenuToggle = true;
 
@@ -485,7 +465,7 @@ namespace RepairTasksEvolved.Client.UI
                 _canvasHolder.RectTransform.NonScaledSize = new Point(
                     Math.Max(80, size.X - sidePad * 2),
                     Math.Max(80, size.Y - canvasTop - footerHeight));
-                _canvasHolder.OutlineThickness = Math.Max(1, (int)MathF.Round(uiScale * 0.85f));
+                _canvasHolder.OutlineThickness = 0;
             }
 
             GUIContextMenu? activeMenu = GUIContextMenu.CurrentContextMenu;
@@ -528,94 +508,100 @@ namespace RepairTasksEvolved.Client.UI
             }
 
             Rectangle canvasRect = GetCanvasRect();
+            RepairMinigameBase? minigameBase = _minigame as RepairMinigameBase;
+            bool inOutcomeTransition = minigameBase?.ActiveTransitionOutcome.HasValue == true;
 
-            bool rightDown = IsSecondaryMouseDown();
-            if (rightDown && !_wasRightDown)
+            if (!inOutcomeTransition)
             {
-                _wasRightDown = true;
-                if (activeMenu != null)
+                bool rightDown = IsSecondaryMouseDown();
+                if (rightDown && !_wasRightDown)
                 {
-                    CloseActiveContextMenu();
+                    _wasRightDown = true;
+                    if (activeMenu != null)
+                    {
+                        CloseActiveContextMenu();
+                    }
+                    else if (_minigame.ShouldCloseOnRightClick(_rootFrame.Rect, canvasRect, mousePos))
+                    {
+                        SetOutcome(RepairSessionOutcome.Cancelled);
+                        return;
+                    }
+                    else if (!_dragHandle.Rect.Contains(mousePt) &&
+                             !_settingsButton.Rect.Contains(mousePt) &&
+                             canvasRect.Contains(mousePt))
+                    {
+                        _isRightMouseForwarded = true;
+                        _minigame.OnMouseDown(MinigameMouseButton.Right, mousePos, canvasRect);
+                    }
                 }
-                else if (_minigame.ShouldCloseOnRightClick(_rootFrame.Rect, canvasRect, mousePos))
+                else if (!rightDown && _wasRightDown)
                 {
-                    SetOutcome(RepairSessionOutcome.Cancelled);
-                    return;
+                    if (_isRightMouseForwarded)
+                    {
+                        _isRightMouseForwarded = false;
+                        Vector2 clampedPos = new Vector2(
+                            Math.Clamp(mousePos.X, canvasRect.Left, canvasRect.Right),
+                            Math.Clamp(mousePos.Y, canvasRect.Top, canvasRect.Bottom));
+                        _minigame.OnMouseUp(MinigameMouseButton.Right, clampedPos, canvasRect);
+                    }
                 }
-                else if (!_dragHandle.Rect.Contains(mousePt) &&
-                         !_settingsButton.Rect.Contains(mousePt) &&
-                         canvasRect.Contains(mousePt))
-                {
-                    _isRightMouseForwarded = true;
-                    _minigame.OnMouseDown(MinigameMouseButton.Right, mousePos, canvasRect);
-                }
-            }
-            else if (!rightDown && _wasRightDown)
-            {
-                if (_isRightMouseForwarded)
-                {
-                    _isRightMouseForwarded = false;
-                    Vector2 clampedPos = new Vector2(
-                        Math.Clamp(mousePos.X, canvasRect.Left, canvasRect.Right),
-                        Math.Clamp(mousePos.Y, canvasRect.Top, canvasRect.Bottom));
-                    _minigame.OnMouseUp(MinigameMouseButton.Right, clampedPos, canvasRect);
-                }
-            }
-            _wasRightDown = rightDown;
+                _wasRightDown = rightDown;
 
-            bool escDown = windowActive && !textInputFocused && PlayerInput.KeyDown(Keys.Escape);
-            if (escDown && !_wasEscapeDown)
-            {
-                _wasEscapeDown = true;
-                if (activeMenu != null)
+                bool escDown = windowActive && !textInputFocused && PlayerInput.KeyDown(Keys.Escape);
+                if (escDown && !_wasEscapeDown)
                 {
-                    CloseActiveContextMenu();
+                    _wasEscapeDown = true;
+                    if (activeMenu != null)
+                    {
+                        CloseActiveContextMenu();
+                    }
+                    else
+                    {
+                        SetOutcome(RepairSessionOutcome.Cancelled);
+                        return;
+                    }
                 }
-                else
-                {
-                    SetOutcome(RepairSessionOutcome.Cancelled);
-                    return;
-                }
-            }
-            _wasEscapeDown = escDown;
+                _wasEscapeDown = escDown;
 
-            bool leftDown = IsPrimaryMouseDown();
-            if (leftDown && !_wasLeftDown)
-            {
-                if (activeMenu == null &&
-                    !_dragHandle.Rect.Contains(mousePt) &&
-                    !_settingsButton.Rect.Contains(mousePt) &&
-                    canvasRect.Contains(mousePt))
+                bool leftDown = IsPrimaryMouseDown();
+                if (leftDown && !_wasLeftDown)
                 {
-                    _isLeftMouseForwarded = true;
-                    _minigame.OnMouseDown(MinigameMouseButton.Left, mousePos, canvasRect);
+                    if (activeMenu == null &&
+                        !_dragHandle.Rect.Contains(mousePt) &&
+                        !_settingsButton.Rect.Contains(mousePt) &&
+                        canvasRect.Contains(mousePt))
+                    {
+                        _isLeftMouseForwarded = true;
+                        _minigame.OnMouseDown(MinigameMouseButton.Left, mousePos, canvasRect);
+                    }
                 }
-            }
-            else if (!leftDown && _wasLeftDown)
-            {
-                if (_isLeftMouseForwarded)
+                else if (!leftDown && _wasLeftDown)
                 {
-                    _isLeftMouseForwarded = false;
-                    Vector2 clampedPos = new Vector2(
-                        Math.Clamp(mousePos.X, canvasRect.Left, canvasRect.Right),
-                        Math.Clamp(mousePos.Y, canvasRect.Top, canvasRect.Bottom));
-                    _minigame.OnMouseUp(MinigameMouseButton.Left, clampedPos, canvasRect);
+                    if (_isLeftMouseForwarded)
+                    {
+                        _isLeftMouseForwarded = false;
+                        Vector2 clampedPos = new Vector2(
+                            Math.Clamp(mousePos.X, canvasRect.Left, canvasRect.Right),
+                            Math.Clamp(mousePos.Y, canvasRect.Top, canvasRect.Bottom));
+                        _minigame.OnMouseUp(MinigameMouseButton.Left, clampedPos, canvasRect);
+                    }
                 }
-            }
-            _wasLeftDown = leftDown;
+                _wasLeftDown = leftDown;
 
-            int scrollDelta = windowActive ? PlayerInput.ScrollWheelSpeed : 0;
-            if (scrollDelta != 0 && activeMenu == null && _rootFrame.Rect.Contains(mousePt))
-            {
-                _minigame.OnMouseScroll(scrollDelta, mousePos, canvasRect);
-            }
+                int scrollDelta = windowActive ? PlayerInput.ScrollWheelSpeed : 0;
+                if (scrollDelta != 0 && activeMenu == null && _rootFrame.Rect.Contains(mousePt))
+                {
+                    _minigame.OnMouseScroll(scrollDelta, mousePos, canvasRect);
+                }
 
-            if (windowActive && !textInputFocused && activeMenu == null)
-            {
-                DispatchActionKeys();
+                if (windowActive && !textInputFocused && activeMenu == null)
+                {
+                    DispatchActionKeys();
+                }
             }
 
             _minigame.Update(deltaTime, canvasRect, mousePos);
+            minigameBase?.TickOutcomeTransition(deltaTime);
 
             if (!string.IsNullOrEmpty(_minigame.StatusReadout))
             {
@@ -654,10 +640,7 @@ namespace RepairTasksEvolved.Client.UI
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            if (_disposed)
-            {
-                return;
-            }
+            if (_disposed) return;
 
             _rootFrame.DrawManually(spriteBatch);
 
@@ -667,6 +650,11 @@ namespace RepairTasksEvolved.Client.UI
             Rectangle canvasRect = GetCanvasRect();
             Vector2 mousePos = PlayerInput.MousePosition;
             _minigame.Draw(spriteBatch, canvasRect, mousePos);
+
+            if (_minigame is RepairMinigameBase mgBase && mgBase.OverlayFeedbackOutcome.HasValue)
+            {
+                DrawOutcomeTransitionOverlay(spriteBatch, canvasRect, mgBase.OverlayFeedbackOutcome.Value, mgBase.OverlayFeedbackProgress);
+            }
 
             GUIContextMenu? activeMenu = GUIContextMenu.CurrentContextMenu;
             bool hasContextMenu = activeMenu != null;
@@ -692,6 +680,115 @@ namespace RepairTasksEvolved.Client.UI
             {
                 GUI.DrawCursor(spriteBatch);
             }
+        }
+
+        private void DrawOutcomeTransitionOverlay(SpriteBatch sb, Rectangle canvasRect, RepairSessionOutcome outcome, float progress)
+        {
+            float p = Math.Clamp(progress, 0f, 1f);
+            float u = 1f - p;
+            float ease = UiGeometry.EaseOutCubic(p);
+            int cornerLen = Math.Max(12, (int)MathF.Round(18f * EffectiveScale));
+            int thickness = Math.Max(2, (int)MathF.Round(2f * EffectiveScale));
+
+            if (outcome == RepairSessionOutcome.Success)
+            {
+                float flashPulse = MathF.Sin(Math.Clamp(p * 1.4f, 0f, 1f) * MathF.PI);
+                float settleFade = p > 0.82f ? Math.Clamp((1f - p) / 0.18f, 0f, 1f) : 1f;
+                Color green = VanillaUiTheme.NominalGreen;
+
+                // 1. Pulso sutil de iluminação + moldura travada em verde nominal.
+                GUI.DrawRectangle(sb, canvasRect, green * (0.12f * flashPulse), isFilled: true);
+                GUI.DrawRectangle(sb, canvasRect, green * (0.72f * (0.45f + 0.55f * u)), isFilled: false, thickness: thickness);
+
+                // 2. Varredura luminosa dupla (diagnóstico concluído).
+                int scanY = canvasRect.Y + (int)MathF.Round(canvasRect.Height * ease);
+                int scanH = Math.Max(2, (int)MathF.Round(3f * EffectiveScale));
+                int trailH = Math.Max(8, (int)MathF.Round(22f * EffectiveScale));
+                int clampedScanY = Math.Clamp(scanY, canvasRect.Y + 2, canvasRect.Bottom - scanH - 2);
+                int trailTop = Math.Max(canvasRect.Y + 2, clampedScanY - trailH);
+                if (clampedScanY > trailTop)
+                {
+                    GUI.DrawRectangle(sb, new Rectangle(canvasRect.X + 2, trailTop, Math.Max(4, canvasRect.Width - 4), clampedScanY - trailTop), green * (0.14f * u), isFilled: true);
+                }
+                GUI.DrawRectangle(sb, new Rectangle(canvasRect.X + 2, clampedScanY, Math.Max(4, canvasRect.Width - 4), scanH), green * (0.75f * u), isFilled: true);
+
+                // 3. Cantoneiras mecânicas deslizando para travar nos 4 cantos.
+                int insetSlide = (int)MathF.Round((1f - UiGeometry.EaseOutCubic(Math.Clamp(p * 2.6f, 0f, 1f))) * 8f * EffectiveScale);
+                var lockRect = new Rectangle(
+                    canvasRect.X + insetSlide,
+                    canvasRect.Y + insetSlide,
+                    Math.Max(16, canvasRect.Width - insetSlide * 2),
+                    Math.Max(16, canvasRect.Height - insetSlide * 2));
+                DrawCornerBrackets(sb, lockRect, cornerLen, thickness, green * (0.92f * settleFade));
+
+                // 4. Selo industrial discreto centralizado (LED verde aceso + texto de confirmação).
+                float bannerAlpha = UiGeometry.EaseOutCubic(Math.Clamp(p * 4.2f, 0f, 1f)) * settleFade;
+                string okLabel = TextManager.Get("rte.ui.outcome.verified").Fallback("REPAIR VERIFIED").Value;
+                DrawOutcomeBanner(sb, canvasRect, okLabel, green, "IndicatorLightGreen", bannerAlpha);
+                return;
+            }
+
+            float strobe = 0.55f + 0.45f * MathF.Sin(p * MathF.PI * 5f);
+            Color red = VanillaUiTheme.CriticalRed;
+            GUI.DrawRectangle(sb, canvasRect, red * (0.16f * u * strobe), isFilled: true);
+            GUI.DrawRectangle(sb, canvasRect, red * (0.78f * (0.35f + 0.65f * strobe) * Math.Max(0.25f, u)), isFilled: false, thickness: thickness);
+            DrawCornerBrackets(sb, canvasRect, cornerLen, thickness, red * (0.92f * strobe));
+
+            float failAlpha = UiGeometry.EaseOutCubic(Math.Clamp(p * 4.5f, 0f, 1f)) * Math.Max(0.35f, u);
+            string failLabel = TextManager.Get("rte.ui.outcome.fault").Fallback("REPAIR FAULT").Value;
+            DrawOutcomeBanner(sb, canvasRect, failLabel, red, "IndicatorLightRed", failAlpha);
+        }
+
+        private void DrawOutcomeBanner(SpriteBatch sb, Rectangle canvasRect, string text, Color accent, string indicatorStyle, float alpha)
+        {
+            if (alpha <= 0.02f || string.IsNullOrEmpty(text)) return;
+
+            int ledSize = Math.Max(12, (int)MathF.Round(15f * EffectiveScale));
+            int gap = Math.Max(5, (int)MathF.Round(6f * EffectiveScale));
+            int padX = Math.Max(10, (int)MathF.Round(12f * EffectiveScale));
+            int padY = Math.Max(5, (int)MathF.Round(6f * EffectiveScale));
+
+            float maxTextW = Math.Max(40f, canvasRect.Width * 0.72f - ledSize - gap);
+            string upper = text.ToUpperInvariant();
+            Vector2 textSz = VanillaUiTheme.MeasureText(upper, UiFontRole.Section, EffectiveScale, maxTextW);
+
+            int boxW = Math.Min(canvasRect.Width - 16, padX * 2 + ledSize + gap + (int)MathF.Ceiling(textSz.X));
+            int boxH = Math.Max(ledSize + padY * 2, (int)MathF.Ceiling(textSz.Y) + padY * 2);
+            var box = new Rectangle(canvasRect.Center.X - boxW / 2, canvasRect.Center.Y - boxH / 2, boxW, boxH);
+
+            GUI.DrawRectangle(sb, box, VanillaUiTheme.PanelSurface * (0.90f * alpha), isFilled: true);
+            GUI.DrawRectangle(sb, box, accent * (0.85f * alpha), isFilled: false, thickness: 1);
+
+            var ledRect = new Rectangle(box.X + padX, box.Center.Y - ledSize / 2, ledSize, ledSize);
+            if (!MinigameRenderHelpers.DrawStyleSpriteFit(sb, indicatorStyle, ledRect, GUIComponent.ComponentState.Selected, Color.White * alpha))
+            {
+                MinigameRenderHelpers.DrawStatusLed(sb, ledRect.Center.ToVector2(), ledSize * 0.35f, accent * alpha, lit: true);
+            }
+
+            VanillaUiTheme.DrawLeftText(
+                sb, upper,
+                new Vector2(ledRect.Right + gap, box.Center.Y - textSz.Y * 0.5f),
+                VanillaUiTheme.TextBright * alpha,
+                UiFontRole.Section, EffectiveScale, maxTextW, shadow: true);
+        }
+
+        private static void DrawCornerBrackets(SpriteBatch sb, Rectangle rect, int len, int thick, Color color)
+        {
+            int l = Math.Min(len, Math.Min(rect.Width / 3, rect.Height / 3));
+            if (l <= 2) return;
+            int t = Math.Max(1, thick);
+            // TL
+            GUI.DrawRectangle(sb, new Rectangle(rect.X, rect.Y, l, t), color, true);
+            GUI.DrawRectangle(sb, new Rectangle(rect.X, rect.Y, t, l), color, true);
+            // TR
+            GUI.DrawRectangle(sb, new Rectangle(rect.Right - l, rect.Y, l, t), color, true);
+            GUI.DrawRectangle(sb, new Rectangle(rect.Right - t, rect.Y, t, l), color, true);
+            // BL
+            GUI.DrawRectangle(sb, new Rectangle(rect.X, rect.Bottom - t, l, t), color, true);
+            GUI.DrawRectangle(sb, new Rectangle(rect.X, rect.Bottom - l, t, l), color, true);
+            // BR
+            GUI.DrawRectangle(sb, new Rectangle(rect.Right - l, rect.Bottom - t, l, t), color, true);
+            GUI.DrawRectangle(sb, new Rectangle(rect.Right - t, rect.Bottom - l, t, l), color, true);
         }
 
         internal static GUIFont? SelectNativeFontForHeight(float desiredPixelHeight, out float drawScale)
@@ -728,10 +825,7 @@ namespace RepairTasksEvolved.Client.UI
 
         internal static float GetCachedFontLineHeight(GUIFont font)
         {
-            if (FontLineHeightCache.TryGetValue(font, out float cached))
-            {
-                return cached;
-            }
+            if (FontLineHeightCache.TryGetValue(font, out float cached)) return cached;
 
             float height = font.MeasureString("Ag").Y;
             if (height > 1f)
@@ -883,11 +977,12 @@ namespace RepairTasksEvolved.Client.UI
             GUIFont? baseSmall = GUIStyle.SmallFont ?? GUIStyle.Font;
             if (baseSmall != null)
             {
-                float desiredFooterHeight = GetCachedFontLineHeight(baseSmall) * (0.74f * EffectiveScale);
+                float desiredFooterHeight = GetCachedFontLineHeight(baseSmall) * (0.68f * EffectiveScale);
                 GUIFont? footerFont = SelectNativeFontForHeight(desiredFooterHeight, out float footerScale);
 
                 if (footerFont != null)
                 {
+                    float hintScale = footerScale * 0.92f;
                     bool footerFontChanged = !ReferenceEquals(_cachedFooterFont, footerFont) ||
                                              MathF.Abs(_cachedFooterScale - footerScale) > 0.001f;
                     if (footerFontChanged)
@@ -896,25 +991,29 @@ namespace RepairTasksEvolved.Client.UI
                         _cachedFooterScale = footerScale;
                         _cachedHintSize = string.IsNullOrEmpty(_cancelHintText)
                             ? Vector2.Zero
-                            : footerFont.MeasureString(_cancelHintText) * footerScale;
+                            : footerFont.MeasureString(_cancelHintText) * hintScale;
                         _cachedStatusMeasuredText = null;
                     }
 
-                    float footerCenterY = (canvasRect.Bottom + rootRect.Bottom) * 0.5f - 1f;
-                    float sidePad = rootRect.Width * 0.045f;
+                    // Alinha ambos os textos exatamente às bordas laterais do canvas e com respiro inferior limpo.
+                    float footerBottomSafe = rootRect.Bottom - MathF.Round(3f * EffectiveScale);
+                    float footerCenterY = (canvasRect.Bottom + footerBottomSafe) * 0.5f;
+                    float leftX = canvasRect.Left + MathF.Round(2f * EffectiveScale);
+                    float rightX = canvasRect.Right - MathF.Round(2f * EffectiveScale);
 
                     float hintWidth = _cachedHintSize.X;
                     if (!string.IsNullOrEmpty(_cancelHintText))
                     {
                         Vector2 hPos = new Vector2(
-                            MathF.Round(rootRect.Right - sidePad - _cachedHintSize.X),
+                            MathF.Round(rightX - _cachedHintSize.X),
                             MathF.Round(footerCenterY - _cachedHintSize.Y * 0.5f));
-                        footerFont.DrawString(sb, _cancelHintText, hPos, MinigameRenderHelpers.TextPrimary, 0f, Vector2.Zero, footerScale, SpriteEffects.None, 0f);
+                        footerFont.DrawString(sb, _cancelHintText, hPos + TextShadowOffset, Color.Black * 0.65f, 0f, Vector2.Zero, hintScale, SpriteEffects.None, 0f);
+                        footerFont.DrawString(sb, _cancelHintText, hPos, VanillaUiTheme.TextDim, 0f, Vector2.Zero, hintScale, SpriteEffects.None, 0f);
                     }
 
                     if (!string.IsNullOrEmpty(_statusText))
                     {
-                        float maxStatusW = Math.Max(40f, rootRect.Width - sidePad * 2f - hintWidth - 10f * EffectiveScale);
+                        float maxStatusW = Math.Max(40f, (rightX - leftX) - hintWidth - 12f * EffectiveScale);
                         if (!string.Equals(_cachedStatusMeasuredText, _statusText, StringComparison.Ordinal) ||
                             MathF.Abs(_cachedStatusMaxW - maxStatusW) > 0.5f)
                         {
@@ -932,9 +1031,10 @@ namespace RepairTasksEvolved.Client.UI
                         }
 
                         Vector2 sPos = new Vector2(
-                            MathF.Round(rootRect.X + sidePad),
+                            MathF.Round(leftX),
                             MathF.Round(footerCenterY - _cachedStatusSize.Y * 0.5f));
-                        footerFont.DrawString(sb, _statusText, sPos, MinigameRenderHelpers.CyanTelemetry, 0f, Vector2.Zero, _cachedStatusScale, SpriteEffects.None, 0f);
+                        footerFont.DrawString(sb, _statusText, sPos + TextShadowOffset, Color.Black * 0.65f, 0f, Vector2.Zero, _cachedStatusScale, SpriteEffects.None, 0f);
+                        footerFont.DrawString(sb, _statusText, sPos, VanillaUiTheme.TextNormal, 0f, Vector2.Zero, _cachedStatusScale, SpriteEffects.None, 0f);
                     }
                 }
             }
@@ -986,9 +1086,7 @@ namespace RepairTasksEvolved.Client.UI
             float scale = EffectiveScale;
             float baseW = Math.Max(260f, _descriptor.OverlayWidth) + 52f;
             float baseH = Math.Max(220f, _descriptor.OverlayHeight) + 54f;
-            return new Point(
-                (int)MathF.Round(baseW * scale),
-                (int)MathF.Round(baseH * scale));
+            return new Point((int)MathF.Round(baseW * scale), (int)MathF.Round(baseH * scale));
         }
 
         private void DispatchActionKeys()

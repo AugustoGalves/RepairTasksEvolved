@@ -32,10 +32,7 @@ namespace RepairTasksEvolved.Core
 
             bool Matches(string[] tokens)
             {
-                if (ContainsAnyToken(id, tokens))
-                {
-                    return true;
-                }
+                if (ContainsAnyToken(id, tokens)) return true;
 
                 tags ??= item.GetTags();
                 return TagsContainAnyToken(tags, tokens);
@@ -60,10 +57,7 @@ namespace RepairTasksEvolved.Core
             }
 
             // 4. Engine
-            if (item.GetComponent<Engine>() != null || Matches(EngineTokens))
-            {
-                return EquipmentCategory.Engine;
-            }
+            if (item.GetComponent<Engine>() != null || Matches(EngineTokens)) return EquipmentCategory.Engine;
 
             // 5. Oxygen Generator
             if (item.GetComponent<OxygenGenerator>() != null || Matches(OxygenGeneratorTokens))
@@ -101,17 +95,11 @@ namespace RepairTasksEvolved.Core
 
         private static bool ContainsAnyToken(string source, string[] tokens)
         {
-            if (string.IsNullOrEmpty(source))
-            {
-                return false;
-            }
+            if (string.IsNullOrEmpty(source)) return false;
 
             for (int i = 0; i < tokens.Length; i++)
             {
-                if (source.IndexOf(tokens[i], StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    return true;
-                }
+                if (source.IndexOf(tokens[i], StringComparison.OrdinalIgnoreCase) >= 0) return true;
             }
 
             return false;
@@ -119,18 +107,12 @@ namespace RepairTasksEvolved.Core
 
         private static bool TagsContainAnyToken(IEnumerable<Identifier>? tags, string[] tokens)
         {
-            if (tags == null)
-            {
-                return false;
-            }
+            if (tags == null) return false;
 
             foreach (Identifier tag in tags)
             {
                 string tagValue = tag.Value;
-                if (ContainsAnyToken(tagValue, tokens))
-                {
-                    return true;
-                }
+                if (ContainsAnyToken(tagValue, tokens)) return true;
             }
 
             return false;

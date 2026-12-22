@@ -21,10 +21,7 @@ namespace RepairTasksEvolved.Core
 
         public static string NormalizeRelativePath(string relativePath)
         {
-            if (string.IsNullOrWhiteSpace(relativePath))
-            {
-                return string.Empty;
-            }
+            if (string.IsNullOrWhiteSpace(relativePath)) return string.Empty;
 
             return relativePath.Trim().Replace('\\', '/').TrimStart('/');
         }
@@ -32,10 +29,7 @@ namespace RepairTasksEvolved.Core
         public static string ResolveFullPath(string relativePath)
         {
             string normalized = NormalizeRelativePath(relativePath);
-            if (string.IsNullOrEmpty(normalized))
-            {
-                return string.Empty;
-            }
+            if (string.IsNullOrEmpty(normalized)) return string.Empty;
 
             string[] segments = normalized.Split('/', StringSplitOptions.RemoveEmptyEntries);
             string fullPath = PluginEntry.GetModRootDirectory();

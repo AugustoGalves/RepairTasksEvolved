@@ -1,7 +1,6 @@
 #if CLIENT
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using Barotrauma;
 using Microsoft.Xna.Framework;
@@ -12,19 +11,15 @@ using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 {
-    public sealed class LargePumpCleanFilterMinigame : RepairMinigameBase, IDisposable
+    public sealed partial class LargePumpCleanFilterMinigame : RepairMinigameBase, IDisposable
     {
         private const float TargetCleanRatio = ModBalanceConfig.Minigames.LargePumpFilter.TargetCleanRatio;
         private const int WorkingTextureSize = 512;
         private const int MaxDebrisParticles = 56;
         private const int MaxWaterParticles = 96;
 
-        private const string DeviceButtonStyleName = "DeviceButton";
-        private const string FallbackButtonStyleName = "GUIButton";
-
         // Âncora normalizada da ponta do bico pulverizador em Sprayer.png (superior esquerdo)
         private static readonly Vector2 SprayerNozzleNormalized = new Vector2(0.11f, 0.17f);
-        private static readonly Color VanillaButtonTextDark = new Color(16, 34, 33, 255);
 
         private static bool _templateCached;
         private static Color[]? _cachedCleanPixels;
@@ -83,13 +78,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
         private float _lastProgressLabelScaleBase = -1f;
         private GUIFont? _lastProgressLabelFont;
 
-        private int _cachedFinishBtnW = -1;
-        private int _cachedFinishBtnH = -1;
-        private bool _cachedFinishLabelReady;
-        private float _cachedFinishLabelScale = 0.60f;
-        private float _lastFinishLabelScaleBase = -1f;
-        private GUIFont? _lastFinishLabelFont;
-
         private readonly DebrisParticle[] _debrisParticles = new DebrisParticle[MaxDebrisParticles];
         private readonly WaterParticle[] _waterParticles = new WaterParticle[MaxWaterParticles];
         private int _debrisWriteIdx;
@@ -118,16 +106,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 
         public override bool ShouldHideDefaultCursor(Rectangle canvasRect, Vector2 mousePos)
         {
-            if (canvasRect == Rectangle.Empty)
-            {
-                return false;
-            }
+            if (canvasRect == Rectangle.Empty || _completedTriggered || IsEndingTransition) return false;
 
             EnsureLayout(canvasRect);
-            if (UiGeometry.ContainsPoint(_finishBtnRect, mousePos))
-            {
-                return false;
-            }
+            if (UiGeometry.ContainsPoint(_finishBtnRect, mousePos)) return false;
 
             Texture2D? sprayerTex = GetSprayerTexture();
             return sprayerTex != null &&
@@ -179,10 +161,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             _cachedStatusKey = int.MinValue;
             _cachedProgressLabelKey = int.MinValue;
             _cachedProgressBarW = -1;
-            _cachedFinishBtnW = -1;
-            _cachedFinishBtnH = -1;
             _lastProgressLabelFont = null;
-            _lastFinishLabelFont = null;
 
             float difficulty = MathHelper.Clamp(Context.FinalDifficulty, 0f, 1f);
             _brushRadiusTex = MathHelper.Lerp(
@@ -197,10 +176,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 
         private void EnsureTemplatePixelsLoaded()
         {
-            if (_templateCached && _cachedCleanPixels != null && _cachedDirtyTemplatePixels != null)
-            {
-                return;
-            }
+            if (_templateCached && _cachedCleanPixels != null && _cachedDirtyTemplatePixels != null) return;
 
             string cleanPath = AssetManifest.ResolveFullPath(AssetManifest.BallastTankFilterClean);
             string dirtyPath = AssetManifest.ResolveFullPath(AssetManifest.BallastTankFilterDirty);
@@ -361,10 +337,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 }
             }
 
-            if (maxX < minX || maxY < minY)
-            {
-                return new Rectangle(0, 0, width, height);
-            }
+            if (maxX < minX || maxY < minY) return new Rectangle(0, 0, width, height);
 
             const int pad = 2;
             minX = Math.Max(0, minX - pad);
@@ -440,10 +413,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 if (pixels[y * width + (width - 1)].A < 128) transparentBorderPixels++;
             }
 
-            if (transparentBorderPixels > totalBorderPixels * 0.2f)
-            {
-                return;
-            }
+            if (transparentBorderPixels > totalBorderPixels * 0.2f) return;
 
             int rSum = 0, gSum = 0, bSum = 0, count = 0;
             const int sampleSpan = 3;
@@ -625,21 +595,21 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             UpdateDebrisParticles(dt);
             UpdateWaterParticles(dt);
 
-            if (_completedTriggered)
+            if (_completedTriggered || IsEndingTransition)
             {
                 _hoverFinishBtn = false;
-                _endTimer -= dt;
-                if (_endTimer <= 0f)
+                if (_completedTriggered)
                 {
-                    CompleteSuccess();
+                    _endTimer -= dt;
+                    if (_endTimer <= 0f)
+                    {
+                        CompleteSuccess();
+                    }
                 }
                 return;
             }
 
-            if (_dirtyWorkingTexture == null || canvasRect == Rectangle.Empty)
-            {
-                return;
-            }
+            if (_dirtyWorkingTexture == null || canvasRect == Rectangle.Empty) return;
 
             _hoverFinishBtn = UiGeometry.ContainsPoint(_finishBtnRect, mousePos);
 
@@ -697,10 +667,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_completedTriggered || button != MinigameMouseButton.Left || canvasRect == Rectangle.Empty)
-            {
-                return;
-            }
+            if (_completedTriggered || IsEndingTransition || button != MinigameMouseButton.Left || canvasRect == Rectangle.Empty) return;
 
             EnsureLayout(canvasRect);
             if (UiGeometry.ContainsPoint(_finishBtnRect, mousePos))
@@ -711,23 +678,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
 
         protected override void OnConfirmShortcut()
         {
-            if (_completedTriggered)
-            {
-                return;
-            }
+            if (_completedTriggered || IsEndingTransition) return;
 
             _finishPressTimer = 0.20f;
 
             if (_isReadyToFinish)
             {
-                _completedTriggered = true;
-                _endTimer = 0.35f;
-                Context.Audio.PlayBeepSuccess();
+                TriggerSuccessTransition(0.54f, playAudio: true);
                 UpdateStatusReadout();
             }
             else
             {
-                Context.Audio.PlayDialTick();
+                // Pressionar o botão antes de concluir a limpeza gera falha após curta animação.
+                TriggerFailureTransition(0.46f, playAudio: true);
             }
         }
 
@@ -773,17 +736,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                     {
                         float dx = x - center.X;
                         float distSq = dx * dx + dySq;
-                        if (distSq > rSq)
-                        {
-                            continue;
-                        }
+                        if (distSq > rSq) continue;
 
                         int idx = rowOffset + x;
                         Color current = _dirtyPixels[idx];
-                        if (current.A == 0)
-                        {
-                            continue;
-                        }
+                        if (current.A == 0) continue;
 
                         byte newAlpha;
                         if (distSq <= innerFeatherSq)
@@ -868,536 +825,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             }
 
             _dirtyWorkingTexture.SetData(0, new Rectangle(x, y, width, height), _scratchSubBuffer, 0, pixelCount);
-        }
-
-        public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
-        {
-            if (_cleanTexture == null || _dirtyWorkingTexture == null || canvasRect == Rectangle.Empty)
-            {
-                return;
-            }
-
-            EnsureLayout(canvasRect);
-            Rectangle filterRect = GetFilterScreenRect();
-
-            sb.Draw(_cleanTexture, filterRect, Color.White);
-            sb.Draw(_dirtyWorkingTexture, filterRect, Color.White);
-
-            DrawDebrisParticles(sb);
-            DrawWaterParticles(sb);
-
-            bool overFinish = UiGeometry.ContainsPoint(_finishBtnRect, mousePos);
-            bool active = !_isReadyToFinish && IsPrimaryMouseDown() && !overFinish;
-            bool insideCanvas = UiGeometry.ContainsPoint(canvasRect, mousePos) && !overFinish;
-
-            if (!_isReadyToFinish && UiGeometry.ContainsPoint(filterRect, mousePos) && !overFinish)
-            {
-                float screenRadius = _brushRadiusTex * ((float)filterRect.Width / WorkingTextureSize);
-                Color ringColor = active
-                    ? MinigameRenderHelpers.CyanTelemetry * 0.72f
-                    : MinigameRenderHelpers.CyanTelemetry * 0.45f;
-                MinigameRenderHelpers.DrawCircleOutline(sb, mousePos, screenRadius, ringColor, segments: 32, width: 2);
-            }
-
-            DrawCleanProgressBarAndButton(sb);
-
-            if (insideCanvas)
-            {
-                if (active)
-                {
-                    DrawWaterJetCone(sb, GetSprayerNozzleScreenPos(mousePos, isSpraying: true), mousePos);
-                }
-
-                Texture2D? sprayerTex = GetSprayerTexture();
-                if (sprayerTex != null && !sprayerTex.IsDisposed)
-                {
-                    DrawSprayerCursor(sb, sprayerTex, mousePos, active);
-                }
-            }
-        }
-
-        private Vector2 GetSprayerNozzleScreenPos(Vector2 mousePos, bool isSpraying)
-        {
-            Vector2 baseOffset = new Vector2(S(13f), S(5f));
-            if (isSpraying)
-            {
-                float pulse = MathF.Sin(_sprayAnimPhase) * S(0.6f);
-                return mousePos + baseOffset + new Vector2(S(1.1f) + pulse, S(1.1f));
-            }
-            return mousePos + baseOffset;
-        }
-
-        private void DrawSprayerCursor(SpriteBatch sb, Texture2D tex, Vector2 mousePos, bool isSpraying)
-        {
-            Vector2 nozzleScreenPos = GetSprayerNozzleScreenPos(mousePos, isSpraying);
-
-            float targetHeight = S(54f);
-            float spriteScale = targetHeight / Math.Max(1, tex.Height);
-            Vector2 origin = new Vector2(
-                tex.Width * SprayerNozzleNormalized.X,
-                tex.Height * SprayerNozzleNormalized.Y);
-
-            float rotation = isSpraying ? -0.085f : 0f;
-
-            sb.Draw(
-                tex,
-                nozzleScreenPos + new Vector2(S(2.5f), S(3f)),
-                null,
-                Color.Black * 0.35f,
-                rotation,
-                origin,
-                spriteScale,
-                SpriteEffects.None,
-                0f);
-
-            sb.Draw(
-                tex,
-                nozzleScreenPos,
-                null,
-                Color.White,
-                rotation,
-                origin,
-                spriteScale,
-                SpriteEffects.None,
-                0f);
-        }
-
-        private void DrawWaterJetCone(SpriteBatch sb, Vector2 nozzlePos, Vector2 impactPos)
-        {
-            Vector2 dir = impactPos - nozzlePos;
-            float dist = dir.Length();
-            if (dist < 2f) return;
-
-            dir /= dist;
-            Vector2 perp = new Vector2(-dir.Y, dir.X);
-
-            float spreadHalf = S(7.5f) + MathF.Sin(_sprayAnimPhase * 1.4f) * S(1.2f);
-            Color coreColor = new Color(220, 246, 255, 165);
-            Color mistColor = new Color(155, 225, 252, 95);
-
-            GUI.DrawLine(sb, nozzlePos, impactPos, coreColor, Math.Max(2, Si(2.4f)));
-            GUI.DrawLine(sb, nozzlePos + perp * S(1.2f), impactPos + perp * spreadHalf, mistColor, Math.Max(1, Si(1.6f)));
-            GUI.DrawLine(sb, nozzlePos - perp * S(1.2f), impactPos - perp * spreadHalf, mistColor, Math.Max(1, Si(1.6f)));
-        }
-
-        private void DrawCleanProgressBarAndButton(SpriteBatch sb)
-        {
-            float normalizedFill = _isReadyToFinish
-                ? 1f
-                : MathHelper.Clamp(_currentProgress / TargetCleanRatio, 0f, 1f);
-
-            Color fillColor = _isReadyToFinish
-                ? GUIStyle.Green
-                : Color.Lerp(GUIStyle.Orange, GUIStyle.Green, normalizedFill);
-
-            MinigameRenderHelpers.DrawDeviceProgressBar(sb, _progressBarRect, normalizedFill, fillColor);
-
-            int pctDisplay = _isReadyToFinish ? 100 : (int)MathF.Floor(_currentProgress * 100f);
-            int targetPct = (int)MathF.Round(TargetCleanRatio * 100f);
-            int progressKey = _isReadyToFinish ? -1 : ((pctDisplay << 8) | targetPct);
-            GUIFont? refFont = GUIStyle.SmallFont ?? GUIStyle.Font;
-            float scale = Scale;
-
-            bool progressTextChanged = _cachedProgressLabelKey != progressKey;
-            if (progressTextChanged)
-            {
-                _cachedProgressLabelKey = progressKey;
-                _cachedProgressLabel = _isReadyToFinish
-                    ? _txtReady
-                    : FormatProgress(pctDisplay, targetPct);
-            }
-
-            if (progressTextChanged ||
-                _cachedProgressBarW != _progressBarRect.Width ||
-                MathF.Abs(_lastProgressLabelScaleBase - scale) >= 0.0001f ||
-                !ReferenceEquals(_lastProgressLabelFont, refFont))
-            {
-                _cachedProgressBarW = _progressBarRect.Width;
-                _lastProgressLabelScaleBase = scale;
-                _lastProgressLabelFont = refFont;
-                _cachedProgressLabelScale = ComputeFittedScale(
-                    refFont,
-                    _cachedProgressLabel,
-                    Math.Max(20f, _progressBarRect.Width - Si(18)),
-                    0.62f * scale,
-                    0.42f * scale);
-            }
-
-            DrawCrispCenteredText(sb, _cachedProgressLabel, _progressBarRect.Center.ToVector2(), GUIStyle.TextColorBright, _cachedProgressLabelScale, shadow: true);
-
-            // Botão vanilla DeviceButton ao lado da barra para confirmar a conclusão
-            GUIComponent.ComponentState btnState = _finishPressTimer > 0f
-                ? GUIComponent.ComponentState.Pressed
-                : (_isReadyToFinish && _hoverFinishBtn ? GUIComponent.ComponentState.Hover : GUIComponent.ComponentState.None);
-
-            GUIComponentStyle? deviceStyle = MinigameRenderHelpers.GetStyle(DeviceButtonStyleName);
-            string btnStyleName = deviceStyle != null ? DeviceButtonStyleName : FallbackButtonStyleName;
-            GUIComponentStyle? btnStyle = deviceStyle ?? MinigameRenderHelpers.GetStyle(FallbackButtonStyleName);
-            Color baseBtnCol = btnStyle != null ? MinigameRenderHelpers.GetStateColor(btnStyle, btnState) : Color.White;
-
-            if (_isReadyToFinish)
-            {
-                float pulseSlow = 0.55f + 0.45f * MathF.Sin(_elapsed * 5.8f);
-                baseBtnCol = Color.Lerp(baseBtnCol, GUIStyle.Green, 0.24f + 0.14f * pulseSlow);
-            }
-            else
-            {
-                baseBtnCol *= 0.55f;
-            }
-
-            if (!MinigameRenderHelpers.DrawComponentStyle(sb, btnStyleName, _finishBtnRect, btnState, baseBtnCol))
-            {
-                GUI.DrawRectangle(sb, _finishBtnRect, baseBtnCol, isFilled: true);
-                GUI.DrawRectangle(sb, _finishBtnRect, MinigameRenderHelpers.BorderSteel, isFilled: false);
-            }
-
-            string finishLabel = _isReadyToFinish ? _txtFinishOk : _txtFinish;
-            if (_cachedFinishLabelReady != _isReadyToFinish ||
-                _cachedFinishBtnW != _finishBtnRect.Width ||
-                _cachedFinishBtnH != _finishBtnRect.Height ||
-                MathF.Abs(_lastFinishLabelScaleBase - scale) >= 0.0001f ||
-                !ReferenceEquals(_lastFinishLabelFont, refFont))
-            {
-                _cachedFinishLabelReady = _isReadyToFinish;
-                _cachedFinishBtnW = _finishBtnRect.Width;
-                _cachedFinishBtnH = _finishBtnRect.Height;
-                _lastFinishLabelScaleBase = scale;
-                _lastFinishLabelFont = refFont;
-                _cachedFinishLabelScale = ComputeFittedScale(
-                    refFont,
-                    finishLabel,
-                    Math.Max(20f, _finishBtnRect.Width - Si(10)),
-                    Math.Clamp(_finishBtnRect.Height / 40f, 0.56f, 0.74f),
-                    0.42f * scale);
-            }
-
-            Color textCol = _isReadyToFinish ? VanillaButtonTextDark : VanillaButtonTextDark * 0.60f;
-            DrawCrispCenteredText(sb, finishLabel, _finishBtnRect.Center.ToVector2(), textCol, _cachedFinishLabelScale, shadow: false);
-        }
-
-        private string FormatProgress(int pctDisplay, int targetPct)
-        {
-            if (_progressFormatInvalid)
-            {
-                return Tf("rte.ui.lpump_flt.progress", "CLEAN: {0}% / {1}%", pctDisplay, targetPct);
-            }
-
-            try
-            {
-                return string.Format(CultureInfo.InvariantCulture, _txtProgressPattern, pctDisplay, targetPct);
-            }
-            catch (FormatException ex)
-            {
-                _progressFormatInvalid = true;
-                ModLog.Warn($"Invalid format string for 'rte.ui.lpump_flt.progress' ('{_txtProgressPattern}'): {ex.Message}");
-                return Tf("rte.ui.lpump_flt.progress", "CLEAN: {0}% / {1}%", pctDisplay, targetPct);
-            }
-        }
-
-        private static float ComputeFittedScale(GUIFont? refFont, string text, float maxWidth, float desiredScale, float minScale)
-        {
-            if (string.IsNullOrEmpty(text) || maxWidth <= 8f || refFont == null) return desiredScale;
-
-            float widthAtDesired = refFont.MeasureString(text).X * desiredScale;
-            if (widthAtDesired <= maxWidth || widthAtDesired <= 1f) return desiredScale;
-
-            return Math.Clamp(desiredScale * (maxWidth / widthAtDesired), minScale, desiredScale);
-        }
-
-        private void SpawnWaterSprayParticles(Vector2 nozzlePos, Vector2 targetPos, bool hittingFilter)
-        {
-            Vector2 axis = targetPos - nozzlePos;
-            float baseAngle = axis.LengthSquared() > 0.01f
-                ? MathF.Atan2(axis.Y, axis.X)
-                : MathHelper.Pi + 0.35f;
-
-            for (int i = 0; i < 5; i++)
-            {
-                float angleOffset = (float)(Rng.NextDouble() * 0.44 - 0.22);
-                float angle = baseAngle + angleOffset;
-                float speed = S(210f + (float)Rng.NextDouble() * 140f);
-                Vector2 vel = new Vector2(MathF.Cos(angle), MathF.Sin(angle)) * speed;
-
-                Color dropletColor = Rng.NextDouble() > 0.35
-                    ? new Color(195, 240, 255, 200)
-                    : new Color(240, 250, 255, 215);
-
-                _waterParticles[_waterWriteIdx] = new WaterParticle
-                {
-                    Position = nozzlePos + new Vector2((float)(Rng.NextDouble() * 3.0 - 1.5), (float)(Rng.NextDouble() * 3.0 - 1.5)),
-                    Velocity = vel,
-                    Color = dropletColor,
-                    Life = 0f,
-                    MaxLife = 0.09f + (float)Rng.NextDouble() * 0.07f,
-                    Size = S(1.8f + (float)Rng.NextDouble() * 1.4f),
-                    IsStreak = true
-                };
-                _waterWriteIdx = (_waterWriteIdx + 1) % MaxWaterParticles;
-            }
-
-            if (hittingFilter)
-            {
-                for (int i = 0; i < 3; i++)
-                {
-                    float splashAngle = (float)(Rng.NextDouble() * MathHelper.TwoPi);
-                    float splashSpeed = S(35f + (float)Rng.NextDouble() * 65f);
-
-                    _waterParticles[_waterWriteIdx] = new WaterParticle
-                    {
-                        Position = targetPos + new Vector2((float)(Rng.NextDouble() * 12.0 - 6.0), (float)(Rng.NextDouble() * 12.0 - 6.0)),
-                        Velocity = new Vector2(MathF.Cos(splashAngle) * splashSpeed, MathF.Sin(splashAngle) * splashSpeed - S(15f)),
-                        Color = new Color(175, 232, 255, 175),
-                        Life = 0f,
-                        MaxLife = 0.16f + (float)Rng.NextDouble() * 0.14f,
-                        Size = S(2.0f + (float)Rng.NextDouble() * 1.5f),
-                        IsStreak = false
-                    };
-                    _waterWriteIdx = (_waterWriteIdx + 1) % MaxWaterParticles;
-                }
-            }
-        }
-
-        private void UpdateWaterParticles(float deltaTime)
-        {
-            float gravity = S(140f);
-            for (int i = 0; i < MaxWaterParticles; i++)
-            {
-                ref WaterParticle p = ref _waterParticles[i];
-                if (p.Life >= p.MaxLife) continue;
-
-                p.Life += deltaTime;
-                if (p.Life >= p.MaxLife) continue;
-
-                if (!p.IsStreak)
-                {
-                    p.Velocity.Y += gravity * deltaTime;
-                }
-
-                p.Position += p.Velocity * deltaTime;
-            }
-        }
-
-        private void DrawWaterParticles(SpriteBatch sb)
-        {
-            for (int i = 0; i < MaxWaterParticles; i++)
-            {
-                WaterParticle p = _waterParticles[i];
-                if (p.Life >= p.MaxLife || p.MaxLife <= 0f) continue;
-
-                float alpha = 1f - (p.Life / p.MaxLife);
-                Color c = new Color(p.Color.R, p.Color.G, p.Color.B, (byte)(p.Color.A * alpha));
-
-                if (p.IsStreak)
-                {
-                    Vector2 tail = p.Position - p.Velocity * 0.022f;
-                    GUI.DrawLine(sb, tail, p.Position, c, Math.Max(1, (int)MathF.Round(p.Size)));
-                }
-                else
-                {
-                    int sz = Math.Max(2, (int)MathF.Round(p.Size));
-                    GUI.DrawRectangle(sb, new Rectangle((int)p.Position.X, (int)p.Position.Y, sz, sz), c, isFilled: true);
-                }
-            }
-        }
-
-        private void SpawnDebrisParticles(Vector2 texPos, Rectangle filterRect, Color baseColor, int count)
-        {
-            Vector2 screenPos = new Vector2(
-                filterRect.X + (texPos.X / WorkingTextureSize) * filterRect.Width,
-                filterRect.Y + (texPos.Y / WorkingTextureSize) * filterRect.Height);
-
-            for (int i = 0; i < count; i++)
-            {
-                _debrisParticles[_debrisWriteIdx] = new DebrisParticle
-                {
-                    Position = screenPos + new Vector2((float)(Rng.NextDouble() * 14.0 - 7.0), (float)(Rng.NextDouble() * 14.0 - 7.0)),
-                    Velocity = new Vector2((float)(Rng.NextDouble() * 80.0 - 40.0), (float)(Rng.NextDouble() * 60.0 - 25.0)),
-                    Color = baseColor,
-                    Life = 0f,
-                    MaxLife = 0.35f + (float)Rng.NextDouble() * 0.25f,
-                    Size = S(3.0f + (float)Rng.NextDouble() * 2.0f)
-                };
-                _debrisWriteIdx = (_debrisWriteIdx + 1) % MaxDebrisParticles;
-            }
-        }
-
-        private void UpdateDebrisParticles(float deltaTime)
-        {
-            for (int i = 0; i < MaxDebrisParticles; i++)
-            {
-                ref DebrisParticle p = ref _debrisParticles[i];
-                if (p.Life >= p.MaxLife) continue;
-
-                p.Life += deltaTime;
-                if (p.Life >= p.MaxLife) continue;
-
-                p.Velocity.Y += 240f * deltaTime;
-                p.Position += p.Velocity * deltaTime;
-            }
-        }
-
-        private void DrawDebrisParticles(SpriteBatch sb)
-        {
-            for (int i = 0; i < MaxDebrisParticles; i++)
-            {
-                DebrisParticle p = _debrisParticles[i];
-                if (p.Life >= p.MaxLife || p.MaxLife <= 0f) continue;
-
-                float alpha = 1f - (p.Life / p.MaxLife);
-                Color c = new Color(p.Color.R, p.Color.G, p.Color.B, (byte)(255 * alpha));
-                int sz = Math.Max(2, (int)p.Size);
-                GUI.DrawRectangle(sb, new Rectangle((int)p.Position.X, (int)p.Position.Y, sz, sz), c, isFilled: true);
-            }
-        }
-
-        private void EnsureLayout(Rectangle canvasRect)
-        {
-            float scale = Scale;
-            if (canvasRect == Rectangle.Empty ||
-                (canvasRect == _lastLayoutCanvas &&
-                 MathF.Abs(_lastLayoutScale - scale) < 0.0001f &&
-                 MathF.Abs(_lastLayoutAspect - _textureAspect) < 0.0001f))
-            {
-                return;
-            }
-
-            _lastLayoutCanvas = canvasRect;
-            _lastLayoutScale = scale;
-            _lastLayoutAspect = _textureAspect;
-
-            int padX = Math.Max(4, Si(6));
-            int padBot = Math.Max(4, Si(5));
-            int barH = Math.Clamp((int)(canvasRect.Height * 0.11f), Si(22), Si(32));
-            int gap = Math.Max(6, Si(8));
-
-            _bottomBarRect = new Rectangle(
-                canvasRect.X + padX,
-                canvasRect.Bottom - padBot - barH,
-                Math.Max(80, canvasRect.Width - padX * 2),
-                barH);
-
-            int btnW = Math.Clamp((int)(_bottomBarRect.Width * 0.30f), Si(82), Si(155));
-            int progW = Math.Max(Si(60), _bottomBarRect.Width - btnW - gap);
-
-            _progressBarRect = new Rectangle(_bottomBarRect.X, _bottomBarRect.Y, progW, barH);
-            _finishBtnRect = new Rectangle(_progressBarRect.Right + gap, _bottomBarRect.Y, btnW, barH);
-
-            int maxW = Math.Max(Si(100), canvasRect.Width - Si(6));
-            int bottomReserve = Math.Max(Si(30), _bottomBarRect.Height + Si(10));
-            int maxH = Math.Max(Si(100), canvasRect.Height - bottomReserve);
-
-            int drawW, drawH;
-            if (_textureAspect >= 1f)
-            {
-                drawW = Math.Min(maxW, (int)MathF.Round(maxH * _textureAspect));
-                drawH = Math.Max(1, (int)MathF.Round(drawW / _textureAspect));
-            }
-            else
-            {
-                drawH = Math.Min(maxH, (int)MathF.Round(maxW / _textureAspect));
-                drawW = Math.Max(1, (int)MathF.Round(drawH * _textureAspect));
-            }
-
-            _baseFilterRect = new Rectangle(
-                canvasRect.Center.X - drawW / 2,
-                canvasRect.Y + Si(2) + (maxH - drawH) / 2,
-                drawW,
-                drawH);
-        }
-
-        private Rectangle GetFilterScreenRect()
-        {
-            Vector2 jitter = GetJitter(0.45f);
-            return new Rectangle(
-                _baseFilterRect.X + (int)MathF.Round(jitter.X),
-                _baseFilterRect.Y + (int)MathF.Round(jitter.Y),
-                _baseFilterRect.Width,
-                _baseFilterRect.Height);
-        }
-
-        private static Vector2 ScreenToTexture(Vector2 screenPos, Rectangle filterRect)
-        {
-            float u = (screenPos.X - filterRect.X) / Math.Max(1, filterRect.Width);
-            float v = (screenPos.Y - filterRect.Y) / Math.Max(1, filterRect.Height);
-            return new Vector2(
-                MathHelper.Clamp(u * WorkingTextureSize, 0f, WorkingTextureSize - 1f),
-                MathHelper.Clamp(v * WorkingTextureSize, 0f, WorkingTextureSize - 1f));
-        }
-
-        private void UpdateStatusReadout()
-        {
-            if (_completedTriggered)
-            {
-                if (_cachedStatusKey != -2)
-                {
-                    _cachedStatusKey = -2;
-                    StatusReadout = _txtStatusDone;
-                }
-                return;
-            }
-
-            if (_isReadyToFinish)
-            {
-                if (_cachedStatusKey != -1)
-                {
-                    _cachedStatusKey = -1;
-                    StatusReadout = _txtStatusReady;
-                }
-                return;
-            }
-
-            int pct = (int)MathF.Floor(_currentProgress * 100f);
-            int targetPct = (int)MathF.Round(TargetCleanRatio * 100f);
-            int key = (pct << 8) | targetPct;
-            if (_cachedStatusKey == key)
-            {
-                return;
-            }
-
-            _cachedStatusKey = key;
-            if (_statusFormatInvalid)
-            {
-                StatusReadout = Tf("rte.ui.lpump_flt.status", "FILTER: {0}% / {1}%", pct, targetPct);
-                return;
-            }
-
-            try
-            {
-                StatusReadout = string.Format(CultureInfo.InvariantCulture, _txtStatusPattern, pct, targetPct);
-            }
-            catch (FormatException ex)
-            {
-                _statusFormatInvalid = true;
-                ModLog.Warn($"Invalid format string for 'rte.ui.lpump_flt.status' ('{_txtStatusPattern}'): {ex.Message}");
-                StatusReadout = Tf("rte.ui.lpump_flt.status", "FILTER: {0}% / {1}%", pct, targetPct);
-            }
-        }
-
-        internal static void DisposeStaticTextures()
-        {
-            if (_sharedCleanTexture != null && !_sharedCleanTexture.IsDisposed)
-            {
-                _sharedCleanTexture.Dispose();
-            }
-            _sharedCleanTexture = null;
-            _sharedCleanDevice = null;
-            _cachedCleanPixels = null;
-            _cachedDirtyTemplatePixels = null;
-            _templateCached = false;
-        }
-
-        private void DisposeTextures()
-        {
-            _cleanTexture = null;
-            _cachedSprayerTexture = null;
-
-            _dirtyWorkingTexture?.Dispose();
-            _dirtyWorkingTexture = null;
-        }
-
-        public void Dispose()
-        {
-            DisposeTextures();
         }
     }
 }

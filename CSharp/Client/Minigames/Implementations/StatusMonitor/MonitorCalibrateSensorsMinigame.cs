@@ -230,10 +230,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (button != MinigameMouseButton.Left)
-            {
-                return;
-            }
+            if (IsEndingTransition || button != MinigameMouseButton.Left) return;
 
             GetLayout(canvasRect, out _, out _, out Rectangle confirmBtn);
 
@@ -264,16 +261,21 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         protected override void OnConfirmShortcut()
         {
+            if (IsEndingTransition) return;
+
             if (!IsWaveAligned())
             {
-                CompleteFailure();
+                _draggingSlider = -1;
+                TriggerFailureTransition(0.46f, playAudio: true);
                 return;
             }
 
             _completedStages++;
             if (_completedStages >= TotalStages)
             {
-                CompleteSuccess();
+                _draggingSlider = -1;
+                _stageFlashTimer = 0.54f;
+                TriggerSuccessTransition(0.54f, playAudio: true);
                 return;
             }
 
@@ -286,10 +288,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private void ApplySliderDrag(int paramIndex, Vector2 mousePos)
         {
             Rectangle track = _sliderTrackRects[paramIndex];
-            if (track.Width <= 4)
-            {
-                return;
-            }
+            if (track.Width <= 4) return;
 
             int maxSteps = GetStepCount(paramIndex);
             GetSliderGeometry(track, out float innerPad, out float usableW, out _, out _);
@@ -317,10 +316,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             float thumbAspect = IsSpriteValid(_sliderThumbNone) && _sliderThumbNone!.SourceRect.Height > 0
                 ? _sliderThumbNone.SourceRect.Width / (float)_sliderThumbNone.SourceRect.Height
                 : (44f / 41f);
-            thumbW = Math.Clamp(
-                (int)MathF.Round(thumbH * thumbAspect),
-                Si(10),
-                Math.Max(Si(12), track.Width / 4));
+            thumbW = Math.Clamp((int)MathF.Round(thumbH * thumbAspect), Si(10), Math.Max(Si(12), track.Width / 4));
 
             float edgePad = Math.Max(S(1.5f), track.Height * 0.10f);
             innerPad = Math.Min(track.Width * 0.45f, edgePad + thumbW * 0.5f);
@@ -397,13 +393,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             bool isLocked = IsWaveAligned();
             Color vanillaText = GetVanillaTextColor();
 
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                _txtHeader,
-                new Vector2(canvasRect.X + S(6), canvasRect.Y + S(5)),
-                vanillaText,
-                0.65f * Scale);
-
             string statusText = isLocked ? _txtLocked : _txtTuning;
             float statusScale = 0.62f * Scale;
             float statusW = isLocked ? _lockedStatusW : _tuningStatusW;
@@ -412,11 +401,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             MinigameRenderHelpers.DrawLeftText(
                 sb,
                 statusText,
-                new Vector2(statusTextX, canvasRect.Y + S(5)),
+                new Vector2(statusTextX, canvasRect.Y + S(4)),
                 isLocked ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert,
                 statusScale);
 
-            Vector2 ledPos = new Vector2(statusTextX - S(7), canvasRect.Y + S(11));
+            Vector2 ledPos = new Vector2(statusTextX - S(7), canvasRect.Y + S(10));
             MinigameRenderHelpers.DrawStatusLed(
                 sb,
                 ledPos,
@@ -427,7 +416,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             for (int stage = 0; stage < TotalStages; stage++)
             {
                 int reverseIdx = TotalStages - stage;
-                Vector2 stageLedPos = new Vector2(ledPos.X - S(8) - S(reverseIdx * 8), canvasRect.Y + S(11));
+                Vector2 stageLedPos = new Vector2(ledPos.X - S(8) - S(reverseIdx * 8), canvasRect.Y + S(10));
                 bool done = stage < _completedStages;
                 bool current = stage == _completedStages;
 
@@ -442,7 +431,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             DrawDualWaveOscilloscope(sb, scopeRect, isLocked);
 
-            // Fundo preto puro dentro da moldura metálica externa, igual à bomba vanilla
+            // Sliders à esquerda | VerticalLine | módulo quadrado PowerButton à direita (zero vazio).
             GUI.DrawRectangle(sb, controlsRect, Color.Black, isFilled: true);
 
             for (int i = 0; i < ParamCount; i++)
@@ -450,12 +439,23 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 DrawParameterRow(sb, i, controlsRect, _paramCombinedTexts[i], isLocked, mousePos, vanillaText);
             }
 
-            MinigameRenderHelpers.DrawActionButton(
+            int divX = (controlsRect.Right + confirmBtn.Left) / 2;
+            int frameTop = VanillaUiTheme.PowerModuleFrameTopY(confirmBtn, Scale);
+            int frameH = VanillaUiTheme.PowerModuleFrameSize(Scale);
+            MinigameRenderHelpers.DrawVanillaDivider(sb, new Rectangle(divX, frameTop, 2, frameH), vertical: true);
+
+            MinigameRenderHelpers.DrawPowerButtonModule(
                 sb,
                 confirmBtn,
                 _txtConfirm,
                 mousePos,
-                isLocked ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry);
+                Scale,
+                indicatorLit: isLocked,
+                out _,
+                indicatorStyleName: "IndicatorLightGreen",
+                enabled: !IsEndingTransition,
+                alignRight: true,
+                autoFitWidth: true);
         }
 
         private void DrawDualWaveOscilloscope(SpriteBatch sb, Rectangle outerRect, bool isLocked)
@@ -463,7 +463,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             Color outerBorder = _stageFlashTimer > 0f
                 ? MinigameRenderHelpers.NominalGreen
                 : MinigameRenderHelpers.BorderSteel;
-            MinigameRenderHelpers.DrawPanelBox(sb, outerRect, new Color(18, 24, 28, 255), outerBorder, 1);
+            MinigameRenderHelpers.DrawPanelBox(sb, outerRect, VanillaUiTheme.RecessSurface, outerBorder, 1);
 
             var screen = new Rectangle(
                 outerRect.X + 2,
@@ -656,13 +656,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 textColor,
                 0.60f * Scale);
 
-            DrawVanillaSlider(
-                sb,
-                track,
-                hitTrack,
-                ratio,
-                isDragging: _draggingSlider == paramIndex,
-                mousePos);
+            DrawVanillaSlider(sb, track, hitTrack, ratio, isDragging: _draggingSlider == paramIndex, mousePos);
         }
 
         private void DrawVanillaSlider(
@@ -713,17 +707,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         private static bool DrawSliderFrameVanilla(SpriteBatch sb, Sprite? sprite, Rectangle dest, Color tint)
         {
-            if (!IsSpriteValid(sprite) || dest.Width <= 0 || dest.Height <= 0)
-            {
-                return false;
-            }
+            if (!IsSpriteValid(sprite) || dest.Width <= 0 || dest.Height <= 0) return false;
 
             Texture2D tex = sprite!.Texture!;
             Rectangle src = sprite.SourceRect;
-            if (src.Width <= 0 || src.Height <= 0)
-            {
-                return false;
-            }
+            if (src.Width <= 0 || src.Height <= 0) return false;
 
             if (src.Width < 6 || src.Height < 6)
             {
@@ -768,17 +756,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
             for (int row = 0; row < 3; row++)
             {
-                if (sh[row] <= 0 || dh[row] <= 0)
-                {
-                    continue;
-                }
+                if (sh[row] <= 0 || dh[row] <= 0) continue;
 
                 for (int col = 0; col < 3; col++)
                 {
-                    if (sw[col] <= 0 || dw[col] <= 0)
-                    {
-                        continue;
-                    }
+                    if (sw[col] <= 0 || dw[col] <= 0) continue;
 
                     sb.Draw(
                         tex,
@@ -793,17 +775,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         private static bool DrawSpriteCenteredFit(SpriteBatch sb, Sprite? sprite, Rectangle destRect, Color tint)
         {
-            if (!IsSpriteValid(sprite) || destRect.Width <= 0 || destRect.Height <= 0)
-            {
-                return false;
-            }
+            if (!IsSpriteValid(sprite) || destRect.Width <= 0 || destRect.Height <= 0) return false;
 
             Texture2D tex = sprite!.Texture!;
             Rectangle src = sprite.SourceRect;
-            if (src.Width <= 0 || src.Height <= 0)
-            {
-                return false;
-            }
+            if (src.Width <= 0 || src.Height <= 0) return false;
 
             float uniformScale = MathF.Min(destRect.Width / (float)src.Width, destRect.Height / (float)src.Height);
             var origin = new Vector2(src.Width * 0.5f, src.Height * 0.5f);
@@ -835,10 +811,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private static void EnsureStylesResolved()
         {
             GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (_stylesResolved && (gd == null || gd.IsDisposed || ReferenceEquals(_resolvedDevice, gd)))
-            {
-                return;
-            }
+            if (_stylesResolved && (gd == null || gd.IsDisposed || ReferenceEquals(_resolvedDevice, gd))) return;
 
             _resolvedDevice = gd;
             _stylesResolved = true;
@@ -933,10 +906,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 return false;
             }
 
-            if (src.X < 0 || src.Y < 0 || src.Right > tex.Width || src.Bottom > tex.Height)
-            {
-                return false;
-            }
+            if (src.X < 0 || src.Y < 0 || src.Right > tex.Width || src.Bottom > tex.Height) return false;
 
             try
             {
@@ -966,10 +936,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 }
 
                 int yMid = src.Height / 2;
-                if (!IsSlotRow(yMid))
-                {
-                    return false;
-                }
+                if (!IsSlotRow(yMid)) return false;
 
                 int yMin = (int)MathF.Round(src.Height * 0.16f);
                 int yMax = (int)MathF.Round(src.Height * 0.84f);
@@ -990,10 +957,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 float detectedBot = (lastSlotRow + 1) / (float)src.Height;
                 float detectedHeight = detectedBot - detectedTop;
 
-                if (detectedHeight < 0.08f || detectedHeight > 0.58f)
-                {
-                    return false;
-                }
+                if (detectedHeight < 0.08f || detectedHeight > 0.58f) return false;
 
                 topFrac = detectedTop;
                 botFrac = detectedBot;
@@ -1009,10 +973,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private static void ResolveSliderPair(string parentName, bool isSeeThrough)
         {
             GUIComponentStyle? parent = MinigameRenderHelpers.GetStyle(parentName);
-            if (parent == null)
-            {
-                return;
-            }
+            if (parent == null) return;
 
             if (_sliderFrameStyle == null)
             {
@@ -1037,10 +998,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
         private static bool HasSpriteMatchingAspect(GUIComponentStyle style, float minAspect, float maxAspect)
         {
             Sprite? sprite = ResolveSprite(style, preferHorizontal: true, GUIComponent.ComponentState.None);
-            if (!IsSpriteValid(sprite) || sprite!.SourceRect.Height <= 0)
-            {
-                return false;
-            }
+            if (!IsSpriteValid(sprite) || sprite!.SourceRect.Height <= 0) return false;
 
             float aspect = sprite.SourceRect.Width / (float)sprite.SourceRect.Height;
             return aspect >= minAspect && aspect <= maxAspect;
@@ -1048,17 +1006,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
 
         private static GUIComponentStyle? FindChildByAspect(GUIComponentStyle parent, float minAspect, float maxAspect)
         {
-            if (parent.ChildStyles == null)
-            {
-                return null;
-            }
+            if (parent.ChildStyles == null) return null;
 
             foreach (GUIComponentStyle? child in parent.ChildStyles.Values)
             {
-                if (child != null && HasSpriteMatchingAspect(child, minAspect, maxAspect))
-                {
-                    return child;
-                }
+                if (child != null && HasSpriteMatchingAspect(child, minAspect, maxAspect)) return child;
             }
 
             return null;
@@ -1081,10 +1033,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 }
                 found ??= MinigameRenderHelpers.GetStyle($"{parentName}.{candidate}");
 
-                if (found != null && HasSpriteMatchingAspect(found, minAspect, maxAspect))
-                {
-                    return found;
-                }
+                if (found != null && HasSpriteMatchingAspect(found, minAspect, maxAspect)) return found;
             }
 
             return null;
@@ -1097,16 +1046,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             GUIComponent.ComponentState fallbackState = GUIComponent.ComponentState.None,
             bool allowFallback = false)
         {
-            if (style == null)
-            {
-                return null;
-            }
+            if (style == null) return null;
 
             Sprite? found = FindBestSpriteInState(style, primaryState, preferHorizontal);
-            if (found != null)
-            {
-                return found;
-            }
+            if (found != null) return found;
 
             if (allowFallback && fallbackState != primaryState)
             {
@@ -1129,25 +1072,16 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 for (int i = 0; i < list.Count; i++)
                 {
                     Sprite? candidate = list[i]?.Sprite;
-                    if (!IsSpriteValid(candidate))
-                    {
-                        continue;
-                    }
+                    if (!IsSpriteValid(candidate)) continue;
 
                     Rectangle src = candidate!.SourceRect;
                     bool aspectMatches = preferHorizontal ? src.Width > src.Height : src.Height > src.Width;
-                    if (aspectMatches)
-                    {
-                        return candidate;
-                    }
+                    if (aspectMatches) return candidate;
 
                     best ??= candidate;
                 }
 
-                if (best != null)
-                {
-                    return best;
-                }
+                if (best != null) return best;
             }
 
             Sprite? direct = TryGetStyleSpriteSafe(style, state);
@@ -1197,30 +1131,34 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             _lockedStatusW = MeasureTextWidth(_txtLocked, statusScale, fallbackWidth: S(44));
             _tuningStatusW = MeasureTextWidth(_txtTuning, statusScale, fallbackWidth: S(44));
 
-            int scopeH = Math.Max(Si(52), (int)(canvas.Height * 0.31f));
-            scopeRect = new Rectangle(canvas.X + Si(6), canvas.Y + Si(21), canvas.Width - Si(12), scopeH);
+            int padX = Si(6);
+            int scopeTop = canvas.Y + Si(18);
+            int scopeH = Math.Max(Si(58), (int)(canvas.Height * 0.42f));
+            scopeRect = new Rectangle(canvas.X + padX, scopeTop, canvas.Width - padX * 2, scopeH);
 
-            int controlsTop = scopeRect.Bottom + Si(5);
-            int controlsBottom = canvas.Bottom - Si(26);
-            controlsRect = new Rectangle(
-                canvas.X + Si(6),
-                controlsTop,
-                canvas.Width - Si(12),
-                Math.Max(Si(56), controlsBottom - controlsTop));
+            int modW = VanillaUiTheme.PowerModuleWidth(Scale);
+            int modH = VanillaUiTheme.PowerModuleHeight(Scale);
+            int divGap = Si(10);
 
-            int innerTop = controlsRect.Y + Si(4);
-            int innerBottom = controlsRect.Bottom - Si(4);
+            int controlsTop = scopeRect.Bottom + Si(6);
+            int controlsBottom = canvas.Bottom - Si(4);
+            int lowerH = Math.Max(modH, controlsBottom - controlsTop);
+            int controlsW = Math.Max(Si(110), canvas.Width - padX * 2 - modW - divGap);
+            controlsRect = new Rectangle(canvas.X + padX, controlsTop, controlsW, lowerH);
+
+            int innerTop = controlsRect.Y + Si(3);
+            int innerBottom = controlsRect.Bottom - Si(3);
             int usableH = Math.Max(Si(48), innerBottom - innerTop);
             float rowSpan = usableH / (float)ParamCount;
             int rowH = Math.Max(Si(15), Math.Min(Si(22), (int)MathF.Round(rowSpan - Si(2))));
             int frameH = Math.Max(Si(13), Math.Min(Si(17), (int)MathF.Round(rowH * 0.78f)));
 
-            int innerPadX = Si(6);
-            int leftTextColW = Si(84); // Largura fixa para "FREQ: 1.0Hz" / "FASE: 120°" alinharem os 3 sliders
-            int sideGap = Si(6);
+            int innerPadX = Si(4);
+            int leftTextColW = Si(74); // Largura fixa para "FREQ: 1.0Hz" / "FASE [P]: 120°" alinharem os 3 sliders
+            int sideGap = Si(5);
             int trackLeft = controlsRect.X + innerPadX + leftTextColW + sideGap;
             int trackRight = controlsRect.Right - innerPadX;
-            int trackW = Math.Max(Si(60), trackRight - trackLeft);
+            int trackW = Math.Max(Si(44), trackRight - trackLeft);
 
             for (int i = 0; i < ParamCount; i++)
             {
@@ -1232,7 +1170,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
                 _sliderHitRects[i] = new Rectangle(trackLeft - Si(2), hitTopY, trackW + Si(4), rowH);
             }
 
-            confirmBtn = new Rectangle(canvas.X + Si(24), canvas.Bottom - Si(22), canvas.Width - Si(48), Si(19));
+            int btnY = controlsRect.Y + Math.Max(0, (controlsRect.Height - modH) / 2);
+            confirmBtn = new Rectangle(canvas.Right - padX - modW, btnY, modW, modH);
             _cachedScopeRect = scopeRect;
             _cachedControlsRect = controlsRect;
             _cachedConfirmBtn = confirmBtn;

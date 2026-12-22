@@ -41,10 +41,7 @@ namespace RepairTasksEvolved.Server
 
         public void RegisterClientHello(NetClient client, uint protocolVersion)
         {
-            if (client == null)
-            {
-                return;
-            }
+            if (client == null) return;
 
             long nowTs = MonotonicClock.GetTimestamp();
             bool compatible = protocolVersion == ModNetworkHandler.ProtocolVersion;
@@ -73,20 +70,14 @@ namespace RepairTasksEvolved.Server
 
         public bool IsClientModded(NetClient? client)
         {
-            if (client == null)
-            {
-                return true;
-            }
+            if (client == null) return true;
 
             return _clientStates.TryGetValue(client.SessionId, out ClientModState? state) && state.HasMod;
         }
 
         public bool CanSendBlockedWarning(NetClient client)
         {
-            if (client == null)
-            {
-                return false;
-            }
+            if (client == null) return false;
 
             long nowTs = MonotonicClock.GetTimestamp();
             if (!_clientStates.TryGetValue(client.SessionId, out ClientModState? state))
@@ -113,16 +104,10 @@ namespace RepairTasksEvolved.Server
         public void Update(float deltaTime)
         {
 #if SERVER
-            if (GameMain.Server == null)
-            {
-                return;
-            }
+            if (GameMain.Server == null) return;
 
             _updateTimer += deltaTime;
-            if (_updateTimer < UpdateIntervalSeconds)
-            {
-                return;
-            }
+            if (_updateTimer < UpdateIntervalSeconds) return;
             _updateTimer = 0f;
 
             var connectedClients = GameMain.Server.ConnectedClients;
@@ -157,10 +142,7 @@ namespace RepairTasksEvolved.Server
             for (int i = connectedClients.Count - 1; i >= 0; i--)
             {
                 NetClient client = connectedClients[i];
-                if (client == null)
-                {
-                    continue;
-                }
+                if (client == null) continue;
 
                 if (!_clientStates.TryGetValue(client.SessionId, out ClientModState? state))
                 {

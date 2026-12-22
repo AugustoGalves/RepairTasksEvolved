@@ -106,32 +106,20 @@ namespace RepairTasksEvolved.Client.UI
         public static Texture2D? GetOrLoad(string relativePath, bool premultiplyAlpha = true)
         {
             string key = AssetManifest.NormalizeRelativePath(relativePath);
-            if (string.IsNullOrEmpty(key))
-            {
-                return null;
-            }
+            if (string.IsNullOrEmpty(key)) return null;
 
             GraphicsDevice? graphicsDevice = EnsureDeviceCurrent();
-            if (graphicsDevice == null)
-            {
-                return null;
-            }
+            if (graphicsDevice == null) return null;
 
             if (Cache.TryGetValue(key, out Texture2D? cached))
             {
-                if (IsUsable(cached))
-                {
-                    return cached;
-                }
+                if (IsUsable(cached)) return cached;
 
                 Cache.Remove(key);
                 Pivots.Remove(key);
             }
 
-            if (FailedPaths.Contains(key))
-            {
-                return null;
-            }
+            if (FailedPaths.Contains(key)) return null;
 
             string fullPath = AssetManifest.ResolveFullPath(key);
             if (string.IsNullOrEmpty(fullPath) || !File.Exists(fullPath))
@@ -172,38 +160,23 @@ namespace RepairTasksEvolved.Client.UI
         /// </summary>
         public static Texture2D? GetOrCreate(string cacheKey, Func<GraphicsDevice, Texture2D?> factory)
         {
-            if (factory == null)
-            {
-                return null;
-            }
+            if (factory == null) return null;
 
             string key = AssetManifest.NormalizeRelativePath(cacheKey);
-            if (string.IsNullOrEmpty(key))
-            {
-                return null;
-            }
+            if (string.IsNullOrEmpty(key)) return null;
 
             GraphicsDevice? graphicsDevice = EnsureDeviceCurrent();
-            if (graphicsDevice == null)
-            {
-                return null;
-            }
+            if (graphicsDevice == null) return null;
 
             if (Cache.TryGetValue(key, out Texture2D? cached))
             {
-                if (IsUsable(cached))
-                {
-                    return cached;
-                }
+                if (IsUsable(cached)) return cached;
 
                 Cache.Remove(key);
                 Pivots.Remove(key);
             }
 
-            if (FailedPaths.Contains(key))
-            {
-                return null;
-            }
+            if (FailedPaths.Contains(key)) return null;
 
             Texture2D? created = null;
             try
@@ -244,10 +217,7 @@ namespace RepairTasksEvolved.Client.UI
         public static void SetPivot(string cacheKey, Vector2 pivot)
         {
             string key = AssetManifest.NormalizeRelativePath(cacheKey);
-            if (string.IsNullOrEmpty(key))
-            {
-                return;
-            }
+            if (string.IsNullOrEmpty(key)) return;
 
             Pivots[key] = pivot;
         }
@@ -274,10 +244,7 @@ namespace RepairTasksEvolved.Client.UI
         /// </summary>
         public static bool PremultiplyAlphaIfStraight(Color[] pixels)
         {
-            if (pixels == null || pixels.Length == 0)
-            {
-                return false;
-            }
+            if (pixels == null || pixels.Length == 0) return false;
 
             bool hasStraightAlpha = false;
             for (int i = 0; i < pixels.Length; i++)
@@ -290,19 +257,13 @@ namespace RepairTasksEvolved.Client.UI
                 }
             }
 
-            if (!hasStraightAlpha)
-            {
-                return false;
-            }
+            if (!hasStraightAlpha) return false;
 
             for (int i = 0; i < pixels.Length; i++)
             {
                 Color c = pixels[i];
                 byte a = c.A;
-                if (a == 255)
-                {
-                    continue;
-                }
+                if (a == 255) continue;
 
                 if (a == 0)
                 {
@@ -323,10 +284,7 @@ namespace RepairTasksEvolved.Client.UI
         private static GraphicsDevice? EnsureDeviceCurrent()
         {
             GraphicsDevice? graphicsDevice = GameMain.Instance?.GraphicsDevice;
-            if (graphicsDevice == null || graphicsDevice.IsDisposed)
-            {
-                return null;
-            }
+            if (graphicsDevice == null || graphicsDevice.IsDisposed) return null;
 
             if (!ReferenceEquals(_cachedDevice, graphicsDevice))
             {
@@ -354,10 +312,7 @@ namespace RepairTasksEvolved.Client.UI
         private static void PremultiplyAlpha(Texture2D texture)
         {
             int pixelCount = texture.Width * texture.Height;
-            if (pixelCount <= 0)
-            {
-                return;
-            }
+            if (pixelCount <= 0) return;
 
             Color[] pixels = new Color[pixelCount];
             texture.GetData(pixels);

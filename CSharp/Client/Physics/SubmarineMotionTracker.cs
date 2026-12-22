@@ -38,10 +38,7 @@ namespace RepairTasksEvolved.Client.Physics
 
         public void Update(float deltaTime, Item? targetItem, Character? character)
         {
-            if (deltaTime <= 0.0001f)
-            {
-                return;
-            }
+            if (deltaTime <= 0.0001f) return;
 
             Submarine? sub = targetItem?.Submarine ?? character?.Submarine;
             if (sub == null || sub.Removed)

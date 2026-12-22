@@ -181,10 +181,7 @@ namespace RepairTasksEvolved.Config
         {
             XDocument doc = XDocument.Load(path);
             XElement? root = doc.Root;
-            if (root == null)
-            {
-                return;
-            }
+            if (root == null) return;
 
             var settings = new ModSettings();
 

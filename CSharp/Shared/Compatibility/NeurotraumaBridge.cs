@@ -23,25 +23,16 @@ namespace RepairTasksEvolved.Compatibility
 
         public static bool IsCharacterUnableToRepair(Character? character)
         {
-            if (character == null || character.Removed || character.IsDead || character.IsUnconscious)
-            {
-                return true;
-            }
+            if (character == null || character.Removed || character.IsDead || character.IsUnconscious) return true;
 
-            if (character.IsIncapacitated || character.Stun > StunDisableThreshold)
-            {
-                return true;
-            }
+            if (character.IsIncapacitated || character.Stun > StunDisableThreshold) return true;
 
             return false;
         }
 
         public static float GetManualDexterityPenalty(Character? character)
         {
-            if (character?.CharacterHealth == null)
-            {
-                return 0f;
-            }
+            if (character?.CharacterHealth == null) return 0f;
 
             float penalty = 0f;
 
@@ -56,10 +47,7 @@ namespace RepairTasksEvolved.Compatibility
                 }
 
                 string id = affliction.Identifier.Value;
-                if (string.IsNullOrEmpty(id))
-                {
-                    continue;
-                }
+                if (string.IsNullOrEmpty(id)) continue;
 
                 float maxStrength = Math.Max(1f, affliction.Prefab.MaxStrength);
                 float normStrength = Math.Clamp(affliction.Strength / maxStrength, 0f, 1f);
@@ -81,10 +69,7 @@ namespace RepairTasksEvolved.Compatibility
         {
             for (int i = 0; i < tokens.Length; i++)
             {
-                if (source.IndexOf(tokens[i], StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    return true;
-                }
+                if (source.IndexOf(tokens[i], StringComparison.OrdinalIgnoreCase) >= 0) return true;
             }
             return false;
         }

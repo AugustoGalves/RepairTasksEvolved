@@ -14,10 +14,7 @@ namespace RepairTasksEvolved.Config
 
         public void Register()
         {
-            if (DebugConsole.Commands == null)
-            {
-                return;
-            }
+            if (DebugConsole.Commands == null) return;
 
             AddCommand("rte_policy", "rte_policy [AllowVanilla|BlockRepair|KickClient]: Sets how unmodded players are handled.", args =>
             {

@@ -38,10 +38,7 @@ namespace RepairTasksEvolved.Core
             }
 
             float conditionFraction = Math.Clamp(item.Condition / item.MaxCondition, 0f, 1f);
-            if (conditionFraction < ModSettings.Current.BypassMinConditionFraction)
-            {
-                return false;
-            }
+            if (conditionFraction < ModSettings.Current.BypassMinConditionFraction) return false;
 
             (float charSkill, float reqSkill) = GetSkillComparison(character, repairable, null);
             return charSkill >= (reqSkill + ModSettings.Current.BypassMinSkillSurplus);
@@ -152,17 +149,11 @@ namespace RepairTasksEvolved.Core
 
         private static Skill? GetPrimaryRequiredSkill(Repairable repairable)
         {
-            if (repairable.RequiredSkills == null)
-            {
-                return null;
-            }
+            if (repairable.RequiredSkills == null) return null;
 
             foreach (Skill? skill in repairable.RequiredSkills)
             {
-                if (skill != null)
-                {
-                    return skill;
-                }
+                if (skill != null) return skill;
             }
 
             return null;

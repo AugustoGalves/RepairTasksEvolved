@@ -24,10 +24,7 @@ namespace RepairTasksEvolved.Client.Audio
         private void PlayNativeUi(string key, long minIntervalMs, GUISoundType soundType)
         {
             long nowMs = Environment.TickCount64;
-            if (_lastPlayedTickMs.TryGetValue(key, out long lastMs) && (nowMs - lastMs) < minIntervalMs)
-            {
-                return;
-            }
+            if (_lastPlayedTickMs.TryGetValue(key, out long lastMs) && (nowMs - lastMs) < minIntervalMs) return;
 
             _lastPlayedTickMs[key] = nowMs;
             try

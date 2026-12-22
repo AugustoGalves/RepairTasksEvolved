@@ -76,10 +76,7 @@ namespace RepairTasksEvolved.Client
         private void CancelAndCloseActiveSession()
         {
             CompactOverlayFrame? overlay = _activeOverlay;
-            if (overlay == null)
-            {
-                return;
-            }
+            if (overlay == null) return;
 
             if (!_outcomeSubmitted)
             {
@@ -107,10 +104,7 @@ namespace RepairTasksEvolved.Client
 
         private void HandleStartMinigame(RepairSession session)
         {
-            if (session == null)
-            {
-                return;
-            }
+            if (session == null) return;
 
             if (Screen.Selected != GameMain.GameScreen ||
                 Level.Loaded == null ||
@@ -232,10 +226,7 @@ namespace RepairTasksEvolved.Client
 
         public void Draw(SpriteBatch spriteBatch)
         {
-            if (_activeOverlay == null || spriteBatch == null || Screen.Selected != GameMain.GameScreen)
-            {
-                return;
-            }
+            if (_activeOverlay == null || spriteBatch == null || Screen.Selected != GameMain.GameScreen) return;
 
             try
             {

@@ -17,19 +17,18 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
         private const float MinVoltage = ModBalanceConfig.Minigames.BatteryCells.MinVoltage;
         private const float MaxVoltage = ModBalanceConfig.Minigames.BatteryCells.MaxVoltage;
 
-        private static readonly Color AnalogBarColor = new Color(74, 108, 122, 255);
-        private static readonly Color VanillaDarkText = new Color(18, 24, 28, 255);
+        // Paleta dessaturada oficial do Barotrauma (aço-ardósia e verde-musgo do HealthBarColorHigh em style.xml).
+        private static readonly Color AnalogBarColor = new Color(92, 118, 130, 255);
+        private static readonly Color BalancedBarColor = new Color(82, 126, 94, 255);
+        // Sprites nativos do medidor vertical do Reator vanilla (Content/Items/Reactor/reactor.xml -> UIAtlasDevices.png).
+        private static readonly Rectangle VanillaTempFrameTopSrc = new Rectangle(92, 517, 59, 16);
+        private static readonly Rectangle VanillaTempFrameMidSrc = new Rectangle(92, 533, 59, 233);
+        private static readonly Rectangle VanillaTempFrameBotSrc = new Rectangle(92, 766, 59, 16);
+        // Núcleo 100% opaco do TempMeterBar (X=290..355), eliminando os 14px transparentes e cantos curvados das pontas.
+        private static readonly Rectangle VanillaTempBarSrc = new Rectangle(290, 414, 66, 47);
+        private static readonly Rectangle VanillaRangeTriLeftSrc = new Rectangle(31, 614, 21, 25);
+        private static readonly Rectangle VanillaRangeTriRightSrc = new Rectangle(62, 614, 21, 25);
         private static readonly string[] CellLabels = { "C1", "C2", "C3", "C4" };
-
-        private static readonly string[] DividerStyleNames = { "HorizontalLine", "Divider", "Separator", "Line" };
-        private static readonly string[] PlusStyleNames = { "PlusButton", "AddButton", "IncreaseButton", "UpButton" };
-        private static readonly string[] MinusStyleNames = { "MinusButton", "SubButton", "SubtractButton", "DecreaseButton", "DownButton" };
-
-        private static bool _vanillaAssetsResolved;
-        private static Sprite? _vanillaDividerSprite;
-        private static Sprite? _vanillaPlusButtonSprite;
-        private static Sprite? _vanillaMinusButtonSprite;
-        private static Sprite? _vanillaFallbackButtonSprite;
 
         private readonly float[] _cellVoltages = new float[CellCount];
         private readonly int[] _cellActiveDir = new int[CellCount]; // +1 = subindo, -1 = descendo, 0 = parado
@@ -61,12 +60,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
         protected override void OnInitialize()
         {
             CableRenderHelpers.EnsureTextures();
-            EnsureVanillaAssetsResolved();
 
             float skill = Context.EffectiveSkillFactor;
             float diff = Context.FinalDifficulty;
 
-            _toleranceVolts = MathHelper.Lerp(0.26f, 0.46f, skill);
+            _toleranceVolts = MathHelper.Lerp(0.48f, 0.72f, skill);
             _adjustRateVoltsPerSec = MathHelper.Lerp(1.05f, 1.40f, diff);
 
             for (int i = 0; i < MaxSparks; i++)
@@ -85,7 +83,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             _cachedHousingRect = Rectangle.Empty;
             _cachedConfirmBtn = Rectangle.Empty;
 
-            _txtConfirmLabel = T("rte.ui.bat_bal.confirm", "SEAL BMS");
+            _txtConfirmLabel = T("rte.ui.bat_bal.confirm", "SEAL");
             _cachedDeltaCenti = -1;
             _lastStatusBalanced = -1;
             _lastStatusDeltaCenti = -1;
@@ -158,10 +156,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (button != MinigameMouseButton.Left)
-            {
-                return;
-            }
+            if (IsEndingTransition || button != MinigameMouseButton.Left) return;
 
             UpdateLayout(canvasRect);
 
@@ -206,14 +201,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
 
         protected override void OnConfirmShortcut()
         {
+            if (IsEndingTransition) return;
+
+            for (int i = 0; i < CellCount; i++) _cellActiveDir[i] = 0;
+
             if (AreAllCellsBalanced())
             {
-                CompleteSuccess();
+                for (int i = 0; i < CellCount; i++)
+                {
+                    SpawnSparks(_gaugeRects[i].Center.ToVector2(), VanillaUiTheme.NominalGreen, 4);
+                }
+                TriggerSuccessTransition(0.54f, playAudio: true);
             }
             else
             {
-                Context.Audio.PlayBuzzError();
-                CompleteFailure();
+                SpawnSparks(_cachedConfirmBtn.Center.ToVector2(), VanillaUiTheme.CriticalRed, 10);
+                TriggerFailureTransition(0.46f, playAudio: true);
             }
         }
 
@@ -235,10 +238,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             return count;
         }
 
-        private bool AreAllCellsBalanced()
-        {
-            return CountBalancedCells() == CellCount;
-        }
+        private bool AreAllCellsBalanced() => CountBalancedCells() == CellCount;
 
         private float ComputeMaxCellDelta()
         {
@@ -259,14 +259,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             float deltaV = ComputeMaxCellDelta();
             int deltaCenti = (int)MathF.Round(deltaV * 100f);
 
-            if (balanced == _lastStatusBalanced && deltaCenti == _lastStatusDeltaCenti)
-            {
-                return;
-            }
+            if (balanced == _lastStatusBalanced && deltaCenti == _lastStatusDeltaCenti) return;
 
             _lastStatusBalanced = balanced;
             _lastStatusDeltaCenti = deltaCenti;
-            StatusReadout = Tf("rte.ui.bat_bal.status", "CELLS: {0}/{1} | ΔV: {2:0.00}V", balanced, CellCount, deltaV);
+            StatusReadout = Tf("rte.ui.bat_bal.status_cells", "CELLS: {0}/{1}", balanced, CellCount);
         }
 
         private string GetCachedDeltaText(float deltaV)
@@ -294,7 +291,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
             CableRenderHelpers.EnsureTextures();
-            EnsureVanillaAssetsResolved();
             UpdateLayout(canvasRect);
 
             bool allBalanced = AreAllCellsBalanced();
@@ -322,15 +318,19 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             // 4. Partículas de faísca dos resistores shunt
             CableRenderHelpers.DrawSparks(sb, _sparks, Scale);
 
-            // 5. Traço separador acima da área de confirmação inferior
-            int sepY = _cachedConfirmBtn.Top - Si(5);
-            if (sepY > jitteredHousing.Bottom)
-            {
-                DrawVanillaDividerLine(sb, new Vector2(jitteredHousing.X, sepY), jitteredHousing.Width, horizontal: true);
-            }
+            // 5. Divisória vertical centralizada entre C4 e a coluna lateral direita (módulo SELAR no topo superior direito + telemetria BMS abaixo).
+            int divX = (_cellColRects[CellCount - 1].Right + _cachedConfirmBtn.Left) / 2;
+            DrawVanillaDividerLine(sb, new Vector2(divX, _cachedHousingRect.Y + Si(4)), Math.Max(24, _cachedHousingRect.Height - Si(8)), horizontal: false);
 
-            // 6. Botão vermelho alinhado à direita com textos centralizados verticalmente ao lado
-            DrawRedAtlasConfirmButton(sb, _cachedConfirmBtn, _txtConfirmLabel, GetCachedDeltaText(deltaV), mousePos);
+            string deltaStr = GetCachedDeltaText(deltaV);
+            DrawRedAtlasConfirmButton(sb, _cachedConfirmBtn, _txtConfirmLabel, deltaStr, mousePos);
+
+            int sideCenterX = _cachedConfirmBtn.Center.X;
+            float sideMaxW = Math.Max(44f, _cachedConfirmBtn.Width);
+            int hDivY = _cachedConfirmBtn.Bottom + Si(8);
+            DrawVanillaDividerLine(sb, new Vector2(_cachedConfirmBtn.Left + Si(4), hDivY), Math.Max(16, _cachedConfirmBtn.Width - Si(8)), horizontal: true);
+            VanillaUiTheme.DrawCenteredText(sb, "24.0V", new Vector2(sideCenterX, hDivY + Si(14)), VanillaUiTheme.TextDim, UiFontRole.Body, Scale, sideMaxW, shadow: false);
+            VanillaUiTheme.DrawCenteredText(sb, deltaStr, new Vector2(sideCenterX, hDivY + Si(28)), allBalanced ? VanillaUiTheme.NominalGreen : VanillaUiTheme.AmberAlert, UiFontRole.Body, Scale, sideMaxW, shadow: true);
         }
 
         private void DrawVanillaColumnSeparators(SpriteBatch sb, Rectangle housing)
@@ -347,129 +347,33 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
 
         private static void DrawVanillaDividerLine(SpriteBatch sb, Vector2 start, int length, bool horizontal)
         {
-            if (length <= 0)
-            {
-                return;
-            }
-
-            if (IsSpriteAlive(_vanillaDividerSprite))
-            {
-                Texture2D sprTex = _vanillaDividerSprite!.Texture!;
-                Rectangle src = _vanillaDividerSprite.SourceRect;
-                if (src.Width <= 0 || src.Height <= 0)
-                {
-                    src = new Rectangle(0, 0, sprTex.Width, sprTex.Height);
-                }
-
-                float srcLen = horizontal ? Math.Max(1f, src.Width) : Math.Max(1f, src.Height);
-                float srcThick = horizontal ? Math.Max(1f, src.Height) : Math.Max(1f, src.Width);
-                const float targetThick = 2f;
-
-                if (horizontal)
-                {
-                    var dest = new Rectangle(
-                        (int)MathF.Round(start.X),
-                        (int)MathF.Round(start.Y),
-                        length,
-                        (int)MathF.Round(targetThick));
-                    sb.Draw(sprTex, dest, src, new Color(210, 218, 224, 210));
-                    return;
-                }
-
-                var origin = new Vector2(src.Width * 0.5f, src.Height * 0.5f);
-                var center = new Vector2(start.X, start.Y + length * 0.5f);
-                var scaleVec = new Vector2(length / srcLen, targetThick / srcThick);
-                sb.Draw(sprTex, center, src, new Color(210, 218, 224, 210), MathHelper.PiOver2, origin, scaleVec, SpriteEffects.None, 0f);
-                return;
-            }
-
-            Texture2D? pixelTex = CableRenderHelpers.PixelTexture;
-            if (pixelTex == null || pixelTex.IsDisposed)
-            {
-                return;
-            }
-
-            const int segments = 12;
-            float segLen = length / (float)segments;
-            int baseX = (int)MathF.Round(start.X);
-            int baseY = (int)MathF.Round(start.Y);
-
-            for (int s = 0; s < segments; s++)
-            {
-                float t = (s + 0.5f) / segments;
-                float edgeDist = MathF.Min(t, 1f - t) * 2f;
-                float fade = Math.Clamp(edgeDist * 2.4f, 0.08f, 1f);
-                Color segCol = new Color(158, 168, 176, 255) * (fade * 0.72f);
-
-                int p0 = (int)MathF.Floor(s * segLen);
-                int p1 = (int)MathF.Ceiling((s + 1) * segLen);
-                int wSeg = Math.Max(1, p1 - p0);
-
-                var r = horizontal
-                    ? new Rectangle(baseX + p0, baseY, wSeg, 1)
-                    : new Rectangle(baseX, baseY + p0, 1, wSeg);
-                sb.Draw(pixelTex, r, segCol);
-            }
+            if (length <= 0) return;
+            var rect = horizontal
+                ? new Rectangle((int)MathF.Round(start.X), (int)MathF.Round(start.Y), length, 2)
+                : new Rectangle((int)MathF.Round(start.X), (int)MathF.Round(start.Y), 2, length);
+            MinigameRenderHelpers.DrawVanillaDivider(sb, rect, vertical: !horizontal);
         }
 
         private void DrawRedAtlasConfirmButton(SpriteBatch sb, Rectangle rowRect, string label, string deltaText, Vector2 mousePos)
         {
-            int btnSize = Math.Max(Si(22), rowRect.Height);
-            float labelScale = 0.62f * Scale;
-            float deltaScale = 0.52f * Scale;
-            float gapAfterBtn = Si(9);
-
-            float labelWidth = Math.Max(46f * Scale, label.Length * 3.85f * Scale);
-            float deltaWidth = deltaText.Length * 3.65f * Scale;
-            float textBlockWidth = Math.Max(labelWidth, deltaWidth);
-
-            int totalGroupWidth = btnSize + (int)MathF.Round(gapAfterBtn + textBlockWidth);
-            int groupX = Math.Max(rowRect.X, rowRect.Right - totalGroupWidth);
-            var groupRect = new Rectangle(groupX, rowRect.Y, Math.Min(rowRect.Width, totalGroupWidth), rowRect.Height);
-
-            bool hovered = groupRect.Contains(mousePos);
-            bool pressed = hovered && IsPrimaryMouseDown();
-
-            var btnRect = new Rectangle(
-                groupRect.X,
-                rowRect.Y + (rowRect.Height - btnSize) / 2,
-                btnSize,
-                btnSize);
-
-            GUIComponent.ComponentState btnState = pressed
-                ? GUIComponent.ComponentState.Pressed
-                : (hovered ? GUIComponent.ComponentState.Hover : GUIComponent.ComponentState.None);
-            Color tint = hovered ? new Color(255, 225, 225, 255) : Color.White;
-
-            if (!MinigameRenderHelpers.DrawStyleSpriteFit(sb, "PowerButton", btnRect, btnState, tint))
-            {
-                Vector2 center = btnRect.Center.ToVector2();
-                float sizePx = Math.Min(btnRect.Width, btnRect.Height);
-                CableRenderHelpers.DrawFilledCircle(sb, center, sizePx * 0.46f, new Color(48, 62, 72, 255));
-                CableRenderHelpers.DrawFilledCircle(sb, center, sizePx * 0.36f, hovered ? new Color(235, 52, 62, 255) : MinigameRenderHelpers.CriticalRed);
-            }
-
-            float lineGap = 2.0f * Scale;
-            float labelApproxH = 9.5f * Scale;
-            float deltaApproxH = 8.0f * Scale;
-            float textStackH = labelApproxH + lineGap + deltaApproxH;
-
-            float textX = btnRect.Right + gapAfterBtn;
-            float stackTopY = btnRect.Center.Y - textStackH * 0.5f;
-            float deltaY = stackTopY + labelApproxH + lineGap;
-
-            Color textCol = hovered ? Color.White : MinigameRenderHelpers.TextPrimary;
-
-            MinigameRenderHelpers.DrawLeftText(sb, label, new Vector2(textX, stackTopY), textCol, labelScale);
-            MinigameRenderHelpers.DrawLeftText(sb, deltaText, new Vector2(textX, deltaY), AnalogBarColor, deltaScale);
+            bool allBalanced = AreAllCellsBalanced();
+            MinigameRenderHelpers.DrawPowerButtonModule(
+                sb,
+                rowRect,
+                label,
+                mousePos,
+                Scale,
+                indicatorLit: allBalanced,
+                out _,
+                indicatorStyleName: "IndicatorLightGreen",
+                enabled: !IsEndingTransition,
+                alignRight: false,
+                autoFitWidth: true);
         }
 
         private static void DrawVanillaDeviceBulb(SpriteBatch sb, Rectangle destRect, bool isBalanced)
         {
-            if (destRect.Width <= 0 || destRect.Height <= 0)
-            {
-                return;
-            }
+            if (destRect.Width <= 0 || destRect.Height <= 0) return;
 
             GUIComponent.ComponentState state = isBalanced
                 ? GUIComponent.ComponentState.Selected
@@ -478,71 +382,51 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             if (!MinigameRenderHelpers.DrawStyleSpriteFit(sb, "IndicatorLightGreen", destRect, state, Color.White))
             {
                 float sizePx = Math.Min(destRect.Width, destRect.Height);
-                Color fallbackCol = isBalanced ? MinigameRenderHelpers.NominalGreen : new Color(90, 98, 106, 255);
+                Color fallbackCol = isBalanced ? VanillaUiTheme.NominalGreen : VanillaUiTheme.BorderSteel;
                 MinigameRenderHelpers.DrawStatusLed(sb, destRect.Center.ToVector2(), sizePx * 0.28f, fallbackCol, lit: isBalanced);
             }
         }
 
-        private static bool IsSpriteAlive(Sprite? sprite) =>
-            sprite?.Texture != null && !sprite.Texture.IsDisposed;
+        internal static void ResetStaticCaches() { }
 
-        private static void EnsureVanillaAssetsResolved()
+        private static Texture2D? GetDevicesAtlasTexture()
         {
-            if (_vanillaAssetsResolved)
+            Sprite? s = MinigameRenderHelpers.GetStyleSprite("PowerButton")
+                     ?? MinigameRenderHelpers.GetStyleSprite("IndicatorLightGreen");
+            Texture2D? tex = s?.Texture;
+            return (tex != null && !tex.IsDisposed && tex.Width >= 512 && tex.Height >= 800) ? tex : null;
+        }
+
+        private static Rectangle GetGaugeInnerRect(Rectangle gaugeRect, out int capH)
+        {
+            capH = Math.Min(gaugeRect.Height / 3, Math.Max(4, (int)MathF.Round(gaugeRect.Width * (16f / 59f))));
+            int padX = Math.Max(2, (int)MathF.Round(gaugeRect.Width * (5f / 59f)));
+            int padY = Math.Max(2, (int)MathF.Round(capH * (6f / 16f)));
+            return new Rectangle(
+                gaugeRect.X + padX,
+                gaugeRect.Y + padY,
+                Math.Max(4, gaugeRect.Width - padX * 2),
+                Math.Max(4, gaugeRect.Height - padY * 2));
+        }
+
+        private static void DrawVanillaVerticalMeterFrame(SpriteBatch sb, Texture2D? devicesTex, Rectangle gaugeRect, int capH, bool isActive)
+        {
+            if (devicesTex != null)
             {
+                Color frameTint = isActive ? Color.Lerp(Color.White, VanillaUiTheme.BorderHighlight, 0.25f) : Color.White;
+                int midH = Math.Max(0, gaugeRect.Height - capH * 2);
+                sb.Draw(devicesTex, new Rectangle(gaugeRect.X, gaugeRect.Y, gaugeRect.Width, capH), VanillaTempFrameTopSrc, frameTint);
+                if (midH > 0)
+                {
+                    sb.Draw(devicesTex, new Rectangle(gaugeRect.X, gaugeRect.Y + capH, gaugeRect.Width, midH), VanillaTempFrameMidSrc, frameTint);
+                }
+                sb.Draw(devicesTex, new Rectangle(gaugeRect.X, gaugeRect.Bottom - capH, gaugeRect.Width, capH), VanillaTempFrameBotSrc, frameTint);
                 return;
             }
 
-            _vanillaAssetsResolved = true;
-            _vanillaDividerSprite = FindFirstStyleSprite(DividerStyleNames);
-            _vanillaPlusButtonSprite = FindFirstStyleSprite(PlusStyleNames);
-            _vanillaMinusButtonSprite = FindFirstStyleSprite(MinusStyleNames);
-            _vanillaFallbackButtonSprite = ExtractFirstSprite(GUIStyle.GetComponentStyle("GUIButton"))
-                                         ?? ExtractFirstSprite(GUIStyle.GetComponentStyle("Button"));
-        }
-
-        internal static void ResetStaticCaches()
-        {
-            _vanillaAssetsResolved = false;
-            _vanillaDividerSprite = null;
-            _vanillaPlusButtonSprite = null;
-            _vanillaMinusButtonSprite = null;
-            _vanillaFallbackButtonSprite = null;
-        }
-
-        private static Sprite? FindFirstStyleSprite(string[] candidateNames)
-        {
-            for (int i = 0; i < candidateNames.Length; i++)
-            {
-                Sprite? sp = ExtractFirstSprite(GUIStyle.GetComponentStyle(candidateNames[i]));
-                if (IsSpriteAlive(sp))
-                {
-                    return sp;
-                }
-            }
-            return null;
-        }
-
-        private static Sprite? ExtractFirstSprite(GUIComponentStyle? style)
-        {
-            if (style?.Sprites == null)
-            {
-                return null;
-            }
-
-            foreach (var list in style.Sprites.Values)
-            {
-                if (list == null) continue;
-                foreach (UISprite? uiSprite in list)
-                {
-                    if (uiSprite?.Sprite != null)
-                    {
-                        return uiSprite.Sprite;
-                    }
-                }
-            }
-
-            return null;
+            Color border = isActive ? VanillaUiTheme.BorderHighlight : VanillaUiTheme.BorderSteel;
+            GUI.DrawRectangle(sb, gaugeRect, VanillaUiTheme.RecessSurface, isFilled: true);
+            GUI.DrawRectangle(sb, gaugeRect, border, isFilled: false);
         }
 
         private void DrawBatteryCellColumn(SpriteBatch sb, int index, Vector2 mousePos)
@@ -554,48 +438,47 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
 
             float voltage = _cellVoltages[index];
             bool balanced = IsCellBalanced(index);
-            Color labelCol = MinigameRenderHelpers.TextPrimary;
             int activeDir = _cellActiveDir[index];
 
-            // Lâmpada à esquerda com identificador e voltagem em branco à direita, alinhados à bateria
             DrawVanillaDeviceBulb(sb, bulbRect, balanced);
 
+            string voltText = GetCachedVoltageText(index, voltage);
             float textX = bulbRect.Right + 4.5f * Scale;
-            float lineStep = 6.5f * Scale;
-            float textCenterY = bulbRect.Center.Y;
+            Vector2 lblSz = VanillaUiTheme.MeasureText(CellLabels[index], UiFontRole.Caption, Scale);
+            Vector2 voltSz = VanillaUiTheme.MeasureText(voltText, UiFontRole.Caption, Scale);
+            float lineGap = Math.Max(0f, 1f * Scale);
+            float stackH = lblSz.Y + lineGap + voltSz.Y;
+            float textTopY = bulbRect.Center.Y - stackH * 0.5f;
 
-            MinigameRenderHelpers.DrawLeftText(sb, CellLabels[index], new Vector2(textX, textCenterY - lineStep), labelCol, 0.48f * Scale);
-            MinigameRenderHelpers.DrawLeftText(sb, GetCachedVoltageText(index, voltage), new Vector2(textX, textCenterY + 0.5f * Scale), labelCol, 0.48f * Scale);
+            VanillaUiTheme.DrawLeftText(sb, CellLabels[index], new Vector2(textX, textTopY), VanillaUiTheme.TextNormal, UiFontRole.Caption, Scale);
+            VanillaUiTheme.DrawLeftText(sb, voltText, new Vector2(textX, textTopY + lblSz.Y + lineGap), VanillaUiTheme.TextBright, UiFontRole.Caption, Scale);
 
-            // Botão [+] da largura da bateria e mais alto
-            DrawCellActionButton(sb, chargeBtn, "+", activeDir == 1, AnalogBarColor, mousePos);
+            DrawCellActionButton(sb, chargeBtn, "+", activeDir == 1, VanillaUiTheme.CyanTelemetry, mousePos);
 
-            // Bateria em retângulo perfeito com interior limpo
-            Color batteryBorder = activeDir != 0 ? MinigameRenderHelpers.BorderHighlight : new Color(64, 78, 90, 255);
+            // Moldura vertical nativa do Reator vanilla (TempMeterFrame 3-slice) + barra interna (TempMeterBar).
+            Texture2D? devicesTex = GetDevicesAtlasTexture();
+            Rectangle inner = GetGaugeInnerRect(gaugeRect, out int capH);
+            DrawVanillaVerticalMeterFrame(sb, devicesTex, gaugeRect, capH, activeDir != 0);
 
-            GUI.DrawRectangle(sb, gaugeRect, new Color(8, 12, 16, 255), isFilled: true);
-            GUI.DrawRectangle(sb, gaugeRect, batteryBorder, isFilled: false);
-
-            // Preenchimento interno analógico proporcional à tensão (20V .. 28V)
             float fillNorm = Math.Clamp((voltage - MinVoltage) / (MaxVoltage - MinVoltage), 0f, 1f);
-            const int innerPad = 1;
-            int innerW = Math.Max(4, gaugeRect.Width - innerPad * 2);
-            int innerH = Math.Max(4, gaugeRect.Height - innerPad * 2);
-            int fillH = (int)MathF.Round(innerH * fillNorm);
+            int fillH = (int)MathF.Round(inner.Height * fillNorm);
 
             if (fillH > 0)
             {
-                int fillY = gaugeRect.Bottom - innerPad - fillH;
-                var fillRect = new Rectangle(gaugeRect.X + innerPad, fillY, innerW, fillH);
-
-                GUI.DrawRectangle(sb, fillRect, AnalogBarColor, isFilled: true);
-
-                int sheenW = Math.Max(1, innerW / 6);
-                GUI.DrawRectangle(sb, new Rectangle(fillRect.X + 1, fillRect.Y, sheenW, fillRect.Height), Color.White * 0.10f, isFilled: true);
+                int fillY = inner.Bottom - fillH;
+                var fillRect = new Rectangle(inner.X, fillY, inner.Width, fillH);
+                Color barColor = balanced ? BalancedBarColor : AnalogBarColor;
+                if (devicesTex != null)
+                {
+                    sb.Draw(devicesTex, fillRect, VanillaTempBarSrc, barColor);
+                }
+                else
+                {
+                    GUI.DrawRectangle(sb, fillRect, barColor, isFilled: true);
+                }
             }
 
-            // Botão [-] da largura da bateria e mais alto
-            DrawCellActionButton(sb, bleedBtn, "-", activeDir == -1, MinigameRenderHelpers.AmberAlert, mousePos);
+            DrawCellActionButton(sb, bleedBtn, "-", activeDir == -1, VanillaUiTheme.AmberAlert, mousePos);
         }
 
         private void DrawTargetRangeOverlay(SpriteBatch sb, bool allBalanced)
@@ -603,28 +486,48 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             float minTargetNorm = Math.Clamp((NominalVoltage - _toleranceVolts - MinVoltage) / (MaxVoltage - MinVoltage), 0f, 1f);
             float maxTargetNorm = Math.Clamp((NominalVoltage + _toleranceVolts - MinVoltage) / (MaxVoltage - MinVoltage), 0f, 1f);
 
-            Color targetCol = MinigameRenderHelpers.NominalGreen;
-            float bandAlpha = allBalanced ? 0.28f : (0.16f + 0.05f * MathF.Sin(_animTime * 5f));
-            float overhang = 3.5f * Scale;
+            Texture2D? devicesTex = GetDevicesAtlasTexture();
+            Color triTint = allBalanced ? Color.White : new Color(242, 242, 242, 245);
 
             for (int i = 0; i < CellCount; i++)
             {
-                Rectangle g = _gaugeRects[i];
-                const int innerPad = 1;
-                int innerH = Math.Max(4, g.Height - innerPad * 2);
+                Rectangle inner = GetGaugeInnerRect(_gaugeRects[i], out _);
 
-                int yTop = g.Bottom - innerPad - (int)MathF.Round(innerH * maxTargetNorm);
-                int yBot = g.Bottom - innerPad - (int)MathF.Round(innerH * minTargetNorm);
-                if (yBot - yTop < 3)
+                int yTop = inner.Bottom - (int)MathF.Round(inner.Height * maxTargetNorm);
+                int yBot = inner.Bottom - (int)MathF.Round(inner.Height * minTargetNorm);
+                int bandH = Math.Max(6, yBot - yTop);
+                if (yBot - yTop < 6)
                 {
                     int mid = (yTop + yBot) / 2;
-                    yTop = mid - 2;
-                    yBot = mid + 2;
+                    yTop = mid - 3;
+                    yBot = mid + 3;
                 }
 
-                GUI.DrawRectangle(sb, new Rectangle(g.X + 1, yTop, Math.Max(4, g.Width - 2), yBot - yTop), targetCol * bandAlpha, isFilled: true);
-                GUI.DrawLine(sb, new Vector2(g.X - overhang, yTop), new Vector2(g.Right + overhang, yTop), targetCol, 1);
-                GUI.DrawLine(sb, new Vector2(g.X - overhang, yBot), new Vector2(g.Right + overhang, yBot), targetCol, 1);
+                // Triângulos laterais nativos do Reator vanilla (TempRangeIndicator) proporcionais à largura do tubo e bem separados.
+                int triW = Math.Clamp((int)MathF.Round(inner.Width * 0.41f), 6, Math.Max(6, inner.Width / 2 - 1));
+                int triH = Math.Clamp((int)MathF.Round(triW * (25f / 21f)), 8, Math.Max(8, bandH - 2));
+                triW = Math.Max(5, (int)MathF.Round(triH * (21f / 25f)));
+
+                if (devicesTex != null)
+                {
+                    int leftEdge = inner.X - 1;
+                    int rightEdge = inner.Right + 1;
+                    var topLeftTri = new Rectangle(leftEdge, yTop - triH / 2, triW, triH);
+                    var topRightTri = new Rectangle(rightEdge - triW, yTop - triH / 2, triW, triH);
+                    var botLeftTri = new Rectangle(leftEdge, yBot - triH / 2, triW, triH);
+                    var botRightTri = new Rectangle(rightEdge - triW, yBot - triH / 2, triW, triH);
+
+                    sb.Draw(devicesTex, topLeftTri, VanillaRangeTriLeftSrc, triTint);
+                    sb.Draw(devicesTex, topRightTri, VanillaRangeTriRightSrc, triTint);
+                    sb.Draw(devicesTex, botLeftTri, VanillaRangeTriLeftSrc, triTint);
+                    sb.Draw(devicesTex, botRightTri, VanillaRangeTriRightSrc, triTint);
+                }
+                else
+                {
+                    Color targetCol = MinigameRenderHelpers.CriticalRed;
+                    GUI.DrawLine(sb, new Vector2(inner.X, yTop), new Vector2(inner.Right, yTop), targetCol, 1);
+                    GUI.DrawLine(sb, new Vector2(inner.X, yBot), new Vector2(inner.Right, yBot), targetCol, 1);
+                }
             }
         }
 
@@ -636,38 +539,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             Color accentColor,
             Vector2 mousePos)
         {
-            bool hovered = rect.Contains(mousePos);
-            Sprite? vanillaBtnSprite = symbol == "+"
-                ? (_vanillaPlusButtonSprite ?? _vanillaFallbackButtonSprite)
-                : (_vanillaMinusButtonSprite ?? _vanillaFallbackButtonSprite);
-
-            if (IsSpriteAlive(vanillaBtnSprite))
-            {
-                Color tint = isToggledOn
-                    ? Color.Lerp(new Color(175, 184, 178, 255), accentColor, 0.35f)
-                    : (hovered ? new Color(205, 212, 207, 255) : new Color(164, 172, 167, 255));
-
-                Texture2D sprTex = vanillaBtnSprite!.Texture!;
-                Rectangle src = vanillaBtnSprite.SourceRect;
-                if (src.Width <= 0 || src.Height <= 0)
-                {
-                    src = new Rectangle(0, 0, sprTex.Width, sprTex.Height);
-                }
-
-                sb.Draw(sprTex, rect, src, tint);
-                MinigameRenderHelpers.DrawCenteredText(sb, symbol, rect.Center.ToVector2(), VanillaDarkText, 0.68f * Scale);
-                return;
-            }
-
-            Color fallbackFill = isToggledOn
-                ? Color.Lerp(new Color(170, 178, 173, 255), accentColor, 0.35f)
-                : (hovered ? new Color(202, 210, 205, 255) : new Color(162, 170, 165, 255));
-            Color fallbackBorder = isToggledOn
-                ? accentColor
-                : (hovered ? new Color(75, 92, 82, 255) : new Color(56, 66, 60, 255));
-
-            MinigameRenderHelpers.DrawPanelBox(sb, rect, fallbackFill, fallbackBorder, 1);
-            MinigameRenderHelpers.DrawCenteredText(sb, symbol, rect.Center.ToVector2(), VanillaDarkText, 0.68f * Scale);
+            string styleName = symbol == "+" ? "GUIPlusButton" : "GUIMinusButton";
+            Color? activeTint = isToggledOn ? Color.Lerp(Color.White, accentColor, 0.58f) : (Color?)null;
+            MinigameRenderHelpers.DrawIconButton(sb, rect, styleName, mousePos, enabled: true, fallbackSymbol: symbol, scale: Scale, tintOverride: activeTint);
         }
 
         private void SpawnSparks(Vector2 origin, Color baseColor, int count)
@@ -704,29 +578,33 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
             _lastCanvasRect = canvas;
             _lastLayoutScale = Scale;
 
-            int padX = Si(8);
-            int topOffset = Si(6);
-            int confirmH = Math.Max(Si(24), Si(28));
-            int bottomReserve = confirmH + Si(12);
+            int padX = Si(6);
+            int padY = Si(4);
+            int confirmW = VanillaUiTheme.PowerModuleWidth(Scale);
+            int confirmH = VanillaUiTheme.PowerModuleHeight(Scale);
+            int sideGap = Si(12);
 
+            // Layout paisagem estilo painel vanilla: 4 células à esquerda | VerticalLine | coluna de comando SELAR à direita.
+            int housingW = Math.Max(Si(150), canvas.Width - padX * 2 - confirmW - sideGap);
             _cachedHousingRect = new Rectangle(
                 canvas.X + padX,
-                canvas.Y + topOffset,
-                canvas.Width - padX * 2,
-                Math.Max(Si(76), canvas.Height - topOffset - bottomReserve));
+                canvas.Y + padY,
+                housingW,
+                Math.Max(Si(84), canvas.Height - padY * 2));
 
-            int innerPadX = Si(8);
-            int colGap = Si(8);
+            int innerPadX = Si(4);
+            int colGap = Si(6);
             int usableW = Math.Max(Si(80), _cachedHousingRect.Width - innerPadX * 2 - colGap * (CellCount - 1));
             int colW = Math.Max(Si(24), usableW / CellCount);
 
-            int colTop = _cachedHousingRect.Y + Si(5);
-            int colBottom = _cachedHousingRect.Bottom - Si(5);
-            int colH = Math.Max(Si(66), colBottom - colTop);
+            int colTop = _cachedHousingRect.Y + Si(4);
+            int colBottom = _cachedHousingRect.Bottom - Si(4);
+            int colH = Math.Max(Si(72), colBottom - colTop);
 
-            int bulbSize = Math.Max(Si(15), Si(18));
-            int btnH = Math.Max(Si(15), Si(17));
-            int gaugeW = Math.Max(Si(20), Math.Min(Si(38), colW - Si(8)));
+            int bulbSize = Math.Max(Si(15), Si(17));
+            int iconBtnSize = VanillaUiTheme.IconButtonSize(Scale);
+            // Tubo levemente mais estreito que os botões '+' e '-', na proporção esguia exata do Reator vanilla.
+            int gaugeW = Math.Clamp((int)MathF.Round(iconBtnSize * 0.90f), Si(17), Math.Max(Si(17), colW - Si(10)));
 
             for (int i = 0; i < CellCount; i++)
             {
@@ -737,14 +615,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
                 _cellColRects[i] = colRect;
 
                 int gaugeX = colRect.Center.X - gaugeW / 2;
+                int iconX = colRect.Center.X - iconBtnSize / 2;
 
-                var bulbRect = new Rectangle(gaugeX, colRect.Y + Si(3), bulbSize, bulbSize);
-                var chargeRect = new Rectangle(gaugeX, bulbRect.Bottom + Si(4), gaugeW, btnH);
-                var bleedRect = new Rectangle(gaugeX, colRect.Bottom - btnH - Si(2), gaugeW, btnH);
+                var bulbRect = new Rectangle(Math.Max(colRect.X + 1, colRect.Center.X - bulbSize - Si(5)), colRect.Y + Si(2), bulbSize, bulbSize);
+                var chargeRect = new Rectangle(iconX, bulbRect.Bottom + Si(4), iconBtnSize, iconBtnSize);
+                var bleedRect = new Rectangle(iconX, colRect.Bottom - iconBtnSize - Si(2), iconBtnSize, iconBtnSize);
 
                 int gaugeTop = chargeRect.Bottom + Si(4);
                 int gaugeBottom = bleedRect.Top - Si(4);
-                int gaugeH = Math.Max(Si(22), gaugeBottom - gaugeTop);
+                int gaugeH = Math.Max(Si(24), gaugeBottom - gaugeTop);
 
                 _cellBulbRects[i] = bulbRect;
                 _chargeBtnRects[i] = chargeRect;
@@ -752,10 +631,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Battery
                 _gaugeRects[i] = new Rectangle(gaugeX, gaugeTop, gaugeW, gaugeH);
             }
 
+            // Padrão paisagem: módulo PowerButton ancorado no topo superior direito (igual ao ENERGIA do Reator vanilla).
             _cachedConfirmBtn = new Rectangle(
-                canvas.X + padX,
-                canvas.Bottom - confirmH - Si(5),
-                canvas.Width - padX * 2,
+                canvas.Right - padX - confirmW,
+                canvas.Y + Si(6),
+                confirmW,
                 confirmH);
         }
     }

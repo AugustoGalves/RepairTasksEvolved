@@ -60,16 +60,10 @@ namespace RepairTasksEvolved.Server
         {
             blockVanillaCompletely = false;
 
-            if (!IsAuthoritative || character == null || item == null || repairable == null)
-            {
-                return false;
-            }
+            if (!IsAuthoritative || character == null || item == null || repairable == null) return false;
 
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
-            if (sessions == null)
-            {
-                return false;
-            }
+            if (sessions == null) return false;
 
             // Permite que bots/IA usem o reparo vanilla, exceto se um jogador mantiver lock de minigame neste item.
             if (character.IsBot || !character.IsPlayer)
@@ -83,20 +77,14 @@ namespace RepairTasksEvolved.Server
             }
 
             EquipmentCategory category = EquipmentClassifier.Classify(item);
-            if (category == EquipmentCategory.Unsupported)
-            {
-                return false;
-            }
+            if (category == EquipmentCategory.Unsupported) return false;
 
             if (NeurotraumaBridge.IsCharacterUnableToRepair(character) || item.Condition >= item.MaxCondition)
             {
                 return false;
             }
 
-            if (!repairable.HasRequiredItems(character, addMessage: false))
-            {
-                return false;
-            }
+            if (!repairable.HasRequiredItems(character, addMessage: false)) return false;
 
             NetClient? owningClient = FindControllingClient(character);
 
@@ -138,10 +126,7 @@ namespace RepairTasksEvolved.Server
                 return true;
             }
 
-            if (DifficultyCalculator.ShouldBypassMinigame(character, item, repairable))
-            {
-                return false;
-            }
+            if (DifficultyCalculator.ShouldBypassMinigame(character, item, repairable)) return false;
 
             MinigameDescriptor descriptor;
             if (sessions.TryGetPersistedSelection(character.ID, item.ID, out MinigameId persistedId) &&
@@ -191,24 +176,15 @@ namespace RepairTasksEvolved.Server
 
         public void HandleSubmitResult(NetClient? sender, Guid sessionId, RepairSessionOutcome outcome)
         {
-            if (!IsAuthoritative)
-            {
-                return;
-            }
+            if (!IsAuthoritative) return;
 
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
-            if (sessions == null || !sessions.TryGetById(sessionId, out RepairSession session))
-            {
-                return;
-            }
+            if (sessions == null || !sessions.TryGetById(sessionId, out RepairSession session)) return;
 
             Character? character = session.Character;
             if (!GameMain.IsSingleplayer)
             {
-                if (sender == null || sender.Character == null || sender.Character != character)
-                {
-                    return;
-                }
+                if (sender == null || sender.Character == null || sender.Character != character) return;
             }
 
             double elapsedSeconds = GetElapsedSeconds(session);
@@ -277,10 +253,7 @@ namespace RepairTasksEvolved.Server
 
         public void Update(float deltaTime)
         {
-            if (!IsAuthoritative)
-            {
-                return;
-            }
+            if (!IsAuthoritative) return;
 
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
             if (sessions == null || sessions.ActiveCount == 0)
@@ -294,10 +267,7 @@ namespace RepairTasksEvolved.Server
             }
 
             _validationAccumulator += Math.Max(0f, deltaTime);
-            if (_validationAccumulator < SessionValidationIntervalSeconds)
-            {
-                return;
-            }
+            if (_validationAccumulator < SessionValidationIntervalSeconds) return;
             _validationAccumulator = 0f;
 
             sessions.CopyActiveSessionsTo(_sessionSnapshotScratch);
@@ -397,10 +367,7 @@ namespace RepairTasksEvolved.Server
                 }
             }
 
-            if (itemRemovedDuringEffects || item.Removed)
-            {
-                return;
-            }
+            if (itemRemovedDuringEffects || item.Removed) return;
 
             // ResetDeterioration após StopRepairing evita enviar CurrentFixer pendente aos clientes.
             repairable.ResetDeterioration();
@@ -479,10 +446,7 @@ namespace RepairTasksEvolved.Server
                     }
                 }
 
-                if (_onItemRepairedMethod == null)
-                {
-                    return;
-                }
+                if (_onItemRepairedMethod == null) return;
 
                 if (_onItemRepairedParamCount == 2)
                 {
@@ -515,10 +479,7 @@ namespace RepairTasksEvolved.Server
                 for (int i = 0; i < clients.Count; i++)
                 {
                     NetClient client = clients[i];
-                    if (client != null && client.Character == character)
-                    {
-                        return client;
-                    }
+                    if (client != null && client.Character == character) return client;
                 }
             }
 #endif

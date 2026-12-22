@@ -5,6 +5,7 @@ using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 {
@@ -18,8 +19,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         private const byte DirRight = 2;
         private const byte DirDown = 4;
         private const byte DirLeft = 8;
-
-        private const string BadgeFlowLock = "FLOW: LOCK";
 
         private static Texture2D? _pixelTex;
         private static Texture2D? _circleTex;
@@ -37,6 +36,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         private int _rotationsUsed;
         private bool _isCircuitConnected;
         private float _completionDelayTimer;
+
+        public override RepairSessionOutcome? OverlayFeedbackOutcome => _isCircuitConnected
+            ? RepairSessionOutcome.Success
+            : base.OverlayFeedbackOutcome;
+
+        public override float OverlayFeedbackProgress => _isCircuitConnected
+            ? Math.Clamp(1f - _completionDelayTimer / 0.52f, 0f, 1f)
+            : base.OverlayFeedbackProgress;
         private float _animTime;
 
         // Caches de layout
@@ -46,7 +53,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         private Rectangle _gridRect = Rectangle.Empty;
 
         // Caches de localização e texto
-        private string _txtHeader = "COOLANT PIPE MATRIX";
         private string _txtStateOnline = "ONLINE";
         private string _txtStateOpen = "OPEN";
         private string _txtStatusPattern = "COOLANT: {0} | SEGMENTS: {1} | MOVES: {2}";
@@ -56,13 +62,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         private int _lastStatusPressurized = -1;
         private int _lastStatusMoves = -1;
 
-        private bool _lastBadgeConnected;
-        private int _lastBadgePressurized = -1;
-        private string _cachedBadgeText = "SEG:00";
-
         protected override void OnInitialize()
         {
-            _txtHeader = T("rte.ui.rx_pipe.header", "COOLANT PIPE MATRIX");
             _txtStateOnline = T("rte.ui.rx_pipe.state_online", "ONLINE");
             _txtStateOpen = T("rte.ui.rx_pipe.state_open", "OPEN");
             _txtStatusPattern = T("rte.ui.rx_pipe.status", "COOLANT: {0} | SEGMENTS: {1} | MOVES: {2}");
@@ -77,12 +78,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             _lastLayoutScale = -1f;
             _lastStatusPressurized = -1;
             _lastStatusMoves = -1;
-            _lastBadgePressurized = -1;
 
             EnsureRenderTextures();
             GeneratePipePuzzle();
             RecalculateCoolantFlow();
-            UpdateBadgeCache(force: true);
             UpdateStatusReadout(force: true);
         }
 
@@ -106,10 +105,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 int startIdx = _inletRow * GridSize;
                 int endIdx = _outletRow * GridSize + (GridSize - 1);
 
-                if (TryBuildWindingPath(startIdx, endIdx, minPathLen, path, out pathLen))
-                {
-                    break;
-                }
+                if (TryBuildWindingPath(startIdx, endIdx, minPathLen, path, out pathLen)) break;
             }
 
             // Fallback determinístico em escada caso raríssimo de falha no gerador aleatório
@@ -170,10 +166,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             // 2. Preenche as células fora do caminho com tubulações distratoras
             for (int idx = 0; idx < TotalCells; idx++)
             {
-                if (onSolutionPath[idx])
-                {
-                    continue;
-                }
+                if (onSolutionPath[idx]) continue;
 
                 int shapeRoll = Rng.Next(0, 100);
                 if (shapeRoll < 52)
@@ -216,10 +209,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             // 4. Embaralha todas as peças não travadas
             for (int idx = 0; idx < TotalCells; idx++)
             {
-                if (_isLocked[idx])
-                {
-                    continue;
-                }
+                if (_isLocked[idx]) continue;
 
                 byte original = _pipeMasks[idx];
                 bool isStraight = original == (DirUp | DirDown) || original == (DirLeft | DirRight);
@@ -317,22 +307,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                     default: nc--; break;
                 }
 
-                if (nr < 0 || nr >= GridSize || nc < 0 || nc >= GridSize)
-                {
-                    continue;
-                }
+                if (nr < 0 || nr >= GridSize || nc < 0 || nc >= GridSize) continue;
 
                 int nextIdx = nr * GridSize + nc;
-                if (visited[nextIdx])
-                {
-                    continue;
-                }
+                if (visited[nextIdx]) continue;
 
                 // Evita tocar a saída antes de atingir o comprimento mínimo
-                if (nextIdx == endIdx && (top + 2) < minLength)
-                {
-                    continue;
-                }
+                if (nextIdx == endIdx && (top + 2) < minLength) continue;
 
                 top++;
                 stack[top] = nextIdx;
@@ -398,10 +379,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             _isCircuitConnected = false;
 
             int inletIdx = _inletRow * GridSize;
-            if ((_pipeMasks[inletIdx] & DirLeft) == 0)
-            {
-                return;
-            }
+            if ((_pipeMasks[inletIdx] & DirLeft) == 0) return;
 
             Span<int> queue = stackalloc int[TotalCells];
             int head = 0;
@@ -431,10 +409,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 for (int d = 0; d < 4; d++)
                 {
                     byte dir = (byte)(1 << d);
-                    if ((currMask & dir) == 0)
-                    {
-                        continue;
-                    }
+                    if ((currMask & dir) == 0) continue;
 
                     int nr = r;
                     int nc = c;
@@ -446,16 +421,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                         case DirLeft: nc--; break;
                     }
 
-                    if (nr < 0 || nr >= GridSize || nc < 0 || nc >= GridSize)
-                    {
-                        continue;
-                    }
+                    if (nr < 0 || nr >= GridSize || nc < 0 || nc >= GridSize) continue;
 
                     int nextIdx = nr * GridSize + nc;
-                    if (_isPressurized[nextIdx])
-                    {
-                        continue;
-                    }
+                    if (_isPressurized[nextIdx]) continue;
 
                     byte opposite = GetOppositeDirection(dir);
                     if ((_pipeMasks[nextIdx] & opposite) != 0)
@@ -471,10 +440,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            if (PendingOutcome.HasValue)
-            {
-                return;
-            }
+            if (PendingOutcome.HasValue) return;
 
             float dt = Math.Clamp(deltaTime, 0f, 0.1f);
             _animTime += dt;
@@ -501,7 +467,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 }
             }
 
-            UpdateBadgeCache();
             UpdateStatusReadout();
         }
 
@@ -512,15 +477,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_isCircuitConnected || PendingOutcome.HasValue)
-            {
-                return;
-            }
+            if (_isCircuitConnected || PendingOutcome.HasValue) return;
 
-            if (button != MinigameMouseButton.Left && button != MinigameMouseButton.Right)
-            {
-                return;
-            }
+            if (button != MinigameMouseButton.Left && button != MinigameMouseButton.Right) return;
 
             EnsureLayout(canvasRect);
 
@@ -534,10 +493,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 }
             }
 
-            if (clickedIdx < 0)
-            {
-                return;
-            }
+            if (clickedIdx < 0) return;
 
             if (_isLocked[clickedIdx])
             {
@@ -560,30 +516,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             Context.Audio.PlaySwitchToggle();
 
             RecalculateCoolantFlow();
-            UpdateBadgeCache();
             UpdateStatusReadout();
 
             if (_isCircuitConnected)
             {
-                _completionDelayTimer = 0.42f;
-                Context.Audio.PlayTorqueClick();
+                _completionDelayTimer = 0.52f;
+                Context.Audio.PlayBeepSuccess();
             }
-        }
-
-        private void UpdateBadgeCache(bool force = false)
-        {
-            if (!force &&
-                _lastBadgeConnected == _isCircuitConnected &&
-                _lastBadgePressurized == _pressurizedCount)
-            {
-                return;
-            }
-
-            _lastBadgeConnected = _isCircuitConnected;
-            _lastBadgePressurized = _pressurizedCount;
-            _cachedBadgeText = _isCircuitConnected
-                ? BadgeFlowLock
-                : "SEG:" + _pressurizedCount.ToString("00", CultureInfo.InvariantCulture);
         }
 
         private void UpdateStatusReadout(bool force = false)
@@ -632,46 +571,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             EnsureRenderTextures();
             EnsureLayout(canvasRect);
 
-            // 1. Cabeçalho superior de telemetria
-            var topStrip = new Rectangle(
-                canvasRect.X + Si(8),
-                canvasRect.Y + Si(4),
-                Math.Max(0, canvasRect.Width - Si(16)),
-                Si(19));
-
-            MinigameRenderHelpers.DrawPanelBox(
-                sb,
-                topStrip,
-                MinigameRenderHelpers.ChassisHeader,
-                MinigameRenderHelpers.BorderSteel,
-                1);
-
-            Color headerLedCol = _isCircuitConnected
-                ? MinigameRenderHelpers.NominalGreen
-                : (_pressurizedCount > 0 ? MinigameRenderHelpers.CyanTelemetry : MinigameRenderHelpers.AmberAlert);
-
-            MinigameRenderHelpers.DrawStatusLed(
-                sb,
-                new Vector2(topStrip.X + S(8), topStrip.Center.Y),
-                S(2.3f),
-                headerLedCol,
-                true);
-
-            MinigameRenderHelpers.DrawLeftText(
-                sb,
-                _txtHeader,
-                new Vector2(topStrip.X + S(15), topStrip.Y + S(3.5f)),
-                MinigameRenderHelpers.TextPrimary,
-                0.56f * Scale);
-
-            MinigameRenderHelpers.DrawRightText(
-                sb,
-                _cachedBadgeText,
-                new Vector2(topStrip.Right - S(8), topStrip.Y + S(4f)),
-                headerLedCol,
-                0.50f * Scale);
-
-            // 2. Carcaça principal da matriz 7x7
+            // 1. Carcaça principal da matriz 7x7 (cabeçalho redundante removido; telemetria no rodapé do overlay)
             Vector2 jitter = GetJitter(0.25f);
             var jitteredHousing = new Rectangle(
                 _housingRect.X + (int)MathF.Round(jitter.X),
@@ -680,15 +580,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 _housingRect.Height);
 
             Color housingBorder = _isCircuitConnected
-                ? MinigameRenderHelpers.NominalGreen
-                : MinigameRenderHelpers.BorderSteel;
+                ? VanillaUiTheme.NominalGreen
+                : VanillaUiTheme.BorderSteel;
 
-            MinigameRenderHelpers.DrawPanelBox(sb, jitteredHousing, MinigameRenderHelpers.RecessBg, housingBorder, 1);
+            MinigameRenderHelpers.DrawPanelBox(sb, jitteredHousing, VanillaUiTheme.RecessSurface, housingBorder, 1);
             CableRenderHelpers.DrawSimpleCornerBolts(sb, jitteredHousing, Si(5), S(1.9f));
 
             // Moldura da grade 7x7
             var gridFrame = new Rectangle(_gridRect.X - 2, _gridRect.Y - 2, _gridRect.Width + 4, _gridRect.Height + 4);
-            MinigameRenderHelpers.DrawPanelBox(sb, gridFrame, new Color(8, 12, 16, 255), new Color(46, 60, 70, 255), 1);
+            MinigameRenderHelpers.DrawPanelBox(sb, gridFrame, VanillaUiTheme.PanelSurface, VanillaUiTheme.BorderSubtle, 1);
 
             // 3. Flanges externos de Entrada (IN) e Saída do Reator (OUT)
             DrawInletOutletManifolds(sb, _gridRect);
@@ -732,19 +632,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 activeCoolant,
                 isFilled: true);
 
-            MinigameRenderHelpers.DrawCenteredText(
-                sb,
-                "IN",
-                inRect.Center.ToVector2(),
-                Color.White,
-                0.46f * Scale);
+            MinigameRenderHelpers.DrawCenteredText(sb, "IN", inRect.Center.ToVector2(), Color.White, 0.46f * Scale);
 
             // Coletor de Saída do Núcleo (Direita)
-            var outRect = new Rectangle(
-                gridRect.Right + 2,
-                outletCell.Center.Y - flangeH / 2,
-                flangeW,
-                flangeH);
+            var outRect = new Rectangle(gridRect.Right + 2, outletCell.Center.Y - flangeH / 2, flangeW, flangeH);
 
             Color outBorder = _isCircuitConnected
                 ? MinigameRenderHelpers.NominalGreen
@@ -761,12 +652,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 _isCircuitConnected ? MinigameRenderHelpers.NominalGreen : new Color(56, 70, 80, 255),
                 isFilled: true);
 
-            MinigameRenderHelpers.DrawCenteredText(
-                sb,
-                "OUT",
-                outRect.Center.ToVector2(),
-                outBorder,
-                0.42f * Scale);
+            MinigameRenderHelpers.DrawCenteredText(sb, "OUT", outRect.Center.ToVector2(), outBorder, 0.42f * Scale);
         }
 
         private void DrawPipeTile(SpriteBatch sb, int index, Vector2 mousePos)
@@ -799,10 +685,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             }
 
             byte mask = _pipeMasks[index];
-            if (mask == 0 || _pixelTex == null)
-            {
-                return;
-            }
+            if (mask == 0 || _pixelTex == null) return;
 
             Vector2 center = cell.Center.ToVector2();
             float halfSpan = cell.Width * 0.5f;
@@ -834,10 +717,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             for (int d = 0; d < 4; d++)
             {
                 byte dir = (byte)(1 << d);
-                if ((mask & dir) == 0)
-                {
-                    continue;
-                }
+                if ((mask & dir) == 0) continue;
 
                 float baseAngle;
                 Vector2 dirVec;
@@ -904,10 +784,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             float thickness,
             Color color)
         {
-            if (_pixelTex == null || length <= 0.1f || thickness <= 0.1f)
-            {
-                return;
-            }
+            if (_pixelTex == null || length <= 0.1f || thickness <= 0.1f) return;
 
             sb.Draw(
                 _pixelTex,
@@ -923,10 +800,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         private static void DrawFilledCircle(SpriteBatch sb, Texture2D circle, Vector2 center, float radius, Color color)
         {
-            if (radius <= 0.1f)
-            {
-                return;
-            }
+            if (radius <= 0.1f) return;
 
             float scale = (radius * 2f) / circle.Width;
             sb.Draw(
@@ -950,16 +824,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         private void EnsureLayout(Rectangle canvas)
         {
             float currentScale = Scale;
-            if (canvas == _lastLayoutCanvas && MathF.Abs(currentScale - _lastLayoutScale) < 0.0001f)
-            {
-                return;
-            }
+            if (canvas == _lastLayoutCanvas && MathF.Abs(currentScale - _lastLayoutScale) < 0.0001f) return;
 
             _lastLayoutCanvas = canvas;
             _lastLayoutScale = currentScale;
 
-            int padX = Si(8);
-            int topOffset = Si(26);
+            int padX = VanillaUiTheme.StandardPadding(Scale);
+            int topOffset = Si(5);
             int bottomPad = Si(5);
 
             _housingRect = new Rectangle(
@@ -986,11 +857,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 for (int c = 0; c < GridSize; c++)
                 {
                     int idx = r * GridSize + c;
-                    _cellRects[idx] = new Rectangle(
-                        gridX + c * cellSize,
-                        gridY + r * cellSize,
-                        cellSize,
-                        cellSize);
+                    _cellRects[idx] = new Rectangle(gridX + c * cellSize, gridY + r * cellSize, cellSize, cellSize);
                 }
             }
         }

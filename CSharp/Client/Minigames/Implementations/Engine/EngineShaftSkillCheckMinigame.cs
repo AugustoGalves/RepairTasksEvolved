@@ -22,7 +22,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
         private Rectangle _cachedEngageBtn = Rectangle.Empty;
 
         private string _txtEngageReady = string.Empty;
-        private string _txtEngage = string.Empty;
+        private string _txtInputHint = string.Empty;
         private int _lastStatusLocks = -1;
 
         private int _locksCompleted;
@@ -53,8 +53,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
             _cachedHousingRect = Rectangle.Empty;
             _cachedEngageBtn = Rectangle.Empty;
 
-            _txtEngageReady = T("rte.ui.eng_shaft.engage_ready", "LOCK COUPLING NOW [SPACE]");
-            _txtEngage = T("rte.ui.eng_shaft.engage", "ENGAGE COUPLING [SPACE]");
+            _txtEngageReady = T("rte.ui.eng_shaft.engage_ready", "COUPLE");
+            _txtInputHint = T("rte.ui.eng_shaft.hint", "[SPACE] / CLICK: COUPLE");
             _lastStatusLocks = -1;
 
             for (int i = 0; i < MaxSparks; i++)
@@ -87,10 +87,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
             _targetCenter = Math.Clamp(candidate, min, max);
         }
 
-        private bool IsCursorInTargetZone()
-        {
-            return MathF.Abs(_cursorPos - _targetCenter) <= _targetHalfWidth;
-        }
+        private bool IsCursorInTargetZone() => MathF.Abs(_cursorPos - _targetCenter) <= _targetHalfWidth;
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
@@ -105,6 +102,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
             _shaftScrollPhase = (_shaftScrollPhase + deltaTime * 1.45f * rpmFactor) % 1f;
 
             UpdateSparks(deltaTime);
+            if (IsEndingTransition) return;
 
             float stageMultiplier = 1f + (_locksCompleted * ModBalanceConfig.Minigames.EngineShaft.StageSpeedMultiplierStep);
             _cursorPos += _direction * _sweepSpeed * stageMultiplier * deltaTime;
@@ -147,6 +145,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
 
         private void AttemptCouplingLock()
         {
+            if (IsEndingTransition) return;
+
             if (IsCursorInTargetZone())
             {
                 _lastLockNormPos = _cursorPos;
@@ -159,7 +159,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
                 if (_locksCompleted >= RequiredLocks)
                 {
                     UpdateStatusReadout();
-                    CompleteSuccess();
+                    TriggerSuccessTransition(0.54f, playAudio: true);
                     return;
                 }
 
@@ -169,17 +169,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
             }
             else
             {
-                Context.Audio.PlayBuzzError();
-                CompleteFailure();
+                SpawnLockSparks(_cursorPos, 14, VanillaUiTheme.CriticalRed);
+                TriggerFailureTransition(0.46f, playAudio: true);
             }
         }
 
         private void UpdateStatusReadout()
         {
-            if (_locksCompleted == _lastStatusLocks)
-            {
-                return;
-            }
+            if (_locksCompleted == _lastStatusLocks) return;
 
             _lastStatusLocks = _locksCompleted;
             StatusReadout = Tf("rte.ui.eng_shaft.status", "LOCKS: {0}/{1}", _locksCompleted, RequiredLocks);
@@ -193,24 +190,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
 
             bool inZone = IsCursorInTargetZone();
 
-            // 1. Lâmpadas no topo
-            int headerY = canvasRect.Y + Si(5);
-            int headerH = Si(18);
-
-            int bulbSize = Math.Max(Si(14), Si(16));
-            int bulbGap = Si(3);
-            int totalBulbsW = RequiredLocks * bulbSize + (RequiredLocks - 1) * bulbGap;
-            int bulbStartX = canvasRect.Right - Si(8) - totalBulbsW;
-            int bulbY = headerY + (headerH - bulbSize) / 2;
-
-            for (int i = 0; i < RequiredLocks; i++)
-            {
-                bool locked = i < _locksCompleted;
-                var bulbRect = new Rectangle(bulbStartX + i * (bulbSize + bulbGap), bulbY, bulbSize, bulbSize);
-                DrawVanillaDeviceBulb(sb, bulbRect, locked);
-            }
-
-            // 2. Carcaça mecânica principal
+            // 1. Carcaça mecânica principal no topo (sem faixa desperdiçada acima)
             Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (0.35f * (1f - 0.5f * Context.EffectiveSkillFactor));
             float recoilY = _hitFlashTimer > 0f
                 ? MathF.Sin((_hitFlashTimer / 0.34f) * MathHelper.Pi) * S(1.6f)
@@ -226,7 +206,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
                 ? MinigameRenderHelpers.NominalGreen
                 : (inZone ? MinigameRenderHelpers.CyanTelemetry : MinigameRenderHelpers.BorderSteel);
 
-            MinigameRenderHelpers.DrawPanelBox(sb, jitteredHousing, new Color(13, 18, 22, 255), housingBorder, 2);
+            MinigameRenderHelpers.DrawPanelBox(sb, jitteredHousing, VanillaUiTheme.ChassisSurface, housingBorder, 2);
             CableRenderHelpers.DrawSimpleCornerBolts(sb, jitteredHousing, Si(6), S(2.1f));
 
             // Eixo giratório de fundo
@@ -244,12 +224,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
             MinigameRenderHelpers.DrawPanelBox(
                 sb,
                 new Rectangle(trackRect.X - 2, trackRect.Y - 2, trackRect.Width + 4, trackRect.Height + 4),
-                new Color(8, 12, 15, 255),
-                new Color(48, 62, 72, 255),
+                VanillaUiTheme.RecessSurface,
+                VanillaUiTheme.BorderSteel,
                 1);
 
             // Fundo escuro limpo do trilho
-            GUI.DrawRectangle(sb, trackRect, new Color(6, 10, 13, 255), isFilled: true);
+            GUI.DrawRectangle(sb, trackRect, VanillaUiTheme.RecessSurface, isFilled: true);
 
             // Escala Vernier externa (acima e abaixo do trilho)
             DrawVernierScale(sb, jitteredHousing, trackRect);
@@ -263,21 +243,79 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
             // Efeitos de impacto ao travar
             DrawLockEffects(sb, trackRect);
 
-            // 3. Botão industrial de engate
-            MinigameRenderHelpers.DrawActionButton(
+            // 2. Barra inferior estilo Reator: barramento de LEDs distribuídos + dica [ESPAÇO] | VerticalLine | módulo ACOPLAR à direita
+            int dockLeft = _cachedHousingRect.X + Si(2);
+            int divX = _cachedEngageBtn.Left - Si(8);
+            int dockW = divX - dockLeft - Si(10);
+            if (dockW > Si(64))
+            {
+                int frameTop = VanillaUiTheme.PowerModuleFrameTopY(_cachedEngageBtn, Scale);
+                int frameH = VanillaUiTheme.PowerModuleFrameSize(Scale);
+                MinigameRenderHelpers.DrawVanillaDivider(sb, new Rectangle(divX, frameTop, 2, frameH), vertical: true);
+
+                int bulbSize = Math.Max(Si(16), Si(18));
+                float infoMaxW = Math.Max(40f, dockW);
+                Vector2 hintSz = VanillaUiTheme.MeasureText(_txtInputHint, UiFontRole.Caption, Scale, infoMaxW);
+                float lineGap = Math.Max(6f, 7f * Scale);
+                float stackH = bulbSize + lineGap + hintSz.Y;
+                int bulbY = (int)MathF.Round(VanillaUiTheme.PowerModuleButtonCenterY(_cachedEngageBtn, Scale) - stackH * 0.5f);
+
+                // Distribui os LEDs ao longo da largura esquerda conectados por um barramento horizontal.
+                int spanW = Math.Max(bulbSize, dockW - bulbSize);
+                int stepX = RequiredLocks > 1 ? spanW / (RequiredLocks - 1) : 0;
+                int railY = bulbY + bulbSize / 2;
+                int railStartX = dockLeft + bulbSize / 2;
+                int railEndX = dockLeft + stepX * (RequiredLocks - 1) + bulbSize / 2;
+                if (railEndX > railStartX)
+                {
+                    GUI.DrawRectangle(sb, new Rectangle(railStartX, railY - 1, railEndX - railStartX, 3), VanillaUiTheme.BorderSubtle, isFilled: true);
+                    if (_locksCompleted > 0)
+                    {
+                        int litIdx = Math.Min(RequiredLocks - 1, _locksCompleted - 1);
+                        int litEndX = dockLeft + stepX * litIdx + bulbSize / 2;
+                        if (litEndX > railStartX)
+                        {
+                            GUI.DrawRectangle(sb, new Rectangle(railStartX, railY - 1, litEndX - railStartX, 3), VanillaUiTheme.NominalGreen * 0.85f, isFilled: true);
+                        }
+                    }
+                }
+
+                for (int i = 0; i < RequiredLocks; i++)
+                {
+                    bool locked = i < _locksCompleted;
+                    var bulbRect = new Rectangle(dockLeft + i * stepX, bulbY, bulbSize, bulbSize);
+                    DrawVanillaDeviceBulb(sb, bulbRect, locked);
+                }
+
+                VanillaUiTheme.DrawLeftText(
+                    sb,
+                    _txtInputHint,
+                    new Vector2(dockLeft, bulbY + bulbSize + lineGap),
+                    VanillaUiTheme.TextDim,
+                    UiFontRole.Caption,
+                    Scale,
+                    infoMaxW,
+                    shadow: true);
+            }
+
+            // 3. Módulo PowerButton estilo Reator vanilla (ancorado à direita, texto curto fixo)
+            MinigameRenderHelpers.DrawPowerButtonModule(
                 sb,
                 _cachedEngageBtn,
-                inZone ? _txtEngageReady : _txtEngage,
+                _txtEngageReady,
                 mousePos,
-                inZone ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry);
+                Scale,
+                indicatorLit: inZone,
+                out _,
+                indicatorStyleName: "IndicatorLightGreen",
+                enabled: !IsEndingTransition,
+                alignRight: true,
+                autoFitWidth: true);
         }
 
         private static void DrawVanillaDeviceBulb(SpriteBatch sb, Rectangle destRect, bool isLit)
         {
-            if (destRect.Width <= 0 || destRect.Height <= 0)
-            {
-                return;
-            }
+            if (destRect.Width <= 0 || destRect.Height <= 0) return;
 
             GUIComponent.ComponentState state = isLit
                 ? GUIComponent.ComponentState.Selected
@@ -425,7 +463,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
             }
         }
 
-        private void SpawnLockSparks(float normPos, int count)
+        private void SpawnLockSparks(float normPos, int count, Color? sparkColor = null)
         {
             bool hasLayout = _lastCanvasRect != Rectangle.Empty;
             Vector2 origin;
@@ -460,7 +498,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
                         Velocity = new Vector2((float)Math.Cos(angle) * speed, (float)Math.Sin(angle) * speed),
                         Life = life,
                         MaxLife = life,
-                        Color = Color.Lerp(MinigameRenderHelpers.NominalGreen, Color.White, 0.45f)
+                        Color = Color.Lerp(sparkColor ?? MinigameRenderHelpers.NominalGreen, Color.White, 0.35f)
                     };
                     spawned++;
                 }
@@ -473,10 +511,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
             {
                 if (_sparks[i].Life > 0f)
                 {
-                    if (_sparks[i].Position.X <= -9000f)
-                    {
-                        continue;
-                    }
+                    if (_sparks[i].Position.X <= -9000f) continue;
 
                     _sparks[i].Life -= deltaTime;
                     _sparks[i].Position += _sparks[i].Velocity * deltaTime;
@@ -513,21 +548,24 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Engine
             _lastCanvasRect = canvas;
             _lastLayoutScale = Scale;
 
-            int padX = Si(8);
-            int topOffset = Si(26);
-            int bottomReserve = Si(36);
+            int padX = VanillaUiTheme.StandardPadding(Scale);
+            int topOffset = Si(8);
+            int moduleH = VanillaUiTheme.PowerModuleHeight(Scale);
+            int moduleW = VanillaUiTheme.PowerModuleWidth(Scale);
+            int gapY = Si(8);
+            int bottomReserve = moduleH + gapY + Si(4);
 
             _cachedHousingRect = new Rectangle(
                 canvas.X + padX,
                 canvas.Y + topOffset,
                 canvas.Width - padX * 2,
-                Math.Max(Si(46), canvas.Height - topOffset - bottomReserve));
+                Math.Max(Si(62), canvas.Height - topOffset - bottomReserve));
 
             _cachedEngageBtn = new Rectangle(
-                canvas.X + padX,
-                canvas.Bottom - Si(24),
-                canvas.Width - padX * 2,
-                Si(20));
+                canvas.Right - padX - moduleW,
+                canvas.Bottom - moduleH - Si(4),
+                moduleW,
+                moduleH);
         }
     }
 }

@@ -17,16 +17,10 @@ namespace RepairTasksEvolved.Server
             }
 
             // Espelha Repairable.CheckCharacterSuccess (vanilla).
-            if (!repairable.HasAnyStatusEffects)
-            {
-                return;
-            }
+            if (!repairable.HasAnyStatusEffects) return;
 
             Item? bestRepairItem = GetBestRepairItem(character, repairable);
-            if (bestRepairItem?.Prefab != null && bestRepairItem.Prefab.CannotRepairFail)
-            {
-                return;
-            }
+            if (bestRepairItem?.Prefab != null && bestRepairItem.Prefab.CannotRepairFail) return;
 
             if (RequiresElectricalSkill(repairable))
             {
@@ -41,10 +35,7 @@ namespace RepairTasksEvolved.Server
                                     (holdable != null && holdable.HasStatusEffectsOfType(ActionType.OnFailure));
 
             // Sem efeito OnFailure nativo no item/ferramenta, o vanilla não aplica choque.
-            if (!hasNativeFailure)
-            {
-                return;
-            }
+            if (!hasNativeFailure) return;
 
             int failureMultiplier = Math.Clamp(
                 ModSettings.Current.FailurePenaltyMultiplier,
@@ -53,10 +44,7 @@ namespace RepairTasksEvolved.Server
 
             for (int i = 0; i < failureMultiplier; i++)
             {
-                if (item.Removed || character.Removed || character.IsDead)
-                {
-                    return;
-                }
+                if (item.Removed || character.Removed || character.IsDead) return;
 
                 ApplyStatusEffectsAndSync(repairable, ActionType.OnFailure, character);
 
@@ -66,10 +54,7 @@ namespace RepairTasksEvolved.Server
                 }
             }
 
-            if (item.Removed || character.Removed || character.IsDead)
-            {
-                return;
-            }
+            if (item.Removed || character.Removed || character.IsDead) return;
 
             ApplyStatusEffectsAndSync(repairable, ActionType.OnUse, character);
             if (holdable != null && holdable.Item != null && !holdable.Item.Removed && !character.Removed && !character.IsDead)
@@ -80,17 +65,11 @@ namespace RepairTasksEvolved.Server
 
         private static bool RequiresElectricalSkill(Repairable repairable)
         {
-            if (repairable.RequiredSkills == null)
-            {
-                return false;
-            }
+            if (repairable.RequiredSkills == null) return false;
 
             foreach (Skill? skill in repairable.RequiredSkills)
             {
-                if (skill != null && skill.Identifier == ElectricalSkillId)
-                {
-                    return true;
-                }
+                if (skill != null && skill.Identifier == ElectricalSkillId) return true;
             }
 
             return false;
@@ -98,10 +77,7 @@ namespace RepairTasksEvolved.Server
 
         private static Item? GetBestRepairItem(Character character, Repairable repairable)
         {
-            if (character.HeldItems == null)
-            {
-                return null;
-            }
+            if (character.HeldItems == null) return null;
 
             Item? bestItem = null;
             bool bestMatches = false;
@@ -109,10 +85,7 @@ namespace RepairTasksEvolved.Server
 
             foreach (Item? candidate in character.HeldItems)
             {
-                if (candidate == null || candidate.Removed || candidate.Prefab == null)
-                {
-                    continue;
-                }
+                if (candidate == null || candidate.Removed || candidate.Prefab == null) continue;
 
                 bool matches = MatchesRequiredItem(repairable, candidate);
                 float speedMult = float.IsFinite(candidate.Prefab.AddedRepairSpeedMultiplier)
@@ -134,24 +107,15 @@ namespace RepairTasksEvolved.Server
 
         private static bool MatchesRequiredItem(Repairable repairable, Item candidate)
         {
-            if (repairable.RequiredItems == null)
-            {
-                return false;
-            }
+            if (repairable.RequiredItems == null) return false;
 
             foreach (var list in repairable.RequiredItems.Values)
             {
-                if (list == null)
-                {
-                    continue;
-                }
+                if (list == null) continue;
 
                 foreach (var req in list)
                 {
-                    if (req != null && req.MatchesItem(candidate))
-                    {
-                        return true;
-                    }
+                    if (req != null && req.MatchesItem(candidate)) return true;
                 }
             }
 
@@ -160,10 +124,7 @@ namespace RepairTasksEvolved.Server
 
         private static void ApplyStatusEffectsAndSync(ItemComponent ic, ActionType actionType, Character character)
         {
-            if (ic == null || ic.Item == null || ic.Item.Removed || !ic.HasStatusEffectsOfType(actionType))
-            {
-                return;
-            }
+            if (ic == null || ic.Item == null || ic.Item.Removed || !ic.HasStatusEffectsOfType(actionType)) return;
 
             ic.ApplyStatusEffects(actionType, 1.0f, character);
 #if SERVER
@@ -174,6 +135,31 @@ namespace RepairTasksEvolved.Server
                     new Item.ApplyStatusEffectEventData(actionType, ic, character));
             }
 #endif
+        }
+    }
+
+    public static class ElectricalStateInspector
+    {
+        private const float ReactorPowerTolerance = 0.10f;
+        private const float LiveVoltageThreshold = 0.10f;
+
+        public static bool IsEnergized(Item? item)
+        {
+            if (item == null || item.Removed) return false;
+
+            if (item.GetComponent<Reactor>() is Reactor reactor)
+            {
+                return float.IsFinite(reactor.CurrPowerConsumption) &&
+                       !MathUtils.NearlyEqual(reactor.CurrPowerConsumption, 0.0f, ReactorPowerTolerance);
+            }
+
+            if (item.GetComponent<Powered>() is Powered powered)
+            {
+                return float.IsFinite(powered.Voltage) && powered.Voltage >= LiveVoltageThreshold;
+            }
+
+            // Espelha Repairable.CheckCharacterSuccess: sem componente Powered, não há isenção de item desenergizado.
+            return true;
         }
     }
 }

@@ -35,6 +35,17 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         private float _lastDialDragY;
         private bool _isPrimaryMouseHeld;
         private bool _isSecondaryMouseHeld;
+        private RepairSessionOutcome? _transitionOutcome;
+        private float _transitionTimer;
+        private float _transitionDuration;
+
+        public RepairSessionOutcome? ActiveTransitionOutcome => _transitionOutcome;
+        public float TransitionProgress => _transitionDuration > 0f
+            ? Math.Clamp(1f - _transitionTimer / _transitionDuration, 0f, 1f)
+            : 0f;
+        public virtual RepairSessionOutcome? OverlayFeedbackOutcome => _transitionOutcome;
+        public virtual float OverlayFeedbackProgress => TransitionProgress;
+        protected bool IsEndingTransition => _transitionOutcome.HasValue;
 
         public virtual bool ShouldHideDefaultCursor(Rectangle canvasRect, Vector2 mousePos) => false;
 
@@ -78,9 +89,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             if (font == null) return;
 
             Vector2 size = font.MeasureString(text) * drawScale;
-            Vector2 pos = new Vector2(
-                MathF.Round(center.X - size.X * 0.5f),
-                MathF.Round(center.Y - size.Y * 0.5f));
+            Vector2 pos = new Vector2(MathF.Round(center.X - size.X * 0.5f), MathF.Round(center.Y - size.Y * 0.5f));
 
             if (shadow)
             {
@@ -111,10 +120,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected Vector2 GetJitter(float strength)
         {
-            if (Context?.MotionTracker == null)
-            {
-                return Vector2.Zero;
-            }
+            if (Context?.MotionTracker == null) return Vector2.Zero;
 
             float skillAttenuation = 1f - 0.5f * Context.EffectiveSkillFactor;
             return Context.MotionTracker.MechanicalJitterPixels * (strength * skillAttenuation);
@@ -141,6 +147,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             _lastDialDragY = 0f;
             _isPrimaryMouseHeld = false;
             _isSecondaryMouseHeld = false;
+            _transitionOutcome = null;
+            _transitionTimer = 0f;
+            _transitionDuration = 0f;
             OnInitialize();
         }
 
@@ -211,15 +220,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected bool IsMouseHeldInCanvas(Rectangle canvasRect, Vector2 mousePos, bool allowOutsideWhileDragging = true)
         {
-            if (!IsPrimaryMouseDown())
-            {
-                return false;
-            }
+            if (!IsPrimaryMouseDown()) return false;
 
-            if (allowOutsideWhileDragging && _isPrimaryMouseHeld)
-            {
-                return true;
-            }
+            if (allowOutsideWhileDragging && _isPrimaryMouseHeld) return true;
 
             return canvasRect.Contains((int)mousePos.X, (int)mousePos.Y);
         }
@@ -276,10 +279,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected bool TryBeginDialDrag(Vector2 mousePos, Vector2[]? dialCenters, float dialRadius)
         {
-            if (dialCenters == null)
-            {
-                return false;
-            }
+            if (dialCenters == null) return false;
 
             float hitRadius = dialRadius + S(6f);
             for (int i = 0; i < dialCenters.Length; i++)
@@ -297,10 +297,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected bool UpdateDialDrag(Vector2 mousePos, Action<int, int>? stepDial)
         {
-            if (ActiveDialIndex < 0 || stepDial == null)
-            {
-                return false;
-            }
+            if (ActiveDialIndex < 0 || stepDial == null) return false;
 
             if (!IsPrimaryMouseDown())
             {
@@ -310,10 +307,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
             float dy = _lastDialDragY - mousePos.Y;
             float threshold = Math.Max(1f, S(3f));
-            if (!float.IsFinite(dy) || MathF.Abs(dy) < threshold)
-            {
-                return false;
-            }
+            if (!float.IsFinite(dy) || MathF.Abs(dy) < threshold) return false;
 
             int steps = (int)(dy / threshold);
             _lastDialDragY -= steps * threshold;
@@ -323,10 +317,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected bool HandleDialScroll(int scrollDelta, Vector2 mousePos, Vector2[]? dialCenters, float dialRadius, Action<int, int>? stepDial)
         {
-            if (dialCenters == null || stepDial == null || scrollDelta == 0)
-            {
-                return false;
-            }
+            if (dialCenters == null || stepDial == null || scrollDelta == 0) return false;
 
             int dir = scrollDelta > 0 ? 1 : -1;
             float hitRadius = dialRadius + S(8f);
@@ -343,6 +334,38 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         protected void CompleteSuccess() => PendingOutcome ??= RepairSessionOutcome.Success;
         protected void CompleteFailure() => PendingOutcome ??= RepairSessionOutcome.Failed;
+
+        protected void TriggerSuccessTransition(float duration = 0.54f, bool playAudio = true)
+        {
+            if (_transitionOutcome.HasValue || PendingOutcome.HasValue) return;
+            _transitionOutcome = RepairSessionOutcome.Success;
+            _transitionDuration = Math.Max(0.15f, duration);
+            _transitionTimer = _transitionDuration;
+            if (playAudio) Context.Audio.PlayBeepSuccess();
+        }
+
+        protected void TriggerFailureTransition(float duration = 0.46f, bool playAudio = true)
+        {
+            if (_transitionOutcome.HasValue || PendingOutcome.HasValue) return;
+            _transitionOutcome = RepairSessionOutcome.Failed;
+            _transitionDuration = Math.Max(0.15f, duration);
+            _transitionTimer = _transitionDuration;
+            if (playAudio) Context.Audio.PlayBuzzError();
+        }
+
+        internal bool TickOutcomeTransition(float deltaTime)
+        {
+            if (!_transitionOutcome.HasValue) return false;
+            _transitionTimer -= deltaTime;
+            if (_transitionTimer <= 0f)
+            {
+                RepairSessionOutcome finalOutcome = _transitionOutcome.Value;
+                _transitionOutcome = null;
+                if (finalOutcome == RepairSessionOutcome.Success) CompleteSuccess();
+                else CompleteFailure();
+            }
+            return true;
+        }
 
         protected static float WrapAngleDegrees(float deg)
         {

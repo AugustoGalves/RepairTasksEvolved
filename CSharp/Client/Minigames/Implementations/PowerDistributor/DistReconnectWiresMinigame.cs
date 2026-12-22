@@ -15,7 +15,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
         private const int WireCount = ModBalanceConfig.Minigames.DistWires.WireCount;
         private const int MaxSparks = 48;
         private const float FailureAnimDuration = 0.46f;
-        private const float SuccessAnimDuration = 0.32f;
+        private const float SuccessAnimDuration = 0.50f;
 
         private struct WireChannel
         {
@@ -74,6 +74,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         private bool _isCompletingSuccess;
         private float _completionDelayTimer;
+
+        public override RepairSessionOutcome? OverlayFeedbackOutcome => _isCompletingSuccess
+            ? RepairSessionOutcome.Success
+            : (_isFailing ? RepairSessionOutcome.Failed : base.OverlayFeedbackOutcome);
+
+        public override float OverlayFeedbackProgress => _isCompletingSuccess
+            ? Math.Clamp(_completionDelayTimer / SuccessAnimDuration, 0f, 1f)
+            : (_isFailing ? Math.Clamp(_failureTimer / FailureAnimDuration, 0f, 1f) : base.OverlayFeedbackProgress);
         private bool _allConnectedTriggered;
 
         private bool _isFailing;
@@ -320,10 +328,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
             for (int w = 0; w < WireCount; w++)
             {
-                if (_wires[w].IsConnected)
-                {
-                    continue;
-                }
+                if (_wires[w].IsConnected) continue;
 
                 if (UiGeometry.ContainsPoint(_leftGlandRects[w], mousePos))
                 {
@@ -393,10 +398,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             for (int t = 0; t < WireCount; t++)
             {
                 Rectangle term = _rightTerminals[t];
-                if (mousePos.X < term.Left - leftPad || mousePos.X > term.Right + rightPad)
-                {
-                    continue;
-                }
+                if (mousePos.X < term.Left - leftPad || mousePos.X > term.Right + rightPad) continue;
 
                 float vDist = MathF.Abs(mousePos.Y - term.Center.Y);
                 if (vDist <= maxVerticalOffset && vDist < bestVerticalDist)
@@ -459,10 +461,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            if (canvasRect == Rectangle.Empty)
-            {
-                return;
-            }
+            if (canvasRect == Rectangle.Empty) return;
 
             CableRenderHelpers.EnsureTextures();
             EnsureLayout(canvasRect);
@@ -523,10 +522,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.PowerDistributor
             // 3. Cabos conectados saindo reto do prensa-cabo horizontal até o centro do parafuso.
             for (int w = 0; w < WireCount; w++)
             {
-                if (!_wires[w].IsConnected)
-                {
-                    continue;
-                }
+                if (!_wires[w].IsConnected) continue;
 
                 int tIdx = _wires[w].TargetTerminalIndex;
                 int phaseIdx = _wires[w].PhaseIndex;

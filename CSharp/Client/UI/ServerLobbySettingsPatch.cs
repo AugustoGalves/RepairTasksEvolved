@@ -25,18 +25,12 @@ namespace RepairTasksEvolved.UI
         [HarmonyPatch(nameof(ServerSettings.CreateSettingsFrame))]
         public static void CreateSettingsFramePostfix(ServerSettings __instance)
         {
-            if (__instance == null || GameMain.Client == null)
-            {
-                return;
-            }
+            if (__instance == null || GameMain.Client == null) return;
 
             try
             {
                 GUIListBox? listBox = FindSettingsListBox(__instance);
-                if (listBox?.Content?.RectTransform == null)
-                {
-                    return;
-                }
+                if (listBox?.Content?.RectTransform == null) return;
 
                 RemoveExistingRows(listBox.Content);
 
@@ -71,10 +65,7 @@ namespace RepairTasksEvolved.UI
                 policyDropdown.OnSelected = (selected, userData) =>
                 {
                     var network = PluginEntry.Instance?.Network;
-                    if (!canManage || network == null)
-                    {
-                        return false;
-                    }
+                    if (!canManage || network == null) return false;
 
                     if (userData is UnmoddedClientPolicy chosen)
                     {
@@ -121,10 +112,7 @@ namespace RepairTasksEvolved.UI
                 }
             }
 
-            if (toRemove == null)
-            {
-                return;
-            }
+            if (toRemove == null) return;
 
             for (int i = 0; i < toRemove.Count; i++)
             {
@@ -178,15 +166,9 @@ namespace RepairTasksEvolved.UI
                 _listBoxReflectionResolved = true;
             }
 
-            if (_cachedListBoxField?.GetValue(instance) is GUIListBox fieldListBox)
-            {
-                return fieldListBox;
-            }
+            if (_cachedListBoxField?.GetValue(instance) is GUIListBox fieldListBox) return fieldListBox;
 
-            if (_cachedListBoxProp?.GetValue(instance) is GUIListBox propListBox)
-            {
-                return propListBox;
-            }
+            if (_cachedListBoxProp?.GetValue(instance) is GUIListBox propListBox) return propListBox;
 
             if (_cachedComponentField?.GetValue(instance) is GUIComponent compContainer)
             {

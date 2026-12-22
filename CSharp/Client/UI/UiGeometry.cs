@@ -19,10 +19,7 @@ namespace RepairTasksEvolved.Client.UI
 
         public static bool IsPointInCircle(Vector2 point, Vector2 center, float radius)
         {
-            if (radius < 0f)
-            {
-                return false;
-            }
+            if (radius < 0f) return false;
 
             float dx = point.X - center.X;
             float dy = point.Y - center.Y;

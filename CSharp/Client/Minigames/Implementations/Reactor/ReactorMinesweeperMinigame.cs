@@ -49,10 +49,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                     : new CellMask(Lo, Hi | (1UL << (index - 64)));
             }
 
-            public CellMask Except(CellMask other)
-            {
-                return new CellMask(Lo & ~other.Lo, Hi & ~other.Hi);
-            }
+            public CellMask Except(CellMask other) => new CellMask(Lo & ~other.Lo, Hi & ~other.Hi);
 
             private static int CountBits(ulong v)
             {
@@ -173,19 +170,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 {
                     guard++;
                     int candidate = Rng.Next(0, TotalCells);
-                    if (_hasMine[candidate] || protectedZone.Contains(candidate))
-                    {
-                        continue;
-                    }
+                    if (_hasMine[candidate] || protectedZone.Contains(candidate)) continue;
 
                     _hasMine[candidate] = true;
                     placed++;
                 }
 
-                if (placed < minesToPlace)
-                {
-                    continue;
-                }
+                if (placed < minesToPlace) continue;
 
                 ComputeAdjacencyCounts();
 
@@ -336,10 +327,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                     if (unknownCount == 0) continue;
 
                     int remMines = _adjacentMines[idx] - flagsAround;
-                    if (remMines < 0 || remMines > unknownCount)
-                    {
-                        return false;
-                    }
+                    if (remMines < 0 || remMines > unknownCount) return false;
 
                     if (remMines == 0)
                     {
@@ -477,15 +465,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_detonatedCellIndex >= 0 || _safeCellsRevealed >= _safeCellsTotal)
-            {
-                return;
-            }
+            if (_detonatedCellIndex >= 0 || _safeCellsRevealed >= _safeCellsTotal) return;
 
-            if (button != MinigameMouseButton.Left && button != MinigameMouseButton.Right)
-            {
-                return;
-            }
+            if (IsEndingTransition || (button != MinigameMouseButton.Left && button != MinigameMouseButton.Right)) return;
 
             GetLayout(canvasRect, out _);
 
@@ -499,10 +481,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 }
             }
 
-            if (clickedIdx < 0)
-            {
-                return;
-            }
+            if (clickedIdx < 0) return;
 
             if (button == MinigameMouseButton.Right)
             {
@@ -511,10 +490,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             }
 
             // Botão esquerdo
-            if (_flagged[clickedIdx])
-            {
-                return;
-            }
+            if (_flagged[clickedIdx]) return;
 
             if (_revealed[clickedIdx])
             {
@@ -527,10 +503,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         private void ToggleFlag(int idx)
         {
-            if (_revealed[idx])
-            {
-                return;
-            }
+            if (_revealed[idx]) return;
 
             _flagged[idx] = !_flagged[idx];
             _flagsPlaced += _flagged[idx] ? 1 : -1;
@@ -541,10 +514,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         private void TryChordReveal(int idx)
         {
             int required = _adjacentMines[idx];
-            if (required <= 0)
-            {
-                return;
-            }
+            if (required <= 0) return;
 
             CellMask neighbors = _neighborMasks[idx];
             int flaggedAround = 0;
@@ -563,29 +533,20 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 }
             }
 
-            if (flaggedAround != required || !hasUnflaggedHidden)
-            {
-                return;
-            }
+            if (flaggedAround != required || !hasUnflaggedHidden) return;
 
             for (int n = 0; n < TotalCells; n++)
             {
                 if (neighbors.Contains(n) && !_revealed[n] && !_flagged[n])
                 {
-                    if (!HandleCellRevealAttempt(n))
-                    {
-                        return;
-                    }
+                    if (!HandleCellRevealAttempt(n)) return;
                 }
             }
         }
 
         private bool HandleCellRevealAttempt(int idx)
         {
-            if (_revealed[idx] || _flagged[idx])
-            {
-                return true;
-            }
+            if (_revealed[idx] || _flagged[idx]) return true;
 
             if (_hasMine[idx])
             {
@@ -600,7 +561,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
                 Context.Audio.PlayBuzzError();
                 UpdateStatusReadout();
-                CompleteFailure();
+                TriggerFailureTransition(0.50f, playAudio: false);
                 return false;
             }
 
@@ -620,7 +581,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 }
 
                 UpdateStatusReadout();
-                CompleteSuccess();
+                TriggerSuccessTransition(0.54f, playAudio: true);
             }
 
             return true;
@@ -639,10 +600,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             while (head < tail)
             {
                 int curr = queue[head++];
-                if (_adjacentMines[curr] != 0)
-                {
-                    continue;
-                }
+                if (_adjacentMines[curr] != 0) continue;
 
                 CellMask neighbors = _neighborMasks[curr];
                 for (int n = 0; n < TotalCells; n++)
@@ -671,12 +629,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             bool failed = _detonatedCellIndex >= 0;
 
             Color frameBorder = failed
-                ? MinigameRenderHelpers.CriticalRed
-                : (solved ? MinigameRenderHelpers.NominalGreen : new Color(46, 60, 70, 255));
+                ? VanillaUiTheme.CriticalRed
+                : (solved ? VanillaUiTheme.NominalGreen : VanillaUiTheme.BorderSteel);
 
             // Moldura da grade 9x9
             var gridFrame = new Rectangle(gridRect.X - 2, gridRect.Y - 2, gridRect.Width + 4, gridRect.Height + 4);
-            MinigameRenderHelpers.DrawPanelBox(sb, gridFrame, new Color(8, 12, 16, 255), frameBorder, 1);
+            MinigameRenderHelpers.DrawPanelBox(sb, gridFrame, VanillaUiTheme.RecessSurface, frameBorder, 1);
 
             // Renderiza as 81 células (9x9)
             for (int i = 0; i < TotalCells; i++)
@@ -696,12 +654,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             {
                 // Célula coberta
                 Color tileFill = isFlagged
-                    ? (isHovered ? new Color(58, 32, 32, 255) : new Color(46, 24, 24, 255))
-                    : (isHovered ? new Color(42, 56, 68, 255) : new Color(26, 35, 43, 255));
+                    ? (isHovered ? new Color(64, 34, 34, 255) : new Color(48, 25, 25, 255))
+                    : (isHovered ? VanillaUiTheme.SlotHoverSurface : VanillaUiTheme.SlotSurface);
 
                 Color tileBorder = isFlagged
-                    ? new Color(214, 92, 72, 255)
-                    : (isHovered ? MinigameRenderHelpers.CyanTelemetry : new Color(52, 66, 78, 255));
+                    ? VanillaUiTheme.CriticalRed
+                    : (isHovered ? VanillaUiTheme.CyanTelemetry : VanillaUiTheme.BorderSteel);
 
                 GUI.DrawRectangle(sb, cell, tileFill, isFilled: true);
                 GUI.DrawRectangle(sb, cell, tileBorder, isFilled: false);
@@ -745,9 +703,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             // Célula segura revelada
             bool isStartCell = index == _startCellIndex;
             Color revealedBg = isStartCell
-                ? new Color(13, 24, 28, 255)
-                : new Color(10, 15, 19, 255);
-            Color revealedBorder = new Color(24, 34, 42, 255);
+                ? new Color(16, 28, 30, 255)
+                : VanillaUiTheme.RecessSurface;
+            Color revealedBorder = VanillaUiTheme.BorderSubtle;
 
             GUI.DrawRectangle(sb, cell, revealedBg, isFilled: true);
             GUI.DrawRectangle(sb, cell, revealedBorder, isFilled: false);
@@ -756,12 +714,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             if (adj > 0)
             {
                 Color numColor = GetNumberColor(adj);
-                MinigameRenderHelpers.DrawCenteredText(
+                VanillaUiTheme.DrawCenteredText(
                     sb,
                     adj < NumberStrings.Length ? NumberStrings[adj] : adj.ToString(),
                     new Vector2(cell.Center.X, cell.Center.Y - S(0.5f)),
                     numColor,
-                    0.54f * Scale);
+                    UiFontRole.Caption,
+                    Scale,
+                    cell.Width - 2);
             }
             else if (isStartCell && _circleTex != null)
             {
@@ -849,10 +809,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
         private static void DrawFilledCircle(SpriteBatch sb, Texture2D circle, Vector2 center, float radius, Color color)
         {
-            if (radius <= 0.1f)
-            {
-                return;
-            }
+            if (radius <= 0.1f) return;
 
             float diameter = radius * 2f;
             float scale = diameter / circle.Width;
@@ -878,10 +835,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         private static void EnsureRenderTextures()
         {
             GraphicsDevice? gd = GameMain.Instance?.GraphicsDevice;
-            if (gd == null)
-            {
-                return;
-            }
+            if (gd == null) return;
 
             _circleTex = SharedTextureCache.GetCircleTexture(premultiplied: false);
 
@@ -942,11 +896,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 for (int c = 0; c < GridSize; c++)
                 {
                     int idx = r * GridSize + c;
-                    _cellRects[idx] = new Rectangle(
-                        gridX + c * cellSize,
-                        gridY + r * cellSize,
-                        cellSize,
-                        cellSize);
+                    _cellRects[idx] = new Rectangle(gridX + c * cellSize, gridY + r * cellSize, cellSize, cellSize);
                 }
             }
         }

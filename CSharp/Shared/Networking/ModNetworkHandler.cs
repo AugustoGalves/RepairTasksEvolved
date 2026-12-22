@@ -108,10 +108,7 @@ namespace RepairTasksEvolved.Networking
 
         public void RegisterReceivers()
         {
-            if (_receiversRegistered)
-            {
-                return;
-            }
+            if (_receiversRegistered) return;
 
             var networking = LuaCsSetup.Instance?.Networking;
             if (networking == null)
@@ -126,10 +123,7 @@ namespace RepairTasksEvolved.Networking
 #if SERVER
             networking.Receive(ChannelName, (object[] args) =>
             {
-                if (gen != _receiverGeneration)
-                {
-                    return;
-                }
+                if (gen != _receiverGeneration) return;
                 if (args.Length >= 2 && args[0] is IReadMessage msg && args[1] is NetClient sender)
                 {
                     PluginEntry.Instance?.Network.HandleServerReceive(msg, sender);
@@ -139,10 +133,7 @@ namespace RepairTasksEvolved.Networking
 #if CLIENT
             networking.Receive(ChannelName, (object[] args) =>
             {
-                if (gen != _receiverGeneration)
-                {
-                    return;
-                }
+                if (gen != _receiverGeneration) return;
                 if (args.Length >= 1 && args[0] is IReadMessage msg)
                 {
                     PluginEntry.Instance?.Network.HandleClientReceive(msg);
@@ -172,16 +163,10 @@ namespace RepairTasksEvolved.Networking
 #if CLIENT
         public void SendClientHello()
         {
-            if (GameMain.IsSingleplayer || GameMain.Client == null)
-            {
-                return;
-            }
+            if (GameMain.IsSingleplayer || GameMain.Client == null) return;
 
             var networking = LuaCsSetup.Instance?.Networking;
-            if (networking == null)
-            {
-                return;
-            }
+            if (networking == null) return;
 
             IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.ClientHello);
@@ -208,10 +193,7 @@ namespace RepairTasksEvolved.Networking
         /// </summary>
         public void SendUpdateSettings(ModSettings updated)
         {
-            if (updated == null)
-            {
-                return;
-            }
+            if (updated == null) return;
 
             updated.ClampAll();
 
@@ -223,10 +205,7 @@ namespace RepairTasksEvolved.Networking
             }
 
             var networking = LuaCsSetup.Instance?.Networking;
-            if (networking == null)
-            {
-                return;
-            }
+            if (networking == null) return;
 
             IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.UpdateSettings);
@@ -242,16 +221,10 @@ namespace RepairTasksEvolved.Networking
                 return;
             }
 
-            if (GameMain.Client == null)
-            {
-                return;
-            }
+            if (GameMain.Client == null) return;
 
             var networking = LuaCsSetup.Instance?.Networking;
-            if (networking == null)
-            {
-                return;
-            }
+            if (networking == null) return;
 
             IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.SubmitResult);
@@ -265,10 +238,7 @@ namespace RepairTasksEvolved.Networking
             try
             {
                 byte rawPacketType = msg.ReadByte();
-                if (!IsValidPacketType(rawPacketType))
-                {
-                    return;
-                }
+                if (!IsValidPacketType(rawPacketType)) return;
 
                 NetPacketType packetType = (NetPacketType)rawPacketType;
                 switch (packetType)
@@ -315,10 +285,7 @@ namespace RepairTasksEvolved.Networking
         private static void HandleStartMinigamePacket(IReadMessage msg)
         {
             Guid sessionId = ReadGuid(msg);
-            if (sessionId == Guid.Empty)
-            {
-                return;
-            }
+            if (sessionId == Guid.Empty) return;
 
             ushort itemEntityId = msg.ReadUInt16();
             ushort charEntityId = msg.ReadUInt16();
@@ -339,10 +306,7 @@ namespace RepairTasksEvolved.Networking
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
             if (sessions != null)
             {
-                if (sessions.TryGetById(sessionId, out _))
-                {
-                    return;
-                }
+                if (sessions.TryGetById(sessionId, out _)) return;
 
                 // O servidor é autoritativo: descarta sessões locais obsoletas do mesmo item/personagem.
                 if (sessions.TryGetByItem(itemEntityId, out RepairSession staleItemSession))
@@ -374,16 +338,10 @@ namespace RepairTasksEvolved.Networking
         private static void HandleEndMinigamePacket(IReadMessage msg)
         {
             Guid sessionId = ReadGuid(msg);
-            if (sessionId == Guid.Empty)
-            {
-                return;
-            }
+            if (sessionId == Guid.Empty) return;
 
             byte rawOutcome = msg.ReadByte();
-            if (!IsValidOutcome(rawOutcome))
-            {
-                return;
-            }
+            if (!IsValidOutcome(rawOutcome)) return;
 
             RepairSessionOutcome outcome = (RepairSessionOutcome)rawOutcome;
             PluginEntry.Instance?.Sessions.Remove(sessionId, out _);
@@ -394,10 +352,7 @@ namespace RepairTasksEvolved.Networking
 #if SERVER
         private static bool CanManageSettings(NetClient sender)
         {
-            if (GameMain.Server == null || sender == null)
-            {
-                return false;
-            }
+            if (GameMain.Server == null || sender == null) return false;
 
             return sender.Connection == GameMain.Server.OwnerConnection ||
                    sender.HasPermission(ClientPermissions.ManageSettings);
@@ -423,18 +378,12 @@ namespace RepairTasksEvolved.Networking
 
         private void HandleServerReceive(IReadMessage msg, NetClient sender)
         {
-            if (sender == null)
-            {
-                return;
-            }
+            if (sender == null) return;
 
             try
             {
                 byte rawPacketType = msg.ReadByte();
-                if (!IsValidPacketType(rawPacketType))
-                {
-                    return;
-                }
+                if (!IsValidPacketType(rawPacketType)) return;
 
                 NetPacketType packetType = (NetPacketType)rawPacketType;
                 switch (packetType)
@@ -442,10 +391,7 @@ namespace RepairTasksEvolved.Networking
                     case NetPacketType.ClientHello:
                     {
                         uint clientProtocol = msg.ReadUInt32();
-                        if (IsRateLimited(_lastHelloTimestamps, sender.ID, AdminPacketMinIntervalSeconds))
-                        {
-                            return;
-                        }
+                        if (IsRateLimited(_lastHelloTimestamps, sender.ID, AdminPacketMinIntervalSeconds)) return;
                         var guard = PluginEntry.Instance?.HandshakeGuard;
                         guard?.RegisterClientHello(sender, clientProtocol);
                         if (guard == null || guard.IsClientModded(sender))
@@ -458,16 +404,10 @@ namespace RepairTasksEvolved.Networking
                     case NetPacketType.SubmitResult:
                     {
                         Guid sessionId = ReadGuid(msg);
-                        if (sessionId == Guid.Empty)
-                        {
-                            return;
-                        }
+                        if (sessionId == Guid.Empty) return;
 
                         byte rawOutcome = msg.ReadByte();
-                        if (!IsValidOutcome(rawOutcome))
-                        {
-                            return;
-                        }
+                        if (!IsValidOutcome(rawOutcome)) return;
 
                         RepairSessionOutcome outcome = (RepairSessionOutcome)rawOutcome;
                         PluginEntry.Instance?.ServerController.HandleSubmitResult(sender, sessionId, outcome);
@@ -512,23 +452,14 @@ namespace RepairTasksEvolved.Networking
 
         public void SendSyncSettings(NetClient? targetClient = null)
         {
-            if (GameMain.Server == null)
-            {
-                return;
-            }
+            if (GameMain.Server == null) return;
 
             var networking = LuaCsSetup.Instance?.Networking;
-            if (networking == null)
-            {
-                return;
-            }
+            if (networking == null) return;
 
             if (targetClient != null)
             {
-                if (targetClient.Connection == null)
-                {
-                    return;
-                }
+                if (targetClient.Connection == null) return;
 
                 IWriteMessage singleMsg = networking.Start(ChannelName);
                 WriteSyncSettingsPayload(singleMsg);
@@ -540,10 +471,7 @@ namespace RepairTasksEvolved.Networking
             for (int i = 0; i < clients.Count; i++)
             {
                 NetClient client = clients[i];
-                if (client?.Connection == null)
-                {
-                    continue;
-                }
+                if (client?.Connection == null) continue;
 
                 IWriteMessage msg = networking.Start(ChannelName);
                 WriteSyncSettingsPayload(msg);
@@ -553,16 +481,10 @@ namespace RepairTasksEvolved.Networking
 
         public void SendStartMinigame(NetClient targetClient, RepairSession session)
         {
-            if (targetClient?.Connection == null || session == null || GameMain.Server == null)
-            {
-                return;
-            }
+            if (targetClient?.Connection == null || session == null || GameMain.Server == null) return;
 
             var networking = LuaCsSetup.Instance?.Networking;
-            if (networking == null)
-            {
-                return;
-            }
+            if (networking == null) return;
 
             IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.StartMinigame);
@@ -579,16 +501,10 @@ namespace RepairTasksEvolved.Networking
 
         public void SendEndMinigame(NetClient? targetClient, Guid sessionId, RepairSessionOutcome outcome)
         {
-            if (targetClient?.Connection == null || GameMain.Server == null)
-            {
-                return;
-            }
+            if (targetClient?.Connection == null || GameMain.Server == null) return;
 
             var networking = LuaCsSetup.Instance?.Networking;
-            if (networking == null)
-            {
-                return;
-            }
+            if (networking == null) return;
 
             IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.EndMinigame);
@@ -605,10 +521,7 @@ namespace RepairTasksEvolved.Networking
             }
 
             var networking = LuaCsSetup.Instance?.Networking;
-            if (networking == null)
-            {
-                return;
-            }
+            if (networking == null) return;
 
             IWriteMessage msg = networking.Start(ChannelName);
             msg.WriteByte((byte)NetPacketType.NotifyMessage);

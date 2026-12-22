@@ -25,10 +25,7 @@ namespace RepairTasksEvolved.Patches
             }
 
             ServerSessionController? controller = PluginEntry.Instance?.ServerController;
-            if (controller == null)
-            {
-                return true;
-            }
+            if (controller == null) return true;
 
             try
             {
@@ -53,10 +50,7 @@ namespace RepairTasksEvolved.Patches
         public static void ServerEventReadPostfix(Repairable __instance)
         {
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
-            if (__instance == null || sessions == null || sessions.ActiveCount == 0)
-            {
-                return;
-            }
+            if (__instance == null || sessions == null || sessions.ActiveCount == 0) return;
 
             Item? item = __instance.Item;
             if (item != null && sessions.IsItemLocked(item.ID) && __instance.CurrentFixer != null)
@@ -71,10 +65,7 @@ namespace RepairTasksEvolved.Patches
         public static bool UpdatePrefix(Repairable __instance)
         {
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
-            if (__instance == null || sessions == null || sessions.ActiveCount == 0)
-            {
-                return true;
-            }
+            if (__instance == null || sessions == null || sessions.ActiveCount == 0) return true;
 
             Item? item = __instance.Item;
             if (item != null && sessions.IsItemLocked(item.ID))
@@ -97,10 +88,7 @@ namespace RepairTasksEvolved.Patches
         [HarmonyPostfix]
         public static void IsItemRepairedByAnotherPostfix(Character character, Item target, ref bool __result)
         {
-            if (__result || character == null || target == null || !character.IsBot)
-            {
-                return;
-            }
+            if (__result || character == null || target == null || !character.IsBot) return;
 
             SessionManager? sessions = PluginEntry.Instance?.Sessions;
             if (sessions != null && sessions.ActiveCount > 0 && sessions.IsItemLocked(target.ID))

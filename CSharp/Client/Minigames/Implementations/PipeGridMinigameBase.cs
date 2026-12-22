@@ -5,6 +5,7 @@ using Barotrauma;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using RepairTasksEvolved.Client.UI;
+using RepairTasksEvolved.Core;
 
 namespace RepairTasksEvolved.Client.Minigames.Implementations
 {
@@ -47,6 +48,14 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         private float _completeDelayTimer;
         private bool _completedTriggered;
         private bool _testSucceeded;
+
+        public override RepairSessionOutcome? OverlayFeedbackOutcome => _completedTriggered
+            ? (_testSucceeded ? RepairSessionOutcome.Success : RepairSessionOutcome.Failed)
+            : base.OverlayFeedbackOutcome;
+
+        public override float OverlayFeedbackProgress => _completedTriggered
+            ? Math.Clamp(_completeDelayTimer / (_testSucceeded ? 0.52f : 0.44f), 0f, 1f)
+            : base.OverlayFeedbackProgress;
 
         protected virtual int GridSize => 5;
         protected virtual int InletRow => 2;
@@ -104,18 +113,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         private static string ResolveWithDefaultKey(string preferredKey, string defaultKey, string fallback)
         {
             LocalizedString loc = TextManager.Get(preferredKey);
-            if (loc.Loaded)
-            {
-                return loc.Value;
-            }
+            if (loc.Loaded) return loc.Value;
 
             if (!string.Equals(preferredKey, defaultKey, StringComparison.Ordinal))
             {
                 loc = TextManager.Get(defaultKey);
-                if (loc.Loaded)
-                {
-                    return loc.Value;
-                }
+                if (loc.Loaded) return loc.Value;
             }
 
             return fallback;
@@ -190,10 +193,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                     if (!_locked[r, c])
                     {
                         _rotation[r, c] = (_rotation[r, c] + 1) & 3;
-                        if (!RecomputeHydraulicState())
-                        {
-                            break;
-                        }
+                        if (!RecomputeHydraulicState()) break;
                     }
                 }
             }
@@ -207,10 +207,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                 _pathScratch.Clear();
                 int desiredLen = Rng.Next(MinPathLength, MaxPathLength + 1);
 
-                if (SearchPath(InletRow, InletCol, desiredLen, _pathVisited, _pathScratch))
-                {
-                    return _pathScratch;
-                }
+                if (SearchPath(InletRow, InletCol, desiredLen, _pathVisited, _pathScratch)) return _pathScratch;
             }
 
             return FallbackPath;
@@ -224,10 +221,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
             if (r == OutletRow && c == OutletCol)
             {
-                if (path.Count >= MinPathLength)
-                {
-                    return true;
-                }
+                if (path.Count >= MinPathLength) return true;
 
                 visited[r, c] = false;
                 path.RemoveAt(path.Count - 1);
@@ -249,10 +243,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                     int nc = c + dirs[i].dc;
                     if (nr >= 0 && nr < size && nc >= 0 && nc < size && !visited[nr, nc])
                     {
-                        if (SearchPath(nr, nc, desiredLen, visited, path))
-                        {
-                            return true;
-                        }
+                        if (SearchPath(nr, nc, desiredLen, visited, path)) return true;
                     }
                 }
             }
@@ -283,10 +274,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             Array.Clear(_waterFilled, 0, size * size);
             _bfsQueue.Clear();
 
-            if ((GetRotatedMask(InletRow, InletCol) & PortW) == 0)
-            {
-                return false;
-            }
+            if ((GetRotatedMask(InletRow, InletCol) & PortW) == 0) return false;
 
             _waterFilled[InletRow, InletCol] = true;
             _bfsQueue.Enqueue((InletRow, InletCol));
@@ -334,10 +322,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         private void TriggerPressureTest()
         {
-            if (_completedTriggered)
-            {
-                return;
-            }
+            if (_completedTriggered) return;
 
             _isConnected = RecomputeHydraulicState();
             _completedTriggered = true;
@@ -358,13 +343,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
-            if (!_completedTriggered)
-            {
-                return;
-            }
+            if (!_completedTriggered) return;
 
             _completeDelayTimer += deltaTime;
-            if (_completeDelayTimer >= 0.35f)
+            float delay = _testSucceeded ? 0.52f : 0.44f;
+            if (_completeDelayTimer >= delay)
             {
                 if (_testSucceeded)
                 {
@@ -379,10 +362,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public override void OnMouseDown(MinigameMouseButton button, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_completedTriggered || button != MinigameMouseButton.Left || canvasRect == Rectangle.Empty)
-            {
-                return;
-            }
+            if (_completedTriggered || button != MinigameMouseButton.Left || canvasRect == Rectangle.Empty) return;
 
             EnsureLayout(canvasRect);
             if (UiGeometry.ContainsPoint(_cachedTestBtn, mousePos))
@@ -396,10 +376,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public override void OnMouseScroll(int scrollDelta, Vector2 mousePos, Rectangle canvasRect)
         {
-            if (_completedTriggered || scrollDelta == 0 || canvasRect == Rectangle.Empty)
-            {
-                return;
-            }
+            if (_completedTriggered || scrollDelta == 0 || canvasRect == Rectangle.Empty) return;
 
             EnsureLayout(canvasRect);
             int step = scrollDelta > 0 ? 3 : 1;
@@ -431,10 +408,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public override void Draw(SpriteBatch sb, Rectangle canvasRect, Vector2 mousePos)
         {
-            if (canvasRect == Rectangle.Empty)
-            {
-                return;
-            }
+            if (canvasRect == Rectangle.Empty) return;
 
             EnsureLayout(canvasRect);
             Vector2 jitter = GetJitterOffset();
@@ -448,7 +422,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                 _cachedGridBounds.Y - Si(3) + (int)jitter.Y,
                 _cachedGridBounds.Width + Si(6),
                 _cachedGridBounds.Height + Si(6));
-            MinigameRenderHelpers.DrawPanelBox(sb, frameRect, MinigameRenderHelpers.RecessBg, frameBorder, 1);
+            MinigameRenderHelpers.DrawPanelBox(sb, frameRect, VanillaUiTheme.RecessSurface, frameBorder, 1);
 
             int pipeThick = Math.Max(6, Si(BasePipeThickness));
             int casingThick = pipeThick + Math.Max(2, Si(2));
@@ -457,29 +431,22 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
             Rectangle inletCell = UiGeometry.OffsetRect(_cachedCells[InletRow, InletCol], jitter);
             int stubLen = Si(14);
-            Color inColor = _isConnected ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry;
+            Color inColor = _isConnected ? VanillaUiTheme.NominalGreen : VanillaUiTheme.CyanTelemetry;
             DrawHorizontalStub(sb, inletCell.Left - stubLen, inletCell.Left + 1, inletCell.Center.Y, casingThick, casingColor);
             DrawHorizontalStub(sb, inletCell.Left - stubLen, inletCell.Left + 1, inletCell.Center.Y, pipeThick, inColor);
-            MinigameRenderHelpers.DrawCenteredText(
-                sb,
-                _txtIn,
-                new Vector2(inletCell.Left - Si(14), inletCell.Top + Si(7)),
-                inColor,
-                0.62f * Scale);
+            VanillaUiTheme.DrawCenteredText(
+                sb, _txtIn, new Vector2(inletCell.Left - Si(14), inletCell.Top + Si(7)), inColor, UiFontRole.Caption, Scale);
 
             Rectangle outletCell = UiGeometry.OffsetRect(_cachedCells[OutletRow, OutletCol], jitter);
-            Color outColor = _isConnected ? MinigameRenderHelpers.NominalGreen : new Color(90, 108, 118, 255);
+            Color outColor = _isConnected ? VanillaUiTheme.NominalGreen : new Color(90, 108, 118, 255);
             DrawHorizontalStub(sb, outletCell.Right - 1, outletCell.Right + stubLen, outletCell.Center.Y, casingThick, casingColor);
             DrawHorizontalStub(sb, outletCell.Right - 1, outletCell.Right + stubLen, outletCell.Center.Y, pipeThick, outColor);
-            MinigameRenderHelpers.DrawCenteredText(
-                sb,
-                _txtOut,
-                new Vector2(outletCell.Right + Si(15), outletCell.Top + Si(7)),
-                _isConnected ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert,
-                0.60f * Scale);
+            VanillaUiTheme.DrawCenteredText(
+                sb, _txtOut, new Vector2(outletCell.Right + Si(15), outletCell.Top + Si(7)),
+                _isConnected ? VanillaUiTheme.NominalGreen : VanillaUiTheme.AmberAlert, UiFontRole.Caption, Scale);
 
             Color dryPipeColor = new Color(86, 104, 114, 255);
-            Color waterPipeColor = _isConnected ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.CyanTelemetry;
+            Color waterPipeColor = _isConnected ? VanillaUiTheme.NominalGreen : VanillaUiTheme.CyanTelemetry;
             Color waterHighlight = new Color(215, 250, 255, 200);
 
             int size = GridSize;
@@ -493,12 +460,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                     bool hovered = !locked && !_completedTriggered && UiGeometry.ContainsPoint(rect, mousePos);
 
                     Color border = _isConnected && filled
-                        ? MinigameRenderHelpers.NominalGreen
+                        ? VanillaUiTheme.NominalGreen
                         : (hovered
-                            ? MinigameRenderHelpers.CyanTelemetry
-                            : (locked ? new Color(85, 130, 110, 255) : MinigameRenderHelpers.BorderSteel));
+                            ? VanillaUiTheme.CyanTelemetry
+                            : (locked ? new Color(85, 130, 110, 255) : VanillaUiTheme.BorderSteel));
 
-                    Color bg = hovered ? new Color(26, 38, 44, 255) : MinigameRenderHelpers.ChassisHeader;
+                    Color bg = hovered ? VanillaUiTheme.SlotHoverSurface : VanillaUiTheme.SlotSurface;
                     MinigameRenderHelpers.DrawPanelBox(sb, rect, bg, border, 1);
 
                     if (locked)
@@ -526,18 +493,36 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                 }
             }
 
-            Color btnAccent = _completedTriggered && !_testSucceeded
-                ? MinigameRenderHelpers.CriticalRed
-                : (_isConnected ? MinigameRenderHelpers.NominalGreen : MinigameRenderHelpers.AmberAlert);
+            // Layout paisagem padronizado: grade 5x5 à esquerda | VerticalLine | módulo TESTAR no topo superior direito + status abaixo.
+            int divX = _cachedTestBtn.Left - Si(7);
+            MinigameRenderHelpers.DrawVanillaDivider(sb, new Rectangle(divX, canvasRect.Y + Si(6), 2, Math.Max(24, canvasRect.Height - Si(12))), vertical: true);
 
-            MinigameRenderHelpers.DrawActionButton(
+            MinigameRenderHelpers.DrawPowerButtonModule(
                 sb,
                 _cachedTestBtn,
                 _txtTestBtn,
                 mousePos,
-                btnAccent,
+                Scale,
+                indicatorLit: _isConnected,
+                out _,
+                indicatorStyleName: "IndicatorLightGreen",
                 enabled: !_completedTriggered,
-                styleName: TestButtonStyleName);
+                alignRight: false,
+                autoFitWidth: true);
+
+            int sideCenterX = _cachedTestBtn.Center.X;
+            int hDivY = _cachedTestBtn.Bottom + Si(8);
+            MinigameRenderHelpers.DrawVanillaDivider(sb, new Rectangle(_cachedTestBtn.Left + Si(4), hDivY, Math.Max(16, _cachedTestBtn.Width - Si(8)), 2), vertical: false);
+            string flowLabel = _isConnected ? "OK" : $"{_txtIn} -> {_txtOut}";
+            VanillaUiTheme.DrawCenteredText(
+                sb,
+                flowLabel,
+                new Vector2(sideCenterX, hDivY + Si(16)),
+                _isConnected ? VanillaUiTheme.NominalGreen : VanillaUiTheme.TextDim,
+                UiFontRole.Body,
+                Scale,
+                _cachedTestBtn.Width,
+                shadow: true);
         }
 
         private static void DrawHorizontalStub(SpriteBatch sb, int xStart, int xEnd, int centerY, int thickness, Color color)
@@ -623,23 +608,25 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             _lastLayoutScale = scale;
             _lastLayoutGridSize = size;
 
-            int sideMargin = Si(58);
-            int topPad = Si(6);
-            int bottomPad = Si(4);
-            int btnH = Si(22);
-            int btnGap = Si(6);
+            int padX = Si(6);
+            int padY = Si(6);
+            int btnW = VanillaUiTheme.PowerModuleWidth(Scale);
+            int btnH = VanillaUiTheme.PowerModuleHeight(Scale);
+            int sideGap = Si(14);
+            int stubMargin = Si(24);
 
-            int minAvail = Si(84);
-            int availW = Math.Max(minAvail, canvas.Width - sideMargin);
-            int gridAreaH = Math.Max(minAvail, canvas.Height - topPad - bottomPad - btnH - btnGap);
+            // Área esquerda para grade 5x5 + conexões ENT/SAÍ; coluna direita fixa para módulo TESTAR.
+            int leftZoneW = Math.Max(Si(100), canvas.Width - padX * 2 - btnW - sideGap);
+            int availGridW = Math.Max(Si(80), leftZoneW - stubMargin * 2);
+            int availGridH = Math.Max(Si(80), canvas.Height - padY * 2);
 
-            int maxGridSide = Math.Min(availW, gridAreaH);
+            int maxGridSide = Math.Min(availGridW, availGridH);
             int gap = Math.Max(1, Si(2));
             int cellSize = Math.Max(Si(BaseMinCellSize), (maxGridSide - gap * (size - 1)) / size);
 
             int totalSide = cellSize * size + gap * (size - 1);
-            int startX = canvas.Center.X - totalSide / 2;
-            int startY = canvas.Y + topPad + (gridAreaH - totalSide) / 2;
+            int startX = canvas.X + padX + stubMargin + Math.Max(0, (availGridW - totalSide) / 2);
+            int startY = canvas.Y + padY + Math.Max(0, (availGridH - totalSide) / 2);
 
             _cachedGridBounds = new Rectangle(startX, startY, totalSide, totalSide);
 
@@ -648,21 +635,34 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                 int y = startY + r * (cellSize + gap);
                 for (int c = 0; c < size; c++)
                 {
-                    _cachedCells[r, c] = new Rectangle(
-                        startX + c * (cellSize + gap),
-                        y,
-                        cellSize,
-                        cellSize);
+                    _cachedCells[r, c] = new Rectangle(startX + c * (cellSize + gap), y, cellSize, cellSize);
                 }
             }
 
-            int btnW = Math.Max(totalSide, Math.Min(canvas.Width - Si(16), Si(180)));
+            // Padrão paisagem: módulo PowerButton ancorado no topo superior direito (igual ao ENERGIA do Reator vanilla).
             _cachedTestBtn = new Rectangle(
-                canvas.Center.X - btnW / 2,
-                canvas.Bottom - bottomPad - btnH,
+                canvas.Right - padX - btnW,
+                canvas.Y + Si(6),
                 btnW,
                 btnH);
         }
+    }
+}
+
+namespace RepairTasksEvolved.Client.Minigames.Implementations.SmallPump
+{
+    public sealed class SmallPumpPipeGrid5x5Minigame : PipeGridMinigameBase
+    {
+    }
+}
+
+namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
+{
+    public sealed class LargePumpPipeGrid5x5Minigame : PipeGridMinigameBase
+    {
+        protected override int BasePipeThickness => 8;
+        protected override string ConnectedLocalizationKey => "rte.ui.lpump_g.connected";
+        protected override string ConnectLocalizationKey => "rte.ui.lpump_g.connect";
     }
 }
 #endif

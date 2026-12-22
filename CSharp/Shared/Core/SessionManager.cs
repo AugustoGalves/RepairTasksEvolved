@@ -64,10 +64,7 @@ namespace RepairTasksEvolved.Core
 
         public bool TryRegister(RepairSession session)
         {
-            if (session == null)
-            {
-                return false;
-            }
+            if (session == null) return false;
 
             if (_bySessionId.ContainsKey(session.SessionId) ||
                 _byItemId.ContainsKey(session.ItemEntityId) ||
@@ -84,10 +81,7 @@ namespace RepairTasksEvolved.Core
 
         public bool Remove(Guid sessionId, out RepairSession? removed)
         {
-            if (!_bySessionId.TryGetValue(sessionId, out removed))
-            {
-                return false;
-            }
+            if (!_bySessionId.TryGetValue(sessionId, out removed)) return false;
 
             _bySessionId.Remove(sessionId);
 
@@ -106,10 +100,7 @@ namespace RepairTasksEvolved.Core
 
         public void CopyActiveSessionsTo(List<RepairSession> destination)
         {
-            if (destination == null)
-            {
-                return;
-            }
+            if (destination == null) return;
 
             destination.Clear();
             foreach (RepairSession session in _bySessionId.Values)

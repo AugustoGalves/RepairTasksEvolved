@@ -118,10 +118,7 @@ namespace RepairTasksEvolved.Core
         /// </summary>
         public static string GetModRootDirectory()
         {
-            if (!string.IsNullOrEmpty(_cachedModRootDir))
-            {
-                return _cachedModRootDir;
-            }
+            if (!string.IsNullOrEmpty(_cachedModRootDir)) return _cachedModRootDir;
 
             ContentPackage? pkg = ContentPackageManager.EnabledPackages.All.FirstOrDefault(p =>
                 p != null &&
@@ -288,10 +285,7 @@ namespace RepairTasksEvolved.Core
         private static void Postfix()
         {
             PluginEntry? plugin = PluginEntry.Instance;
-            if (plugin == null)
-            {
-                return;
-            }
+            if (plugin == null) return;
 
             plugin.Sessions.Clear();
 #if CLIENT
@@ -319,10 +313,7 @@ namespace RepairTasksEvolved.Core
         private static void Postfix()
         {
             PluginEntry? plugin = PluginEntry.Instance;
-            if (plugin == null)
-            {
-                return;
-            }
+            if (plugin == null) return;
 
             plugin.Sessions.Clear();
             plugin.HandshakeGuard.Reset();

@@ -46,7 +46,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
         private bool _isReadyToFinish;
         private bool _completedTriggered;
         private float _elapsed;
-        private float _audioCooldown;
         private float _sprayAnimPhase;
         private float _finishPressTimer;
         private float _endTimer;
@@ -133,7 +132,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             _hasLastBrushPos = false;
             _hoverFinishBtn = false;
             _elapsed = 0f;
-            _audioCooldown = 0f;
             _sprayAnimPhase = 0f;
             _finishPressTimer = 0f;
             _endTimer = 0f;
@@ -587,16 +585,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 _finishPressTimer = MathF.Max(0f, _finishPressTimer - dt);
             }
 
-            if (_audioCooldown > 0f)
-            {
-                _audioCooldown -= dt;
-            }
-
             UpdateDebrisParticles(dt);
             UpdateWaterParticles(dt);
 
             if (_completedTriggered || IsEndingTransition)
             {
+                Context.Audio.SetWaterSprayActive(false);
                 _hoverFinishBtn = false;
                 if (_completedTriggered)
                 {
@@ -609,19 +603,26 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 return;
             }
 
-            if (_dirtyWorkingTexture == null || canvasRect == Rectangle.Empty) return;
+            if (_dirtyWorkingTexture == null || canvasRect == Rectangle.Empty)
+            {
+                Context.Audio.SetWaterSprayActive(false);
+                return;
+            }
 
             _hoverFinishBtn = UiGeometry.ContainsPoint(_finishBtnRect, mousePos);
 
             Rectangle filterRect = GetFilterScreenRect();
             bool isDown = IsPrimaryMouseDown() && !_hoverFinishBtn;
             bool insideCanvas = UiGeometry.ContainsPoint(canvasRect, mousePos) && !_hoverFinishBtn;
+            bool isSpraying = !_isReadyToFinish && isDown && insideCanvas;
+            bool hittingFilter = isSpraying && UiGeometry.ContainsPoint(filterRect, mousePos);
 
-            if (!_isReadyToFinish && isDown && insideCanvas)
+            Context.Audio.SetWaterSprayActive(isSpraying, hittingFilter);
+
+            if (isSpraying)
             {
                 _sprayAnimPhase += dt * 28f;
                 Vector2 nozzlePos = GetSprayerNozzleScreenPos(mousePos, isSpraying: true);
-                bool hittingFilter = UiGeometry.ContainsPoint(filterRect, mousePos);
                 SpawnWaterSprayParticles(nozzlePos, mousePos, hittingFilter);
             }
             else
@@ -629,7 +630,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
                 _sprayAnimPhase = 0f;
             }
 
-            if (!_isReadyToFinish && isDown && UiGeometry.ContainsPoint(filterRect, mousePos))
+            if (hittingFilter)
             {
                 Vector2 currentTexPos = ScreenToTexture(mousePos, filterRect);
 
@@ -800,12 +801,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.LargePump
             if (newlyCleanedThisFrame > 0)
             {
                 SpawnDebrisParticles(toTex, filterRect, sampleDebrisColor, Math.Min(4, 1 + newlyCleanedThisFrame / 22));
-
-                if (_audioCooldown <= 0f)
-                {
-                    Context.Audio.PlayScrapeTick();
-                    _audioCooldown = 0.08f;
-                }
             }
         }
 

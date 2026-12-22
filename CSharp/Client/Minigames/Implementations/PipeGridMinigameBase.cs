@@ -45,6 +45,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
         private string _txtConnect = "CONNECT: IN -> OUT";
 
         private bool _isConnected;
+        private float _animTime;
+        private float _outletFillLevel;
         private float _completeDelayTimer;
         private bool _completedTriggered;
         private bool _testSucceeded;
@@ -101,6 +103,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             _txtConnect = ResolveWithDefaultKey(ConnectLocalizationKey, DefaultConnectKey, "CONNECT: IN -> OUT");
 
             _isConnected = false;
+            _animTime = 0f;
+            _outletFillLevel = 0.14f;
             _completeDelayTimer = 0f;
             _completedTriggered = false;
             _testSucceeded = false;
@@ -343,6 +347,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
 
         public override void Update(float deltaTime, Rectangle canvasRect, Vector2 mousePos)
         {
+            float dt = Math.Clamp(deltaTime, 0f, 0.1f);
+            _animTime += dt;
+
+            float targetOutFill = _isConnected ? 0.86f : 0.14f;
+            _outletFillLevel += (targetOutFill - _outletFillLevel) * (1f - MathF.Exp(-7.5f * dt));
+
             if (!_completedTriggered) return;
 
             _completeDelayTimer += deltaTime;
@@ -430,20 +440,28 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             Color casingColor = new Color(11, 16, 20, 255);
 
             Rectangle inletCell = UiGeometry.OffsetRect(_cachedCells[InletRow, InletCol], jitter);
-            int stubLen = Si(14);
-            Color inColor = _isConnected ? VanillaUiTheme.NominalGreen : VanillaUiTheme.CyanTelemetry;
-            DrawHorizontalStub(sb, inletCell.Left - stubLen, inletCell.Left + 1, inletCell.Center.Y, casingThick, casingColor);
-            DrawHorizontalStub(sb, inletCell.Left - stubLen, inletCell.Left + 1, inletCell.Center.Y, pipeThick, inColor);
-            VanillaUiTheme.DrawCenteredText(
-                sb, _txtIn, new Vector2(inletCell.Left - Si(14), inletCell.Top + Si(7)), inColor, UiFontRole.Caption, Scale);
-
             Rectangle outletCell = UiGeometry.OffsetRect(_cachedCells[OutletRow, OutletCol], jitter);
-            Color outColor = _isConnected ? VanillaUiTheme.NominalGreen : new Color(90, 108, 118, 255);
-            DrawHorizontalStub(sb, outletCell.Right - 1, outletCell.Right + stubLen, outletCell.Center.Y, casingThick, casingColor);
-            DrawHorizontalStub(sb, outletCell.Right - 1, outletCell.Right + stubLen, outletCell.Center.Y, pipeThick, outColor);
-            VanillaUiTheme.DrawCenteredText(
-                sb, _txtOut, new Vector2(outletCell.Right + Si(15), outletCell.Top + Si(7)),
-                _isConnected ? VanillaUiTheme.NominalGreen : VanillaUiTheme.AmberAlert, UiFontRole.Caption, Scale);
+            int tankW = Math.Max(14, Si(20));
+            int nozzleGap = Math.Max(4, Si(6));
+            int tankH = Math.Clamp((int)MathF.Round(inletCell.Height * 2.35f), Si(46), Math.Max(Si(50), frameRect.Height - Si(16)));
+            int minTankTop = frameRect.Top + Si(12);
+            int maxTankTop = Math.Max(minTankTop, frameRect.Bottom - tankH - Si(2));
+
+            int inTankY = Math.Clamp(inletCell.Center.Y - tankH / 2, minTankTop, maxTankTop);
+            var inTankRect = new Rectangle(frameRect.Left - nozzleGap - tankW, inTankY, tankW, tankH);
+            Color inFluidCol = _isConnected ? new Color(92, 162, 114, 245) : new Color(76, 136, 154, 240);
+            Color inLabelCol = _isConnected ? VanillaUiTheme.NominalGreen : VanillaUiTheme.CyanTelemetry;
+            MinigameRenderHelpers.DrawIndustrialFluidTank(
+                sb, inTankRect, inletCell.Center.Y, inletCell.Left + 1, pipeThick,
+                isInlet: true, fillFraction: 0.86f, inFluidCol, inLabelCol, _txtIn, _animTime, Scale);
+
+            int outTankY = Math.Clamp(outletCell.Center.Y - tankH / 2, minTankTop, maxTankTop);
+            var outTankRect = new Rectangle(frameRect.Right + nozzleGap, outTankY, tankW, tankH);
+            Color outFluidCol = _isConnected ? new Color(92, 162, 114, 245) : new Color(70, 112, 126, 220);
+            Color outLabelCol = _isConnected ? VanillaUiTheme.NominalGreen : VanillaUiTheme.AmberAlert;
+            MinigameRenderHelpers.DrawIndustrialFluidTank(
+                sb, outTankRect, outletCell.Center.Y, outletCell.Right - 1, pipeThick,
+                isInlet: false, fillFraction: _outletFillLevel, outFluidCol, outLabelCol, _txtOut, _animTime, Scale);
 
             Color dryPipeColor = new Color(86, 104, 114, 255);
             Color waterPipeColor = _isConnected ? VanillaUiTheme.NominalGreen : VanillaUiTheme.CyanTelemetry;
@@ -523,13 +541,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
                 Scale,
                 _cachedTestBtn.Width,
                 shadow: true);
-        }
-
-        private static void DrawHorizontalStub(SpriteBatch sb, int xStart, int xEnd, int centerY, int thickness, Color color)
-        {
-            int half = thickness / 2;
-            int width = Math.Max(1, xEnd - xStart);
-            GUI.DrawRectangle(sb, new Rectangle(xStart, centerY - half, width, thickness), color, isFilled: true);
         }
 
         private static void DrawPipeMaskRects(SpriteBatch sb, Rectangle rect, int mask, Color color, int thickness)
@@ -612,8 +623,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             int padY = Si(6);
             int btnW = VanillaUiTheme.PowerModuleWidth(Scale);
             int btnH = VanillaUiTheme.PowerModuleHeight(Scale);
-            int sideGap = Si(14);
-            int stubMargin = Si(24);
+            int sideGap = Si(12);
+            int stubMargin = Si(32);
 
             // Área esquerda para grade 5x5 + conexões ENT/SAÍ; coluna direita fixa para módulo TESTAR.
             int leftZoneW = Math.Max(Si(100), canvas.Width - padX * 2 - btnW - sideGap);

@@ -182,7 +182,11 @@ namespace RepairTasksEvolved.Minigames
                 ? list
                 : Array.Empty<MinigameDescriptor>();
 
-        public static MinigameDescriptor SelectWeightedMinigame(Item? item, EquipmentCategory category, Random rng)
+        public static MinigameDescriptor SelectWeightedMinigame(
+            Item? item,
+            EquipmentCategory category,
+            Random rng,
+            MinigameId excludedId = MinigameId.None)
         {
             if (rng == null)
             {
@@ -197,27 +201,47 @@ namespace RepairTasksEvolved.Minigames
 
             if (candidates.Count == 1) return candidates[0];
 
+            bool excludeActive = excludedId != MinigameId.None;
             float conditionFraction = (item != null && float.IsFinite(item.MaxCondition) && item.MaxCondition > 0f && float.IsFinite(item.Condition))
                 ? Math.Clamp(item.Condition / item.MaxCondition, 0f, 1f)
                 : 0f;
 
             float totalWeight = 0f;
+            int firstEligibleIndex = -1;
+            int lastEligibleIndex = -1;
             for (int i = 0; i < candidates.Count; i++)
             {
+                if (excludeActive && candidates[i].Id == excludedId) continue;
+                if (firstEligibleIndex < 0) firstEligibleIndex = i;
+                lastEligibleIndex = i;
                 totalWeight += ComputeSelectionWeight(candidates[i], conditionFraction);
             }
 
-            if (totalWeight <= 0f) return candidates[0];
+            if (firstEligibleIndex < 0)
+            {
+                // Segurança: se todos tiverem o mesmo ID por algum motivo, cai para seleção completa.
+                excludeActive = false;
+                firstEligibleIndex = 0;
+                lastEligibleIndex = candidates.Count - 1;
+                totalWeight = 0f;
+                for (int i = 0; i < candidates.Count; i++)
+                {
+                    totalWeight += ComputeSelectionWeight(candidates[i], conditionFraction);
+                }
+            }
+
+            if (totalWeight <= 0f) return candidates[firstEligibleIndex];
 
             double roll = rng.NextDouble() * totalWeight;
             float cumulative = 0f;
             for (int i = 0; i < candidates.Count; i++)
             {
+                if (excludeActive && candidates[i].Id == excludedId) continue;
                 cumulative += ComputeSelectionWeight(candidates[i], conditionFraction);
                 if (roll <= cumulative) return candidates[i];
             }
 
-            return candidates[candidates.Count - 1];
+            return candidates[lastEligibleIndex];
         }
 
         private static float ComputeSelectionWeight(MinigameDescriptor candidate, float conditionFraction)

@@ -15,6 +15,8 @@ namespace RepairTasksEvolved.Core
         private readonly Dictionary<ushort, Guid> _byCharacterId = new Dictionary<ushort, Guid>();
         private readonly Dictionary<(ushort CharacterId, ushort ItemId), MinigameId> _persistedSelections =
             new Dictionary<(ushort CharacterId, ushort ItemId), MinigameId>();
+        private readonly Dictionary<(ushort CharacterId, ushort ItemId), MinigameId> _lastFailedMinigames =
+            new Dictionary<(ushort CharacterId, ushort ItemId), MinigameId>();
         private readonly List<(ushort CharacterId, ushort ItemId)> _keysScratch =
             new List<(ushort CharacterId, ushort ItemId)>();
         private volatile int _activeCount;
@@ -85,19 +87,48 @@ namespace RepairTasksEvolved.Core
         {
             lock (_syncLock)
             {
-                _keysScratch.Clear();
-                foreach (var key in _persistedSelections.Keys)
-                {
-                    if (key.ItemId == itemEntityId)
-                    {
-                        _keysScratch.Add(key);
-                    }
-                }
+                RemoveKeysForItemLocked(_persistedSelections, itemEntityId);
+            }
+        }
 
-                for (int i = 0; i < _keysScratch.Count; i++)
+        public bool TryGetLastFailedMinigame(ushort characterEntityId, ushort itemEntityId, out MinigameId minigameId)
+        {
+            lock (_syncLock)
+            {
+                return _lastFailedMinigames.TryGetValue((characterEntityId, itemEntityId), out minigameId);
+            }
+        }
+
+        public void RecordFailedMinigame(ushort characterEntityId, ushort itemEntityId, MinigameId minigameId)
+        {
+            lock (_syncLock)
+            {
+                _lastFailedMinigames[(characterEntityId, itemEntityId)] = minigameId;
+            }
+        }
+
+        public void ClearLastFailedForItem(ushort itemEntityId)
+        {
+            lock (_syncLock)
+            {
+                RemoveKeysForItemLocked(_lastFailedMinigames, itemEntityId);
+            }
+        }
+
+        private void RemoveKeysForItemLocked(Dictionary<(ushort CharacterId, ushort ItemId), MinigameId> map, ushort itemEntityId)
+        {
+            _keysScratch.Clear();
+            foreach (var key in map.Keys)
+            {
+                if (key.ItemId == itemEntityId)
                 {
-                    _persistedSelections.Remove(_keysScratch[i]);
+                    _keysScratch.Add(key);
                 }
+            }
+
+            for (int i = 0; i < _keysScratch.Count; i++)
+            {
+                map.Remove(_keysScratch[i]);
             }
         }
 
@@ -167,6 +198,7 @@ namespace RepairTasksEvolved.Core
                 _byItemId.Clear();
                 _byCharacterId.Clear();
                 _persistedSelections.Clear();
+                _lastFailedMinigames.Clear();
                 _keysScratch.Clear();
                 _activeCount = 0;
             }

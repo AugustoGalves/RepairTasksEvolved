@@ -332,8 +332,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         public override float OverlayFeedbackProgress => _isEnding
             ? Math.Clamp(1f - _endTimer / 0.50f, 0f, 1f)
             : base.OverlayFeedbackProgress;
-        private int _maxAttempts;
-        private int _attemptsLeft;
         private string _transientMsg = "";
         private float _transientTimer;
 
@@ -374,7 +372,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
         private static readonly Color BoltDoneCol = new(64, 96, 68, 255);
         private static readonly Color WasherCol = new(48, 52, 54, 255);
         private static readonly Color WasherDoneCol = new(64, 86, 68, 255);
-        private static readonly Color PipEmptyCol = new(28, 32, 34, 210);
         private static readonly Color ShadowCol = new(0, 0, 0, 128);
         private static readonly Color ShadowTextCol = new(0, 0, 0, 230);
         private static readonly Color SlotFill = new(14, 17, 18, 190);
@@ -457,11 +454,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _endIsSuccess = false;
             _transientMsg = "";
             _transientTimer = 0f;
-
-            _maxAttempts = Context.EffectiveSkillFactor >= ModBalanceConfig.Minigames.O2Seal.HighSkillAttemptsThreshold
-                ? ModBalanceConfig.Minigames.O2Seal.AttemptsHighSkill
-                : ModBalanceConfig.Minigames.O2Seal.AttemptsLowSkill;
-            _attemptsLeft = _maxAttempts;
 
             for (int i = 0; i < 5; i++)
             {
@@ -553,6 +545,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
             if (_isEnding)
             {
+                Context.Audio.StopContinuousLoops();
                 _endTimer -= dt;
                 if (_endTimer <= 0f)
                 {
@@ -584,6 +577,10 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                     UpdateValveTestStage(dt);
                     break;
             }
+
+            Context.Audio.SetWaterSprayActive(_stage == 1 && _pointerDown, _toolContactActive);
+            bool valveHissing = _stage == 4 && !_leakScanActive && _valveHeld;
+            Context.Audio.SetGasHissActive(valveHissing, _pressureBar >= ReliefTriggerBar ? 0.62f : 0.42f);
 
             UpdateTextCaches();
         }
@@ -815,11 +812,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             if (_toolContactActive)
             {
                 if (Rng.Next(0, 2) == 0) SpawnSolventMist(mousePos, 1);
-                if (_audioAirCooldown <= 0f)
-                {
-                    Context.Audio.PlayLiquidOrAir();
-                    _audioAirCooldown = 0.15f;
-                }
             }
 
             if (_oilLeft <= 0)
@@ -925,12 +917,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 _pressureBar = MathF.Min(GaugeMaxBar, _pressureBar + 8.6f * dt);
                 _flowPhase = (_flowPhase + dt * (1.25f + 1.35f * _valveOpenVisual)) % 1f;
 
-                if (_audioAirCooldown <= 0f)
-                {
-                    Context.Audio.PlayLiquidOrAir();
-                    _audioAirCooldown = 0.18f;
-                }
-
                 if (_pressureBar >= ReliefTriggerBar)
                 {
                     _reliefBurstTimer = 0.28f;
@@ -956,7 +942,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
 
         private void TriggerWrongBolt(int idx)
         {
-            _attemptsLeft--;
             _boltErrorTimer[idx] = 0.65f;
             _recoilBolt = idx;
             _wrenchRecoilTimer = 0.34f;
@@ -965,15 +950,12 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
             _activeBolt = -1;
 
             SpawnBoltBurst(_boltCenters[idx], 8, 3);
-            Context.Audio.PlayDialTick();
+            Context.Audio.PlayBuzzError();
             ShowTransient(T("rte.ui.o2_seal.status_cross_fault", "CROSS PATTERN! OPPOSITE BOLT"), 1.0f);
 
-            if (_attemptsLeft <= 0)
-            {
-                _isEnding = true;
-                _endIsSuccess = false;
-                _endTimer = 0.42f;
-            }
+            _isEnding = true;
+            _endIsSuccess = false;
+            _endTimer = 0.46f;
         }
 
         private int FindBoltAt(Vector2 pos)

@@ -140,7 +140,8 @@ namespace RepairTasksEvolved.Server
             }
             else
             {
-                descriptor = MinigameCatalog.SelectWeightedMinigame(item, category, _rng);
+                sessions.TryGetLastFailedMinigame(character.ID, item.ID, out MinigameId lastFailedId);
+                descriptor = MinigameCatalog.SelectWeightedMinigame(item, category, _rng, lastFailedId);
                 sessions.PersistSelection(character.ID, item.ID, descriptor.Id);
             }
 
@@ -207,6 +208,7 @@ namespace RepairTasksEvolved.Server
             if (item == null || item.Removed || repairable == null || item.Condition >= item.MaxCondition)
             {
                 sessions.ClearPersistedForItem(session.ItemEntityId);
+                sessions.ClearLastFailedForItem(session.ItemEntityId);
                 PluginEntry.Instance?.Network.DispatchEndMinigame(sender, sessionId, RepairSessionOutcome.Cancelled);
                 return;
             }
@@ -236,6 +238,7 @@ namespace RepairTasksEvolved.Server
                         ModLog.Warn(
                             $"Rejected early completion for {session.MinigameId} ({elapsedSeconds:F2}s < {minRequired:F2}s); applying failure penalty.");
                         sessions.ClearPersistedForItem(session.ItemEntityId);
+                        sessions.RecordFailedMinigame(session.CharacterEntityId, session.ItemEntityId, session.MinigameId);
                         FailurePenaltyService.ApplyFailurePenalty(item, repairable, character);
                         PluginEntry.Instance?.Network.DispatchEndMinigame(sender, sessionId, RepairSessionOutcome.Failed);
                         return;
@@ -243,12 +246,14 @@ namespace RepairTasksEvolved.Server
                 }
 
                 sessions.ClearPersistedForItem(session.ItemEntityId);
+                sessions.ClearLastFailedForItem(session.ItemEntityId);
                 ApplySuccessOutcome(item, repairable, character);
                 PluginEntry.Instance?.Network.DispatchEndMinigame(sender, sessionId, RepairSessionOutcome.Success);
             }
             else if (outcome == RepairSessionOutcome.Failed)
             {
                 sessions.ClearPersistedForItem(session.ItemEntityId);
+                sessions.RecordFailedMinigame(session.CharacterEntityId, session.ItemEntityId, session.MinigameId);
                 FailurePenaltyService.ApplyFailurePenalty(item, repairable, character);
                 PluginEntry.Instance?.Network.DispatchEndMinigame(sender, sessionId, RepairSessionOutcome.Failed);
             }
@@ -300,6 +305,7 @@ namespace RepairTasksEvolved.Server
                     if (itemGoneOrFull)
                     {
                         sessions.ClearPersistedForItem(session.ItemEntityId);
+                        sessions.ClearLastFailedForItem(session.ItemEntityId);
                     }
 
                     sessions.Remove(session.SessionId, out _);

@@ -45,6 +45,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             ? Math.Clamp(1f - _completionDelayTimer / 0.52f, 0f, 1f)
             : base.OverlayFeedbackProgress;
         private float _animTime;
+        private float _outletFillLevel;
 
         // Caches de layout
         private Rectangle _lastLayoutCanvas = Rectangle.Empty;
@@ -73,6 +74,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             _isCircuitConnected = false;
             _completionDelayTimer = 0f;
             _animTime = 0f;
+            _outletFillLevel = 0.14f;
 
             _lastLayoutCanvas = Rectangle.Empty;
             _lastLayoutScale = -1f;
@@ -445,6 +447,9 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             float dt = Math.Clamp(deltaTime, 0f, 0.1f);
             _animTime += dt;
 
+            float targetOutFill = _isCircuitConnected ? 0.88f : 0.14f;
+            _outletFillLevel += (targetOutFill - _outletFillLevel) * (1f - MathF.Exp(-8.0f * dt));
+
             // Suaviza a rotação visual de cada segmento após clique
             float decay = Math.Clamp(dt * 18f, 0f, 1f);
             for (int i = 0; i < TotalCells; i++)
@@ -497,7 +502,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
 
             if (_isLocked[clickedIdx])
             {
-                Context.Audio.PlayBuzzError();
+                Context.Audio.PlayInvalidAction();
                 return;
             }
 
@@ -608,51 +613,28 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             Rectangle inletCell = _cellRects[inletIdx];
             Rectangle outletCell = _cellRects[outletIdx];
 
-            int flangeW = Math.Max(Si(12), Si(16));
-            int flangeH = Math.Max(Si(12), (int)(inletCell.Height * 0.72f));
+            int tankW = Math.Max(14, Si(20));
+            int nozzleGap = Math.Max(4, Si(6));
+            int pipeThick = Math.Max(5, (int)MathF.Round(inletCell.Height * 0.36f));
+            int tankH = Math.Clamp((int)MathF.Round(inletCell.Height * 2.8f), Si(50), Math.Max(Si(54), gridRect.Height - Si(16)));
+            int minTankTop = gridRect.Top + Si(12);
+            int maxTankTop = Math.Max(minTankTop, gridRect.Bottom - tankH - Si(2));
 
-            // Coletor de Entrada (Esquerda -> sempre pressurizado em ciano/verde)
-            var inRect = new Rectangle(
-                gridRect.X - flangeW - 2,
-                inletCell.Center.Y - flangeH / 2,
-                flangeW,
-                flangeH);
+            int inTankY = Math.Clamp(inletCell.Center.Y - tankH / 2, minTankTop, maxTankTop);
+            var inTankRect = new Rectangle(gridRect.Left - nozzleGap - tankW, inTankY, tankW, tankH);
+            Color inFluidCol = _isCircuitConnected ? new Color(92, 162, 114, 245) : new Color(76, 136, 154, 240);
+            Color inLabelCol = _isCircuitConnected ? VanillaUiTheme.NominalGreen : VanillaUiTheme.CyanTelemetry;
+            MinigameRenderHelpers.DrawIndustrialFluidTank(
+                sb, inTankRect, inletCell.Center.Y, gridRect.Left + 1, pipeThick,
+                isInlet: true, fillFraction: 0.88f, inFluidCol, inLabelCol, "IN", _animTime, Scale);
 
-            Color activeCoolant = _isCircuitConnected
-                ? MinigameRenderHelpers.NominalGreen
-                : MinigameRenderHelpers.CyanTelemetry;
-
-            MinigameRenderHelpers.DrawPanelBox(sb, inRect, new Color(18, 36, 44, 255), activeCoolant, 1);
-
-            // Duto de conexão da flange IN até a borda da grade
-            int ductH = Math.Max(4, (int)(inletCell.Height * 0.34f));
-            GUI.DrawRectangle(
-                sb,
-                new Rectangle(inRect.Right - 1, inletCell.Center.Y - ductH / 2, 4, ductH),
-                activeCoolant,
-                isFilled: true);
-
-            MinigameRenderHelpers.DrawCenteredText(sb, "IN", inRect.Center.ToVector2(), Color.White, 0.46f * Scale);
-
-            // Coletor de Saída do Núcleo (Direita)
-            var outRect = new Rectangle(gridRect.Right + 2, outletCell.Center.Y - flangeH / 2, flangeW, flangeH);
-
-            Color outBorder = _isCircuitConnected
-                ? MinigameRenderHelpers.NominalGreen
-                : MinigameRenderHelpers.AmberAlert;
-            Color outFill = _isCircuitConnected
-                ? new Color(20, 56, 38, 255)
-                : new Color(36, 26, 20, 255);
-
-            MinigameRenderHelpers.DrawPanelBox(sb, outRect, outFill, outBorder, 1);
-
-            GUI.DrawRectangle(
-                sb,
-                new Rectangle(outRect.X - 3, outletCell.Center.Y - ductH / 2, 4, ductH),
-                _isCircuitConnected ? MinigameRenderHelpers.NominalGreen : new Color(56, 70, 80, 255),
-                isFilled: true);
-
-            MinigameRenderHelpers.DrawCenteredText(sb, "OUT", outRect.Center.ToVector2(), outBorder, 0.42f * Scale);
+            int outTankY = Math.Clamp(outletCell.Center.Y - tankH / 2, minTankTop, maxTankTop);
+            var outTankRect = new Rectangle(gridRect.Right + nozzleGap, outTankY, tankW, tankH);
+            Color outFluidCol = _isCircuitConnected ? new Color(92, 162, 114, 245) : new Color(70, 112, 126, 220);
+            Color outLabelCol = _isCircuitConnected ? VanillaUiTheme.NominalGreen : VanillaUiTheme.AmberAlert;
+            MinigameRenderHelpers.DrawIndustrialFluidTank(
+                sb, outTankRect, outletCell.Center.Y, gridRect.Right - 1, pipeThick,
+                isInlet: false, fillFraction: _outletFillLevel, outFluidCol, outLabelCol, "OUT", _animTime, Scale);
         }
 
         private void DrawPipeTile(SpriteBatch sb, int index, Vector2 mousePos)
@@ -839,8 +821,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 Math.Max(0, canvas.Width - padX * 2),
                 Math.Max(Si(90), canvas.Height - topOffset - bottomPad));
 
-            // Reserva espaço lateral para os coletores IN (esquerda) e OUT (direita)
-            int flangeReserve = Si(24) * 2;
+            // Reserva espaço lateral para os tanques de fluido IN (esquerda) e OUT (direita)
+            int flangeReserve = Si(32) * 2;
             int availW = Math.Max(Si(70), _housingRect.Width - flangeReserve);
             int availH = Math.Max(Si(70), _housingRect.Height - Si(8));
 

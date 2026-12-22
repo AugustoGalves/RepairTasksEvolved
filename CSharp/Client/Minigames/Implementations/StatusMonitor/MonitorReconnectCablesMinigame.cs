@@ -587,8 +587,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.StatusMonitor
             {
                 int w = _draggingWire;
                 Vector2 p0 = GetWireOriginAnchor(w) + shake;
-                Vector2 jitter = Context.MotionTracker.MechanicalJitterPixels * (1f - 0.5f * Context.EffectiveSkillFactor);
-                Vector2 p3 = mousePos + jitter;
+                // mousePos já inclui a perturbação física de aceleração/impactos via CompactOverlayFrame.
+                Vector2 p3 = mousePos;
                 float dx = p3.X - p0.X;
                 float spanX = Math.Max(S(24f), MathF.Abs(dx) * 0.44f);
                 float sag = S(8f);

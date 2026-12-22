@@ -45,6 +45,7 @@ namespace RepairTasksEvolved.Client
             ModNetworkHandler.OnClientEndMinigame -= HandleEndMinigame;
             _lastSubmittedSessionId = Guid.Empty;
             CloseOverlay();
+            Audio.Dispose();
         }
 
         public void ResetForRound()
@@ -63,6 +64,7 @@ namespace RepairTasksEvolved.Client
             }
 
             _outcomeSubmitted = false;
+            Audio.StopContinuousLoops();
             MotionTracker.Reset();
             GUI.PreventPauseMenuToggle = false;
 
@@ -92,14 +94,7 @@ namespace RepairTasksEvolved.Client
 
         private void PlayOutcomeSound(RepairSessionOutcome outcome)
         {
-            if (outcome == RepairSessionOutcome.Success)
-            {
-                Audio.PlayBeepSuccess();
-            }
-            else if (outcome == RepairSessionOutcome.Failed)
-            {
-                Audio.PlayBuzzError();
-            }
+            Audio.PlayOutcomeIfNotRecent(outcome);
         }
 
         private void HandleStartMinigame(RepairSession session)

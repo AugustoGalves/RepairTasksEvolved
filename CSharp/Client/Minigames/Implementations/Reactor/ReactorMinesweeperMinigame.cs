@@ -100,7 +100,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             float skill = Context.EffectiveSkillFactor;
             float diff = Context.FinalDifficulty;
 
-            // 10 a 14 minas na grade 9x9 conforme dificuldade e perícia
+            // 6 a 9 minas na grade 7x7 conforme dificuldade e perícia
             float difficultyRatio = Math.Clamp(diff * 0.65f + (1f - skill) * 0.35f, 0f, 1f);
             _mineCount = (int)MathF.Round(MathHelper.Lerp(
                 ModBalanceConfig.Minigames.ReactorMinesweeper.MinMines,
@@ -148,10 +148,13 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
         {
             int targetMines = _mineCount;
 
+            int minFallbackMines = Math.Max(4, (int)ModBalanceConfig.Minigames.ReactorMinesweeper.MinMines);
+            int relaxedFloor = Math.Max(4, minFallbackMines - 1);
+
             for (int attempt = 0; attempt < 160; attempt++)
             {
                 // Após 100 tentativas, reduz levemente a densidade se necessário para garantir solução 100% lógica
-                int minesToPlace = attempt < 100 ? targetMines : Math.Max(9, targetMines - 1);
+                int minesToPlace = attempt < 100 ? targetMines : Math.Max(relaxedFloor, targetMines - 1);
 
                 // Escolhe célula inicial longe das bordas extremas para uma abertura limpa
                 int startR = Rng.Next(1, GridSize - 1);
@@ -197,7 +200,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
             }
 
             // Fallback seguro caso raro: tabuleiro validado com densidade menor
-            _mineCount = 9;
+            _mineCount = minFallbackMines;
             _safeCellsTotal = TotalCells - _mineCount;
             _startCellIndex = (GridSize / 2) * GridSize + (GridSize / 2);
 
@@ -632,11 +635,11 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.Reactor
                 ? VanillaUiTheme.CriticalRed
                 : (solved ? VanillaUiTheme.NominalGreen : VanillaUiTheme.BorderSteel);
 
-            // Moldura da grade 9x9
+            // Moldura da grade 7x7
             var gridFrame = new Rectangle(gridRect.X - 2, gridRect.Y - 2, gridRect.Width + 4, gridRect.Height + 4);
             MinigameRenderHelpers.DrawPanelBox(sb, gridFrame, VanillaUiTheme.RecessSurface, frameBorder, 1);
 
-            // Renderiza as 81 células (9x9)
+            // Renderiza as 49 células (7x7)
             for (int i = 0; i < TotalCells; i++)
             {
                 DrawMatrixCell(sb, i, mousePos);

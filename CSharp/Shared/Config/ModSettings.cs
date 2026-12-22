@@ -286,7 +286,7 @@ namespace RepairTasksEvolved.Config
             public const float MinEffectiveSkillFactor = 0.15f;
             public const float MaxEffectiveSkillFactor = 1.00f;
 
-            public const float MaxAccelerationReference = 10.0f;
+            public const float MaxAccelerationReference = 2.4f;
             public const float BaseDifficulty = 0.45f;
             public const float SkillReliefWeight = 0.35f;
             public const float MotionStressWeight = 0.30f;
@@ -310,13 +310,18 @@ namespace RepairTasksEvolved.Config
 
         public static class Motion
         {
-            public const float ImpactDeltaSpeedThreshold = 2.2f;
-            public const float ImpactDeltaSpeedMax = 8.5f;
-            public const float ImpactDecayPerSecond = 0.65f;
+            public const float ImpactDeltaSpeedThreshold = 0.30f;
+            public const float ImpactDeltaSpeedMax = 2.40f;
+            public const float ImpactDecayPerSecond = 0.85f;
             public const float InstabilitySmoothRate = 9.5f;
-            public const float InstabilityDecayRate = 6.0f;
-            public const float MinActiveInstability = 0.02f;
-            public const float MaxJitterAmplitudePx = 7.5f;
+            public const float InstabilityDecayRate = 5.0f;
+            public const float MinActiveInstability = 0.015f;
+            public const float MaxJitterAmplitudePx = 14.0f;
+            public const float MaxInertialSwayPx = 11.0f;
+            public const float MaxImpactKickPx = 18.0f;
+            public const float MaxTotalCursorOffsetPx = 28.0f;
+            public const float CameraShakeThreshold = 0.5f;
+            public const float CameraShakeMaxReference = 18.0f;
         }
 
         public static class SelectionWeights
@@ -413,16 +418,13 @@ namespace RepairTasksEvolved.Config
                 public const float TargetMaxBar = 22.5f;
                 public const float ReliefTriggerBar = 23.0f;
                 public const float HoldDurationSec = 1.5f;
-                public const float HighSkillAttemptsThreshold = 0.50f;
-                public const int AttemptsHighSkill = 3;
-                public const int AttemptsLowSkill = 2;
             }
 
             public static class ReactorMinesweeper
             {
-                public const int GridSize = 9;
-                public const float MinMines = 10f;
-                public const float MaxMines = 14f;
+                public const int GridSize = 7;
+                public const float MinMines = 6f;
+                public const float MaxMines = 9f;
             }
         }
     }

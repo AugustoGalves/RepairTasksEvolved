@@ -1054,6 +1054,167 @@ namespace RepairTasksEvolved.Client.UI
             foreach (UISprite? uiSprite in spriteList) uiSprite?.Draw(sb, rect, color);
             return true;
         }
+
+        /// <summary>
+        /// Desenha um tanque cilíndrico industrial com visor de vidro (sight-glass), nível animado de fluido,
+        /// bolhas discretas, marcações graduadas e flange de conexão para os minigames de tubulação.
+        /// </summary>
+        public static void DrawIndustrialFluidTank(
+            SpriteBatch sb,
+            Rectangle tankRect,
+            int nozzleY,
+            int nozzleTargetX,
+            int pipeThickness,
+            bool isInlet,
+            float fillFraction,
+            Color fluidColor,
+            Color labelColor,
+            string label,
+            float animTime,
+            float scale)
+        {
+            if (tankRect.Width < 8 || tankRect.Height < 16) return;
+
+            int s1 = Math.Max(1, (int)MathF.Round(1f * scale));
+            int s2 = Math.Max(2, (int)MathF.Round(2f * scale));
+            int capH = Math.Clamp((int)MathF.Round(5f * scale), 4, Math.Max(4, tankRect.Height / 5));
+            float clampedFill = Math.Clamp(fillFraction, 0f, 1f);
+            bool nozzlePressurized = isInlet || clampedFill > 0.25f;
+
+            // 1. Duto e flange metálica conectando o tanque à grade de tubos
+            int nThick = Math.Max(4, pipeThickness);
+            int nCasing = nThick + s2;
+            int nStartX = isInlet ? tankRect.Right - 1 : nozzleTargetX;
+            int nEndX = isInlet ? nozzleTargetX : tankRect.Left + 1;
+            int nWidth = Math.Max(2, nEndX - nStartX);
+            Color casingDark = new Color(14, 18, 21, 255);
+            Color pipeDry = new Color(68, 80, 88, 255);
+            Color boreCol = nozzlePressurized ? fluidColor : pipeDry;
+
+            GUI.DrawRectangle(sb, new Rectangle(nStartX, nozzleY - nCasing / 2, nWidth, nCasing), casingDark, isFilled: true);
+            GUI.DrawRectangle(sb, new Rectangle(nStartX, nozzleY - nThick / 2, nWidth, nThick), boreCol, isFilled: true);
+            if (nozzlePressurized && nThick >= 5)
+            {
+                int specH = Math.Max(1, nThick / 4);
+                GUI.DrawRectangle(sb, new Rectangle(nStartX, nozzleY - nThick / 2 + 1, nWidth, specH), Color.White * 0.28f, isFilled: true);
+            }
+
+            // Colar de flange na parede do tanque
+            int flangeW = Math.Max(3, (int)MathF.Round(3.5f * scale));
+            int flangeH = nCasing + s2 * 2;
+            int flangeX = isInlet ? tankRect.Right - 1 : tankRect.Left - flangeW + 1;
+            var flangeRect = new Rectangle(flangeX, nozzleY - flangeH / 2, flangeW, flangeH);
+            GUI.DrawRectangle(sb, flangeRect, new Color(96, 108, 114, 255), isFilled: true);
+            GUI.DrawRectangle(sb, flangeRect, new Color(28, 34, 38, 255), isFilled: false);
+
+            // 2. Corpo cilíndrico metálico do tanque com sombreamento 3D discreto
+            Color shellBase = new Color(46, 54, 58, 255);
+            Color shellLight = new Color(82, 94, 98, 255);
+            Color shellDark = new Color(22, 27, 30, 255);
+            Color shellRim = nozzlePressurized
+                ? Color.Lerp(VanillaUiTheme.BorderSteel, fluidColor, 0.35f)
+                : VanillaUiTheme.BorderSteel;
+
+            // Sombra externa
+            GUI.DrawRectangle(sb, new Rectangle(tankRect.X + s1, tankRect.Y + s1, tankRect.Width, tankRect.Height), Color.Black * 0.45f, isFilled: true);
+            // Casco principal
+            GUI.DrawRectangle(sb, tankRect, shellBase, isFilled: true);
+            // Gradiente cilíndrico vertical (destaque à esquerda, sombra à direita)
+            int hiBandW = Math.Max(2, tankRect.Width / 4);
+            int shBandW = Math.Max(2, tankRect.Width / 3);
+            GUI.DrawRectangle(sb, new Rectangle(tankRect.X + 1, tankRect.Y + 1, hiBandW, Math.Max(1, tankRect.Height - 2)), shellLight * 0.55f, isFilled: true);
+            GUI.DrawRectangle(sb, new Rectangle(tankRect.Right - shBandW - 1, tankRect.Y + 1, shBandW, Math.Max(1, tankRect.Height - 2)), shellDark * 0.65f, isFilled: true);
+
+            // Tampas superior e inferior (end-caps industriais com rebites)
+            var topCap = new Rectangle(tankRect.X + 1, tankRect.Y + 1, Math.Max(2, tankRect.Width - 2), capH);
+            var botCap = new Rectangle(tankRect.X + 1, tankRect.Bottom - capH - 1, Math.Max(2, tankRect.Width - 2), capH);
+            GUI.DrawRectangle(sb, topCap, new Color(64, 74, 78, 255), isFilled: true);
+            GUI.DrawRectangle(sb, new Rectangle(topCap.X, topCap.Y, topCap.Width, Math.Max(1, s1)), new Color(132, 146, 148, 175), isFilled: true);
+            GUI.DrawRectangle(sb, new Rectangle(topCap.X, topCap.Bottom - 1, topCap.Width, 1), shellDark, isFilled: true);
+
+            GUI.DrawRectangle(sb, botCap, new Color(36, 42, 46, 255), isFilled: true);
+            GUI.DrawRectangle(sb, new Rectangle(botCap.X, botCap.Y, botCap.Width, 1), new Color(100, 112, 116, 160), isFilled: true);
+
+            // 3. Visor de vidro recuado (sight-glass)
+            int glassInsetX = Math.Max(2, (int)MathF.Round(3f * scale));
+            int glassTop = topCap.Bottom + s1;
+            int glassBot = botCap.Top - s1;
+            int glassW = Math.Max(4, tankRect.Width - glassInsetX * 2);
+            int glassH = Math.Max(8, glassBot - glassTop);
+            var glassRect = new Rectangle(tankRect.X + glassInsetX, glassTop, glassW, glassH);
+
+            GUI.DrawRectangle(sb, glassRect, new Color(9, 13, 15, 250), isFilled: true);
+
+            // 4. Coluna de fluido animada dentro do visor
+            int innerPad = 1;
+            int fluidMaxH = Math.Max(1, glassRect.Height - innerPad * 2);
+            int fluidInnerW = Math.Max(2, glassRect.Width - innerPad * 2);
+            float slosh = clampedFill > 0.05f && clampedFill < 0.98f
+                ? MathF.Sin(animTime * 3.1f + (isInlet ? 0f : 1.7f)) * 0.025f
+                : 0f;
+            float visualFill = Math.Clamp(clampedFill + slosh, 0f, 1f);
+            int fluidH = (int)MathF.Round(fluidMaxH * visualFill);
+
+            if (fluidH > 0)
+            {
+                int fluidY = glassRect.Bottom - innerPad - fluidH;
+                var fluidRect = new Rectangle(glassRect.X + innerPad, fluidY, fluidInnerW, fluidH);
+
+                // Corpo do fluido (dessaturado no estilo Barotrauma + profundidade cilíndrica)
+                GUI.DrawRectangle(sb, fluidRect, fluidColor * 0.86f, isFilled: true);
+                int fLightW = Math.Max(1, fluidInnerW / 3);
+                int fDarkW = Math.Max(1, fluidInnerW / 3);
+                GUI.DrawRectangle(sb, new Rectangle(fluidRect.X, fluidRect.Y, fLightW, fluidRect.Height), Color.Lerp(fluidColor, Color.White, 0.22f) * 0.45f, isFilled: true);
+                GUI.DrawRectangle(sb, new Rectangle(fluidRect.Right - fDarkW, fluidRect.Y, fDarkW, fluidRect.Height), Color.Black * 0.28f, isFilled: true);
+
+                // Bolhas discretas subindo no fluido quando pressurizado
+                if (nozzlePressurized && fluidH >= 8 && fluidInnerW >= 4)
+                {
+                    int bubbleSz = Math.Max(1, (int)MathF.Round(1.4f * scale));
+                    for (int b = 0; b < 3; b++)
+                    {
+                        float phase = (animTime * (0.48f + b * 0.14f) + b * 0.37f + (isInlet ? 0f : 0.21f)) % 1f;
+                        int bx = fluidRect.X + (int)MathF.Round(fluidInnerW * (0.24f + b * 0.26f));
+                        int by = fluidRect.Bottom - bubbleSz - (int)MathF.Round((fluidH - bubbleSz - 1) * phase);
+                        if (by > fluidRect.Y + 1 && bx + bubbleSz < fluidRect.Right)
+                        {
+                            float bAlpha = MathF.Sin(phase * MathF.PI) * 0.50f;
+                            GUI.DrawRectangle(sb, new Rectangle(bx, by, bubbleSz, bubbleSz), Color.White * bAlpha, isFilled: true);
+                        }
+                    }
+                }
+
+                // Menisco luminoso na superfície do líquido
+                int meniscusH = Math.Max(1, (int)MathF.Round(1.5f * scale));
+                GUI.DrawRectangle(
+                    sb,
+                    new Rectangle(fluidRect.X, fluidRect.Y, fluidRect.Width, meniscusH),
+                    Color.Lerp(fluidColor, Color.White, 0.52f) * 0.92f,
+                    isFilled: true);
+            }
+
+            // 5. Graduação do visor + reflexo especular no vidro
+            int tickCount = 4;
+            int tickW = Math.Max(2, glassRect.Width / 3);
+            Color tickCol = new Color(175, 190, 186, 95);
+            for (int t = 1; t < tickCount; t++)
+            {
+                int ty = glassRect.Y + (glassRect.Height * t) / tickCount;
+                GUI.DrawRectangle(sb, new Rectangle(glassRect.Right - tickW - 1, ty, tickW, 1), tickCol, isFilled: true);
+            }
+            GUI.DrawRectangle(sb, new Rectangle(glassRect.X + 1, glassRect.Y + 1, Math.Max(1, s1), Math.Max(1, glassRect.Height - 2)), Color.White * 0.14f, isFilled: true);
+
+            // Moldura do visor e contorno final do tanque
+            GUI.DrawRectangle(sb, glassRect, new Color(24, 30, 34, 255), isFilled: false);
+            GUI.DrawRectangle(sb, tankRect, shellRim, isFilled: false);
+
+            // 6. Rótulo IN / OUT nítido acima do tanque
+            if (!string.IsNullOrEmpty(label))
+            {
+                Vector2 labelPos = new Vector2(tankRect.Center.X, tankRect.Top - Math.Max(6, (int)MathF.Round(7f * scale)));
+                VanillaUiTheme.DrawCenteredText(sb, label, labelPos, labelColor, UiFontRole.Caption, scale, tankRect.Width + (int)MathF.Round(10f * scale), shadow: true);
+            }
+        }
     }
 }
 #endif

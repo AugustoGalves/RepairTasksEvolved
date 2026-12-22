@@ -79,6 +79,7 @@ namespace RepairTasksEvolved.Client.UI
         private bool _wasEscapeDown;
         private bool _contextMenuOpenedBySelf;
         private bool _cursorHiddenByOverlay;
+        private Vector2 _appliedCursorOffset;
         private bool _disposed;
         private int _lateralSign = 1;
         private float _lastAppliedUiScale = -1f;
@@ -484,20 +485,20 @@ namespace RepairTasksEvolved.Client.UI
 
             bool windowActive = GameMain.Instance == null || GameMain.Instance.IsActive;
             bool textInputFocused = GUI.KeyboardDispatcher?.Subscriber != null;
-            Vector2 mousePos = PlayerInput.MousePosition;
-            Point mousePt = new Point((int)mousePos.X, (int)mousePos.Y);
+            Vector2 rawMousePos = PlayerInput.MousePosition;
+            Point rawMousePt = new Point((int)rawMousePos.X, (int)rawMousePos.Y);
 
-            if (activeMenu != null && activeMenu.Rect.Contains(mousePt))
+            if (activeMenu != null && activeMenu.Rect.Contains(rawMousePt))
             {
-                GUI.MouseOn = FindHoveredContextMenuChild(activeMenu, mousePt) ?? activeMenu;
+                GUI.MouseOn = FindHoveredContextMenuChild(activeMenu, rawMousePt) ?? activeMenu;
             }
-            else if (activeMenu == null && (_rootFrame.Rect.Contains(mousePt) || GUI.IsMouseOn(_dragHandle)))
+            else if (activeMenu == null && (_rootFrame.Rect.Contains(rawMousePt) || GUI.IsMouseOn(_dragHandle)))
             {
-                if (_settingsButton.Rect.Contains(mousePt))
+                if (_settingsButton.Rect.Contains(rawMousePt))
                 {
                     GUI.MouseOn = _settingsButton;
                 }
-                else if (_dragHandle.Rect.Contains(mousePt))
+                else if (_dragHandle.Rect.Contains(rawMousePt))
                 {
                     GUI.MouseOn = _dragHandle;
                 }
@@ -511,6 +512,25 @@ namespace RepairTasksEvolved.Client.UI
             RepairMinigameBase? minigameBase = _minigame as RepairMinigameBase;
             bool inOutcomeTransition = minigameBase?.ActiveTransitionOutcome.HasValue == true;
 
+            // Perturbação física do cursor causada por aceleração e impactos do submarino (somente na área do minigame).
+            bool onHeaderControl = _dragHandle.Rect.Contains(rawMousePt) || _settingsButton.Rect.Contains(rawMousePt);
+            bool applyMotionToCursor = activeMenu == null &&
+                                       !inOutcomeTransition &&
+                                       !onHeaderControl &&
+                                       (canvasRect.Contains(rawMousePt) || _isLeftMouseForwarded || _isRightMouseForwarded);
+
+            Vector2 targetCursorOffset = applyMotionToCursor
+                ? _context.MotionTracker.GetCursorOffsetPixels(_descriptor.MotionSensitivity, _context.EffectiveSkillFactor, EffectiveScale)
+                : Vector2.Zero;
+            float blendAlpha = 1f - MathF.Exp(-22f * Math.Clamp(deltaTime, 0f, 0.1f));
+            _appliedCursorOffset = Vector2.Lerp(_appliedCursorOffset, targetCursorOffset, blendAlpha);
+            if (_appliedCursorOffset.LengthSquared() < 0.01f && targetCursorOffset == Vector2.Zero)
+            {
+                _appliedCursorOffset = Vector2.Zero;
+            }
+
+            Vector2 mousePos = ComputeEffectiveMousePosition(rawMousePos);
+
             if (!inOutcomeTransition)
             {
                 bool rightDown = IsSecondaryMouseDown();
@@ -521,14 +541,12 @@ namespace RepairTasksEvolved.Client.UI
                     {
                         CloseActiveContextMenu();
                     }
-                    else if (_minigame.ShouldCloseOnRightClick(_rootFrame.Rect, canvasRect, mousePos))
+                    else if (_minigame.ShouldCloseOnRightClick(_rootFrame.Rect, canvasRect, rawMousePos))
                     {
                         SetOutcome(RepairSessionOutcome.Cancelled);
                         return;
                     }
-                    else if (!_dragHandle.Rect.Contains(mousePt) &&
-                             !_settingsButton.Rect.Contains(mousePt) &&
-                             canvasRect.Contains(mousePt))
+                    else if (!onHeaderControl && canvasRect.Contains(rawMousePt))
                     {
                         _isRightMouseForwarded = true;
                         _minigame.OnMouseDown(MinigameMouseButton.Right, mousePos, canvasRect);
@@ -566,10 +584,7 @@ namespace RepairTasksEvolved.Client.UI
                 bool leftDown = IsPrimaryMouseDown();
                 if (leftDown && !_wasLeftDown)
                 {
-                    if (activeMenu == null &&
-                        !_dragHandle.Rect.Contains(mousePt) &&
-                        !_settingsButton.Rect.Contains(mousePt) &&
-                        canvasRect.Contains(mousePt))
+                    if (activeMenu == null && !onHeaderControl && canvasRect.Contains(rawMousePt))
                     {
                         _isLeftMouseForwarded = true;
                         _minigame.OnMouseDown(MinigameMouseButton.Left, mousePos, canvasRect);
@@ -589,7 +604,7 @@ namespace RepairTasksEvolved.Client.UI
                 _wasLeftDown = leftDown;
 
                 int scrollDelta = windowActive ? PlayerInput.ScrollWheelSpeed : 0;
-                if (scrollDelta != 0 && activeMenu == null && _rootFrame.Rect.Contains(mousePt))
+                if (scrollDelta != 0 && activeMenu == null && _rootFrame.Rect.Contains(rawMousePt))
                 {
                     _minigame.OnMouseScroll(scrollDelta, mousePos, canvasRect);
                 }
@@ -633,9 +648,10 @@ namespace RepairTasksEvolved.Client.UI
                 return;
             }
 
-            bool shouldHideCursor = activeMenu == null &&
+            bool minigameHidesCursor = activeMenu == null &&
                 (_minigame as RepairMinigameBase)?.ShouldHideDefaultCursor(canvasRect, mousePos) == true;
-            SetOverlayCursorHidden(shouldHideCursor);
+            bool cursorPerturbed = activeMenu == null && _appliedCursorOffset.LengthSquared() > 0.04f;
+            SetOverlayCursorHidden(minigameHidesCursor || cursorPerturbed);
         }
 
         public void Draw(SpriteBatch spriteBatch)
@@ -648,7 +664,8 @@ namespace RepairTasksEvolved.Client.UI
             DrawTitleAndFooter(spriteBatch);
 
             Rectangle canvasRect = GetCanvasRect();
-            Vector2 mousePos = PlayerInput.MousePosition;
+            Vector2 rawMousePos = PlayerInput.MousePosition;
+            Vector2 mousePos = ComputeEffectiveMousePosition(rawMousePos);
             _minigame.Draw(spriteBatch, canvasRect, mousePos);
 
             if (_minigame is RepairMinigameBase mgBase && mgBase.OverlayFeedbackOutcome.HasValue)
@@ -678,8 +695,42 @@ namespace RepairTasksEvolved.Client.UI
 
             if (!hideVanillaCursor)
             {
-                GUI.DrawCursor(spriteBatch);
+                if (!hasContextMenu && _appliedCursorOffset.LengthSquared() > 0.04f)
+                {
+                    DrawPerturbedNativeCursor(spriteBatch, mousePos);
+                }
+                else
+                {
+                    GUI.DrawCursor(spriteBatch);
+                }
             }
+        }
+
+        private Vector2 ComputeEffectiveMousePosition(Vector2 rawMousePos)
+        {
+            if (_appliedCursorOffset == Vector2.Zero) return rawMousePos;
+            return new Vector2(
+                Math.Clamp(rawMousePos.X + _appliedCursorOffset.X, 0f, Math.Max(1f, GameMain.GraphicsWidth - 1f)),
+                Math.Clamp(rawMousePos.Y + _appliedCursorOffset.Y, 0f, Math.Max(1f, GameMain.GraphicsHeight - 1f)));
+        }
+
+        private static void DrawPerturbedNativeCursor(SpriteBatch spriteBatch, Vector2 cursorPosition)
+        {
+            // Espelha exatamente Barotrauma.GUI.DrawCursor: GUIStyle.CursorSprite[GUI.MouseCursor] com escala GUI.Scale / 1.5f.
+            Sprite? cursorSprite = GUIStyle.CursorSprite?[GUI.MouseCursor] ?? GUIStyle.CursorSprite?[CursorState.Default];
+            if (cursorSprite != null)
+            {
+                cursorSprite.Draw(
+                    spriteBatch,
+                    cursorPosition,
+                    Color.White,
+                    cursorSprite.Origin,
+                    rotate: 0f,
+                    scale: GUI.Scale / 1.5f);
+                return;
+            }
+
+            GUI.DrawCursor(spriteBatch);
         }
 
         private void DrawOutcomeTransitionOverlay(SpriteBatch sb, Rectangle canvasRect, RepairSessionOutcome outcome, float progress)

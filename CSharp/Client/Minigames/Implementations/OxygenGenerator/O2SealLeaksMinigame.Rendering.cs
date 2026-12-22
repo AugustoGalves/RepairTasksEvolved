@@ -885,7 +885,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 FillRect(sb, canvasRect, VanillaRed * ((_faultFlashTimer / 0.50f) * 0.14f));
             }
 
-            DrawAttemptPips(sb, canvasRect);
             DrawPipeAndCapillary(sb, sh);
             DrawReliefValve(sb, sh);
             DrawFlangeShapes(sb, sh);
@@ -915,26 +914,6 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator
                 else if (_stage == 3)
                 {
                     DrawWrenchOverlay(sb, sxOff, syOff);
-                }
-            }
-        }
-
-        private void DrawAttemptPips(SpriteBatch sb, Rectangle canvasRect)
-        {
-            int ledSize = Math.Max(13, Si(15));
-            int ledGap = Math.Max(3, Si(4));
-            int py = canvasRect.Y + Si(4);
-            string styleName = _faultFlashTimer > 0f ? "IndicatorLightRed" : "IndicatorLightGreen";
-
-            for (int i = 0; i < _maxAttempts; i++)
-            {
-                int px = canvasRect.Right - Si(8) - (i + 1) * ledSize - i * ledGap;
-                var ledRect = new Rectangle(px, py, ledSize, ledSize);
-                bool lit = i < _attemptsLeft;
-                GUIComponent.ComponentState st = lit ? GUIComponent.ComponentState.Selected : GUIComponent.ComponentState.None;
-                if (!MinigameRenderHelpers.DrawStyleSpriteFit(sb, styleName, ledRect, st, Color.White))
-                {
-                    MinigameRenderHelpers.DrawStatusLed(sb, ledRect.Center.ToVector2(), ledSize * 0.34f, lit ? VanillaGreen : PipEmptyCol, lit);
                 }
             }
         }

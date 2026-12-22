@@ -379,9 +379,8 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
                 }
                 else
                 {
-                    // Jitter amortecido para continuar imersivo sem interromper o aquecimento à toa.
-                    float jitterScale = 0.45f * (1f - 0.55f * Context.EffectiveSkillFactor);
-                    Vector2 tipScreen = mousePos + Context.MotionTracker.MechanicalJitterPixels * jitterScale;
+                    // mousePos já recebe a perturbação física calibrada do submarino via CompactOverlayFrame.
+                    Vector2 tipScreen = mousePos;
                     _currentTipOffset = tipScreen - _socketRects[idx].Center.ToVector2();
 
                     Rectangle hitBox = _socketRects[idx];
@@ -577,7 +576,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal
             ShowTransient(reason, 0.95f);
             SpawnBurst(GetSocketBoardLocalCenter(chipIndex), 10, 1);
             _boardDirty = true;
-            Context.Audio.PlayDialTick();
+            Context.Audio.PlayBuzzError();
 
             _isEnding = true;
             _endIsSuccess = false;

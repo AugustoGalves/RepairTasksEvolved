@@ -47,6 +47,9 @@
   <rte.mg.rx_minesweeper>Varredura de Falhas no Núcleo</rte.mg.rx_minesweeper>
   <rte.mg.rx_pipe>Matriz de Refrigeração 7×7</rte.mg.rx_pipe>
 
+  <!-- 2.10 Doors & Hatches (1) -->
+  <rte.mg.door_weld>Soldagem de Porta / Escotilha</rte.mg.door_weld>
+
   <!-- ===================================================================== -->
   <!-- 3. INTERFACE DO LOBBY E CONFIGURAÇÕES MULTIPLAYER                     -->
   <!-- ===================================================================== -->
@@ -223,6 +226,24 @@
   <rte.ui.rx_pipe.state_open>ABERTO</rte.ui.rx_pipe.state_open>
   <rte.ui.rx_pipe.status>FLUXO: {0} | TRECHOS: {1} | MOV: {2}</rte.ui.rx_pipe.status>
 
+  <!-- 4.10 Doors & Hatches: Soldagem de Cordão (DoorWeldBreachesMinigame) -->
+  <rte.ui.door_weld.rod_label>DISTÂNCIA DA VARETA</rte.ui.door_weld.rod_label>
+  <rte.ui.door_weld.temp_label>TEMP.</rte.ui.door_weld.temp_label>
+  <rte.ui.door_weld.quality_bar>QUAL. {0}%</rte.ui.door_weld.quality_bar>
+  <rte.ui.door_weld.fill_bar>SOLDA {0}%</rte.ui.door_weld.fill_bar>
+  <rte.ui.door_weld.hint_weld>SEGURE CLIQUE ESQ. E SOLDE</rte.ui.door_weld.hint_weld>
+  <rte.ui.door_weld.hint_good>SOLDA PERFEITA — MANTENHA</rte.ui.door_weld.hint_good>
+  <rte.ui.door_weld.hint_slow>DEVAGAR — MUITO RÁPIDO</rte.ui.door_weld.hint_slow>
+  <rte.ui.door_weld.hint_faster>CONTINUE MOVENDO</rte.ui.door_weld.hint_faster>
+  <rte.ui.door_weld.hint_pull_back>AFASTE A VARETA (SCROLL ↓)</rte.ui.door_weld.hint_pull_back>
+  <rte.ui.door_weld.hint_push_in>APROXIME A VARETA (SCROLL ↑)</rte.ui.door_weld.hint_push_in>
+  <rte.ui.door_weld.hint_cool>SOLTE PARA ESFRIAR!</rte.ui.door_weld.hint_cool>
+  <rte.ui.door_weld.hint_messy>CORDÃO SOBREPOSTO (IRREGULAR)</rte.ui.door_weld.hint_messy>
+  <rte.ui.door_weld.status>SOLDA: {0}% | QUAL: {1}%</rte.ui.door_weld.status>
+  <rte.ui.door_weld.outcome_success>Solda Concluída</rte.ui.door_weld.outcome_success>
+  <rte.ui.door_weld.outcome_low_quality>Solda de baixa qualidade</rte.ui.door_weld.outcome_low_quality>
+  <rte.ui.door_weld.outcome_warped>Chapa Empenada</rte.ui.door_weld.outcome_warped>
+
   <!-- 5. Banners de Desfecho (Overlay) -->
   <rte.ui.outcome.verified>REPARO VERIFICADO</rte.ui.outcome.verified>
   <rte.ui.outcome.fault>FALHA NO REPARO</rte.ui.outcome.fault>
@@ -282,6 +303,9 @@
   <rte.help.dist_terminals.steps>Segure o clique em cada parafuso na ordem destacada até completar o torque.|Mantenha o cursor firme para a chave não escapar.</rte.help.dist_terminals.steps>
   <rte.help.dist_terminals.note>{assistant}, me devolve minha chave de fenda da sorte.</rte.help.dist_terminals.note>
 
+  <rte.help.door_weld.steps>Segure LMB e percorra a fissura até 90% de preenchimento com qualidade média >= 80%.|Use Scroll (ou W/S) para manter a vareta no verde e solte o clique quando a temperatura subir demais para não empenar a chapa.</rte.help.door_weld.steps>
+  <rte.help.door_weld.note>Se a chapa empenar pelo calor ou a solda ficar fraca, a porta não segura a pressão do mar.</rte.help.door_weld.note>
+
   <!-- 7. Menu de Configurações In-Game (ModSettingsMenu) -->
   <rte.menu.pause_btn>Repair Tasks Evolved</rte.menu.pause_btn>
   <rte.menu.open_btn>Menu RTE</rte.menu.open_btn>
@@ -312,6 +336,7 @@
   <rte.menu.cat.monitor>Monitor de Status</rte.menu.cat.monitor>
   <rte.menu.cat.distributor>Caixa de Junção / Energia</rte.menu.cat.distributor>
   <rte.menu.cat.battery>Bateria / Supercapacitor</rte.menu.cat.battery>
+  <rte.menu.cat.door>Portas e Escotilhas</rte.menu.cat.door>
   <rte.menu.btn.reset>Restaurar Padrões</rte.menu.btn.reset>
   <rte.menu.btn.reset_tip>Restaura os valores padrão (ou apenas a escala local se não for admin).</rte.menu.btn.reset_tip>
   <rte.menu.btn.cancel>Fechar</rte.menu.btn.cancel>

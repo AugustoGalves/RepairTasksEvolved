@@ -16,7 +16,8 @@ namespace RepairTasksEvolved.Minigames
         LargePump = 6,
         Battery = 7,
         OxygenGenerator = 8,
-        NuclearReactor = 9
+        NuclearReactor = 9,
+        Door = 10
     }
 
     public enum MinigameId : ushort
@@ -55,7 +56,10 @@ namespace RepairTasksEvolved.Minigames
 
         // Nuclear Reactor (2)
         Reactor_Minesweeper = 25,
-        Reactor_PipeGrid7x7 = 26
+        Reactor_PipeGrid7x7 = 26,
+
+        // Doors & Hatches (1)
+        Door_WeldBreaches = 27
     }
 
     /// <summary>
@@ -132,12 +136,14 @@ namespace RepairTasksEvolved.Minigames
             }
 
             // Tamanhos padronizados de janela: padrão único (286x258) para a maioria dos minigames,
-            // com exceções apenas onde o formato horizontal/compacto melhora claramente a UI/UX.
+            // além dos formatos Paisagem (WideW x WideH), Compacto (CompactH) e Retrato (PortraitW x PortraitH).
             const int StdW = 286;
             const int StdH = 258;
             const int CompactH = 224;
             const int WideW = 310;
             const int WideH = 220;
+            const int PortraitW = 286;
+            const int PortraitH = 304;
 
             // Status Monitor (2)
             Register(new MinigameDescriptor(MinigameId.Monitor_CalibrateSensors, EquipmentCategory.StatusMonitor, "rte.mg.monitor_calibrate", "electrical", 1.1f, 1.0f, 0.75f, StdW, CompactH));
@@ -172,6 +178,9 @@ namespace RepairTasksEvolved.Minigames
             // Nuclear Reactor (2)
             Register(new MinigameDescriptor(MinigameId.Reactor_Minesweeper, EquipmentCategory.NuclearReactor, "rte.mg.rx_minesweeper", "electrical", 1.0f, 1.2f, 0.45f, StdW, StdH));
             Register(new MinigameDescriptor(MinigameId.Reactor_PipeGrid7x7, EquipmentCategory.NuclearReactor, "rte.mg.rx_pipe", "electrical", 1.1f, 1.2f, 0.50f, StdW, StdH));
+
+            // Doors & Hatches (1) — orientação Retrato (PortraitW x PortraitH) com chapa alta + mostrador térmico acoplado e console de solda embaixo
+            Register(new MinigameDescriptor(MinigameId.Door_WeldBreaches, EquipmentCategory.Door, "rte.mg.door_weld", "mechanical", 1.1f, 1.2f, 0.65f, PortraitW, PortraitH));
 
             foreach (var pair in builders)
             {
@@ -303,7 +312,8 @@ namespace RepairTasksEvolved.Minigames
             {
                 if (candidate.Id == MinigameId.Nav_ReconnectComponents ||
                     candidate.Id == MinigameId.O2_SealLeaks ||
-                    candidate.Id == MinigameId.Reactor_PipeGrid7x7)
+                    candidate.Id == MinigameId.Reactor_PipeGrid7x7 ||
+                    candidate.Id == MinigameId.Door_WeldBreaches)
                 {
                     w *= StructuralDamageWeightMultiplier;
                 }

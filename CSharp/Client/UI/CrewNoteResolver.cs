@@ -265,15 +265,21 @@ namespace RepairTasksEvolved.Client.UI
 
         private static string GetLoc(string key, string fallback)
         {
+            if (key.StartsWith("rte.", StringComparison.OrdinalIgnoreCase) &&
+                TryGetFromModXml(key, out string xmlVal))
+            {
+                return xmlVal;
+            }
+
             LocalizedString loc = TextManager.Get(key);
             if (loc.Loaded && !string.IsNullOrWhiteSpace(loc.Value))
             {
                 return loc.Value;
             }
 
-            if (TryGetFromModXml(key, out string xmlVal))
+            if (TryGetFromModXml(key, out string xmlFallback))
             {
-                return xmlVal;
+                return xmlFallback;
             }
 
             return fallback;
@@ -281,15 +287,21 @@ namespace RepairTasksEvolved.Client.UI
 
         private static string GetOptionalLoc(string key)
         {
+            if (key.StartsWith("rte.", StringComparison.OrdinalIgnoreCase) &&
+                TryGetFromModXml(key, out string xmlVal))
+            {
+                return xmlVal.Trim();
+            }
+
             LocalizedString loc = TextManager.Get(key);
             if (loc.Loaded && !string.IsNullOrWhiteSpace(loc.Value))
             {
                 return loc.Value.Trim();
             }
 
-            if (TryGetFromModXml(key, out string xmlVal))
+            if (TryGetFromModXml(key, out string xmlFallback))
             {
-                return xmlVal.Trim();
+                return xmlFallback.Trim();
             }
 
             return string.Empty;
@@ -386,6 +398,7 @@ namespace RepairTasksEvolved.Client.UI
                 MinigameId.O2_SealLeaks => "o2_seals",
                 MinigameId.Reactor_Minesweeper => "rx_minesweeper",
                 MinigameId.Reactor_PipeGrid7x7 => "rx_pipe",
+                MinigameId.Door_WeldBreaches => "door_weld",
                 _ => "generic"
             };
         }
@@ -424,6 +437,8 @@ namespace RepairTasksEvolved.Client.UI
                     "Connect every wire on the left to its matching terminal on the right.|Avoid short-circuiting mismatched terminals.",
                 MinigameId.Dist_TightenTerminals =>
                     "Hold LMB on each terminal bolt in the highlighted order until full torque.|Keep the cursor steady so the screwdriver does not slip.",
+                MinigameId.Door_WeldBreaches =>
+                    "Hold LMB and weld along the crack to 90% Fill with at least 80% average Quality.|Use Scroll (or W/S) to keep the rod in the green zone and release to cool before the plate warps.",
                 _ => "Follow the panel indicators to complete the repair."
             };
         }

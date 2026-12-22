@@ -12,6 +12,8 @@ namespace RepairTasksEvolved.Client.Audio
         private const string NativeSprayerSoundPath = "Content/Items/Tools/Sprayer.ogg";
         private const string NativeWaterSplashLoopPath = "Content/Sounds/Water/SplashLoop.ogg";
         private const string NativeGasHissLoopPath = "Content/Items/Diving/ITEMS_divingSuitOxygenLeakLoop.ogg";
+        private const string NativeWeldingLoopPath = "Content/Items/Tools/WeldingLoop.ogg";
+        private const string NativeDoorLatchPath = "Content/Items/Door/Door1.ogg";
 
         private readonly Dictionary<string, long> _lastPlayedTickMs = new Dictionary<string, long>(StringComparer.Ordinal);
         private bool _audioErrorLogged;
@@ -21,13 +23,18 @@ namespace RepairTasksEvolved.Client.Audio
         private Sound? _sprayerSound;
         private Sound? _waterSplashSound;
         private Sound? _gasHissSound;
+        private Sound? _weldingSound;
+        private Sound? _doorLatchSound;
         private bool _sprayerLoadFailed;
         private bool _waterSplashLoadFailed;
         private bool _gasHissLoadFailed;
+        private bool _weldingLoadFailed;
+        private bool _doorLatchLoadFailed;
 
         private SoundChannel? _sprayChannel;
         private SoundChannel? _splashChannel;
         private SoundChannel? _gasHissChannel;
+        private SoundChannel? _weldingChannel;
 
         public void PlayDialTick() => PlayNativeUi("dial_tick", 45, GUISoundType.UISwitch);
         public void PlaySwitchToggle() => PlayNativeUi("switch_toggle", 50, GUISoundType.TickBox);
@@ -143,11 +150,35 @@ namespace RepairTasksEvolved.Client.Audio
                 Math.Clamp(gain, 0.05f, 1.0f));
         }
 
+        /// <summary>
+        /// Controla o loop nativo do maçarico de solda (Content/Items/Tools/WeldingLoop.ogg).
+        /// </summary>
+        public void SetWeldingTorchActive(bool active, bool hittingBreach = false)
+        {
+            if (!active)
+            {
+                StopChannel(ref _weldingChannel);
+                return;
+            }
+
+            if (GameMain.SoundManager == null || GameMain.SoundManager.Disabled) return;
+
+            EnsureLoopChannel(
+                ref _weldingSound,
+                ref _weldingLoadFailed,
+                NativeWeldingLoopPath,
+                ref _weldingChannel,
+                hittingBreach ? 0.56f : 0.34f);
+        }
+
+        public void PlayDoorLatch() => PlayNativeOneShot("door_latch", 220, ref _doorLatchSound, ref _doorLatchLoadFailed, NativeDoorLatchPath, 0.58f);
+
         public void StopContinuousLoops()
         {
             StopChannel(ref _sprayChannel);
             StopChannel(ref _splashChannel);
             StopChannel(ref _gasHissChannel);
+            StopChannel(ref _weldingChannel);
         }
 
         public void Dispose()
@@ -156,10 +187,51 @@ namespace RepairTasksEvolved.Client.Audio
             DisposeCachedSound(ref _sprayerSound);
             DisposeCachedSound(ref _waterSplashSound);
             DisposeCachedSound(ref _gasHissSound);
+            DisposeCachedSound(ref _weldingSound);
+            DisposeCachedSound(ref _doorLatchSound);
             _sprayerLoadFailed = false;
             _waterSplashLoadFailed = false;
             _gasHissLoadFailed = false;
+            _weldingLoadFailed = false;
+            _doorLatchLoadFailed = false;
             _lastPlayedTickMs.Clear();
+        }
+
+        private void PlayNativeOneShot(
+            string key,
+            long minIntervalMs,
+            ref Sound? cachedSound,
+            ref bool loadFailed,
+            string assetPath,
+            float gain)
+        {
+            long nowMs = Environment.TickCount64;
+            if (_lastPlayedTickMs.TryGetValue(key, out long lastMs) && (nowMs - lastMs) < minIntervalMs) return;
+            _lastPlayedTickMs[key] = nowMs;
+
+            try
+            {
+                SoundManager? soundManager = GameMain.SoundManager;
+                if (soundManager == null || soundManager.Disabled) return;
+
+                if (cachedSound == null || cachedSound.Disposed)
+                {
+                    if (loadFailed) return;
+                    cachedSound = soundManager.LoadSound(assetPath, stream: false);
+                    if (cachedSound == null)
+                    {
+                        loadFailed = true;
+                        return;
+                    }
+                }
+
+                cachedSound.Play(Math.Clamp(gain, 0.05f, 1.0f), SoundManager.SoundCategoryUi);
+            }
+            catch (Exception ex)
+            {
+                loadFailed = true;
+                LogAudioErrorOnce(assetPath, ex);
+            }
         }
 
         private void EnsureLoopChannel(

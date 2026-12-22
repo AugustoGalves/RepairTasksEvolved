@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using RepairTasksEvolved.Client.Minigames.Implementations.Battery;
+using RepairTasksEvolved.Client.Minigames.Implementations.Door;
 using RepairTasksEvolved.Client.Minigames.Implementations.Engine;
 using RepairTasksEvolved.Client.Minigames.Implementations.LargePump;
 using RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal;
@@ -114,6 +115,9 @@ namespace RepairTasksEvolved.Client.Minigames
             // Nuclear Reactor (2)
             ClientMinigameFactory.Register(MinigameId.Reactor_Minesweeper, () => new ReactorMinesweeperMinigame());
             ClientMinigameFactory.Register(MinigameId.Reactor_PipeGrid7x7, () => new ReactorPipeGrid7x7Minigame());
+
+            // Doors & Hatches (1)
+            ClientMinigameFactory.Register(MinigameId.Door_WeldBreaches, () => new DoorWeldBreachesMinigame());
         }
     }
 }

@@ -483,6 +483,17 @@ namespace RepairTasksEvolved.Config
                 public const float MinMines = 6f;
                 public const float MaxMines = 9f;
             }
+
+            public static class DoorWeld
+            {
+                public const int SeamSamples = 64;
+                public const float IdealSpeedNormPerSec = 0.145f;
+                public const float ArcDriftPerSec = 0.115f;
+                public const float HeatRiseBasePerSec = 0.36f;
+                public const float CoolRatePerSec = 0.30f;
+                public const float RequiredCoverage = 0.90f;
+                public const float RequiredQuality = 0.80f;
+            }
         }
     }
 }

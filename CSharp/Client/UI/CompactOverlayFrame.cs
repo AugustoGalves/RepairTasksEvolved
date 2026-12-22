@@ -141,14 +141,9 @@ namespace RepairTasksEvolved.Client.UI
             EnsureVanillaSpritesResolved();
             EnsureVanillaContextTextsResolved();
 
-            LocalizedString titleLoc = TextManager.Get(descriptor.TitleLocalizationKey);
-            _titleText = (titleLoc.Loaded ? titleLoc.Value : descriptor.Id.ToString()).ToUpperInvariant();
-
-            LocalizedString hintLoc = TextManager.Get("rte.cancel_hint");
-            _cancelHintText = hintLoc.Loaded ? hintLoc.Value : "RMB / ESC: Cancel";
-
-            LocalizedString defaultStatusLoc = TextManager.Get("rte.ui.overlay.default_status");
-            _defaultStatusPattern = defaultStatusLoc.Loaded ? defaultStatusLoc.Value : "SKL {0}% | VIB {1}%";
+            _titleText = CrewNoteResolver.GetLocalized(descriptor.TitleLocalizationKey, descriptor.Id.ToString()).ToUpperInvariant();
+            _cancelHintText = CrewNoteResolver.GetLocalized("rte.cancel_hint", "RMB / ESC: Cancel");
+            _defaultStatusPattern = CrewNoteResolver.GetLocalized("rte.ui.overlay.default_status", "SKL {0}% | VIB {1}%");
 
             Character? ch = session.Character;
             if (ch != null && ch.AnimController != null)
@@ -770,7 +765,7 @@ namespace RepairTasksEvolved.Client.UI
 
             if (_minigame is RepairMinigameBase mgBase && mgBase.OverlayFeedbackOutcome.HasValue)
             {
-                DrawOutcomeTransitionOverlay(spriteBatch, canvasRect, mgBase.OverlayFeedbackOutcome.Value, mgBase.OverlayFeedbackProgress);
+                DrawOutcomeTransitionOverlay(spriteBatch, canvasRect, mgBase.OverlayFeedbackOutcome.Value, mgBase.OverlayFeedbackProgress, mgBase.OutcomeBannerText);
             }
 
             if (_isHelpNoteOpen)
@@ -838,7 +833,7 @@ namespace RepairTasksEvolved.Client.UI
             GUI.DrawCursor(spriteBatch);
         }
 
-        private void DrawOutcomeTransitionOverlay(SpriteBatch sb, Rectangle canvasRect, RepairSessionOutcome outcome, float progress)
+        private void DrawOutcomeTransitionOverlay(SpriteBatch sb, Rectangle canvasRect, RepairSessionOutcome outcome, float progress, string? customLabel = null)
         {
             float p = Math.Clamp(progress, 0f, 1f);
             float u = 1f - p;
@@ -879,7 +874,9 @@ namespace RepairTasksEvolved.Client.UI
 
                 // 4. Selo industrial discreto centralizado (LED verde aceso + texto de confirmação).
                 float bannerAlpha = UiGeometry.EaseOutCubic(Math.Clamp(p * 4.2f, 0f, 1f)) * settleFade;
-                string okLabel = TextManager.Get("rte.ui.outcome.verified").Fallback("REPAIR VERIFIED").Value;
+                string okLabel = !string.IsNullOrWhiteSpace(customLabel)
+                    ? customLabel!
+                    : CrewNoteResolver.GetLocalized("rte.ui.outcome.verified", "REPAIR VERIFIED");
                 DrawOutcomeBanner(sb, canvasRect, okLabel, green, "IndicatorLightGreen", bannerAlpha);
                 return;
             }
@@ -890,8 +887,11 @@ namespace RepairTasksEvolved.Client.UI
             GUI.DrawRectangle(sb, canvasRect, red * (0.78f * (0.35f + 0.65f * strobe) * Math.Max(0.25f, u)), isFilled: false, thickness: thickness);
             DrawCornerBrackets(sb, canvasRect, cornerLen, thickness, red * (0.92f * strobe));
 
-            float failAlpha = UiGeometry.EaseOutCubic(Math.Clamp(p * 4.5f, 0f, 1f)) * Math.Max(0.35f, u);
-            string failLabel = TextManager.Get("rte.ui.outcome.fault").Fallback("REPAIR FAULT").Value;
+            float failFade = p > 0.82f ? Math.Clamp((1f - p) / 0.18f, 0f, 1f) : 1f;
+            float failAlpha = UiGeometry.EaseOutCubic(Math.Clamp(p * 4.5f, 0f, 1f)) * failFade;
+            string failLabel = !string.IsNullOrWhiteSpace(customLabel)
+                ? customLabel!
+                : CrewNoteResolver.GetLocalized("rte.ui.outcome.fault", "REPAIR FAULT");
             DrawOutcomeBanner(sb, canvasRect, failLabel, red, "IndicatorLightRed", failAlpha);
         }
 
@@ -904,7 +904,7 @@ namespace RepairTasksEvolved.Client.UI
             int padX = Math.Max(10, (int)MathF.Round(12f * EffectiveScale));
             int padY = Math.Max(5, (int)MathF.Round(6f * EffectiveScale));
 
-            float maxTextW = Math.Max(40f, canvasRect.Width * 0.72f - ledSize - gap);
+            float maxTextW = Math.Max(40f, canvasRect.Width * 0.80f - ledSize - gap);
             string upper = text.ToUpperInvariant();
             Vector2 textSz = VanillaUiTheme.MeasureText(upper, UiFontRole.Section, EffectiveScale, maxTextW);
 

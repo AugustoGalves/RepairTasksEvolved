@@ -11,6 +11,7 @@ using RepairTasksEvolved.Server;
 #if CLIENT
 using RepairTasksEvolved.Client;
 using RepairTasksEvolved.Client.Minigames.Implementations.Battery;
+using RepairTasksEvolved.Client.Minigames.Implementations.Door;
 using RepairTasksEvolved.Client.Minigames.Implementations.LargePump;
 using RepairTasksEvolved.Client.Minigames.Implementations.NavigationTerminal;
 using RepairTasksEvolved.Client.Minigames.Implementations.OxygenGenerator;
@@ -109,6 +110,7 @@ namespace RepairTasksEvolved.Core
             NavReconnectComponentsMinigame.DisposeStaticTextures();
             O2SealLeaksMinigame.DisposeStaticTextures();
             ReactorMinesweeperMinigame.DisposeStaticTextures();
+            DoorRenderAtlas.DisposeStaticTextures();
             SharedTextureCache.DisposeAll();
 #endif
             Network.UnregisterReceivers();

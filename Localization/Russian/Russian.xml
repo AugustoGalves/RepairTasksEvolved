@@ -47,6 +47,9 @@
   <rte.mg.rx_minesweeper>Диагностика датчиков активной зоны</rte.mg.rx_minesweeper>
   <rte.mg.rx_pipe>Матрица охлаждения 7×7</rte.mg.rx_pipe>
 
+  <!-- 2.10 Doors & Hatches (1) -->
+  <rte.mg.door_weld>Сварка шва двери / люка</rte.mg.door_weld>
+
   <!-- ===================================================================== -->
   <!-- 3. ИНТЕРФЕЙС ЛОББИ И НАСТРОЙКИ МУЛЬТИПЛЕЕРА                           -->
   <!-- ===================================================================== -->
@@ -223,6 +226,24 @@
   <rte.ui.rx_pipe.state_open>РАЗОМКНУТ</rte.ui.rx_pipe.state_open>
   <rte.ui.rx_pipe.status>КОНТУР: {0} | СЕГМЕНТЫ: {1} | ХОДЫ: {2}</rte.ui.rx_pipe.status>
 
+  <!-- 4.10 Doors & Hatches: Сварка шва (DoorWeldBreachesMinigame) -->
+  <rte.ui.door_weld.rod_label>ДИСТАНЦИЯ ЭЛЕКТРОДА</rte.ui.door_weld.rod_label>
+  <rte.ui.door_weld.temp_label>ТЕМП.</rte.ui.door_weld.temp_label>
+  <rte.ui.door_weld.quality_bar>КАЧ. {0}%</rte.ui.door_weld.quality_bar>
+  <rte.ui.door_weld.fill_bar>ШОВ {0}%</rte.ui.door_weld.fill_bar>
+  <rte.ui.door_weld.hint_weld>ЗАЖМИТЕ ЛКМ И ВЕДИТЕ ШОВ</rte.ui.door_weld.hint_weld>
+  <rte.ui.door_weld.hint_good>РОВНЫЙ ШОВ — ТАК ДЕРЖАТЬ</rte.ui.door_weld.hint_good>
+  <rte.ui.door_weld.hint_slow>МЕДЛЕННЕЕ — СЛИШКОМ БЫСТРО</rte.ui.door_weld.hint_slow>
+  <rte.ui.door_weld.hint_faster>ПРОДОЛЖАЙТЕ ВЕСТИ</rte.ui.door_weld.hint_faster>
+  <rte.ui.door_weld.hint_pull_back>ДАЛЬШЕ ОТ СТАЛИ (КОЛЕСО ↓)</rte.ui.door_weld.hint_pull_back>
+  <rte.ui.door_weld.hint_push_in>БЛИЖЕ К СТАЛИ (КОЛЕСО ↑)</rte.ui.door_weld.hint_push_in>
+  <rte.ui.door_weld.hint_cool>ОТПУСТИТЕ! ПЕРЕГРЕВ!</rte.ui.door_weld.hint_cool>
+  <rte.ui.door_weld.hint_messy>НАПЛЫВ ШВА (НЕРОВНО)</rte.ui.door_weld.hint_messy>
+  <rte.ui.door_weld.status>ШОВ: {0}% | КАЧ.: {1}%</rte.ui.door_weld.status>
+  <rte.ui.door_weld.outcome_success>Сварка завершена</rte.ui.door_weld.outcome_success>
+  <rte.ui.door_weld.outcome_low_quality>Низкое качество шва</rte.ui.door_weld.outcome_low_quality>
+  <rte.ui.door_weld.outcome_warped>Полотно повело</rte.ui.door_weld.outcome_warped>
+
   <!-- 5. Баннеры результата (Overlay) -->
   <rte.ui.outcome.verified>РЕМОНТ ПОДТВЕРЖДЁН</rte.ui.outcome.verified>
   <rte.ui.outcome.fault>СБОЙ РЕМОНТА</rte.ui.outcome.fault>
@@ -282,6 +303,9 @@
   <rte.help.dist_terminals.steps>Зажми ЛКМ на каждом болте в указанном порядке до полной затяжки.|Держи курсор ровно, чтобы отвёртка не сорвалась.</rte.help.dist_terminals.steps>
   <rte.help.dist_terminals.note>{assistant}, верни мою счастливую отвёртку.</rte.help.dist_terminals.note>
 
+  <rte.help.door_weld.steps>Зажми ЛКМ и веди шов до 90% заполнения при среднем качестве >= 80%.|Колесом (или W/S) держи электрод в зелёной зоне и отпускай кнопку при перегреве, чтобы не повело полотно.</rte.help.door_weld.steps>
+  <rte.help.door_weld.note>Перегреешь полотно или оставишь слабый шов — дверь не выдержит давление.</rte.help.door_weld.note>
+
   <!-- 7. Внутриигровое меню настроек (ModSettingsMenu) -->
   <rte.menu.pause_btn>Repair Tasks Evolved</rte.menu.pause_btn>
   <rte.menu.open_btn>Меню RTE</rte.menu.open_btn>
@@ -312,6 +336,7 @@
   <rte.menu.cat.monitor>Монитор состояния</rte.menu.cat.monitor>
   <rte.menu.cat.distributor>Распред. коробка / Питание</rte.menu.cat.distributor>
   <rte.menu.cat.battery>Аккумулятор / Суперконденсатор</rte.menu.cat.battery>
+  <rte.menu.cat.door>Двери и Люки</rte.menu.cat.door>
   <rte.menu.btn.reset>Сбросить</rte.menu.btn.reset>
   <rte.menu.btn.reset_tip>Сбросить значения по умолчанию (или только локальный масштаб без прав админа).</rte.menu.btn.reset_tip>
   <rte.menu.btn.cancel>Закрыть</rte.menu.btn.cancel>

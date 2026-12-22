@@ -39,7 +39,8 @@ namespace RepairTasksEvolved.Client.UI
             EquipmentCategory.NavigationTerminal,
             EquipmentCategory.StatusMonitor,
             EquipmentCategory.PowerDistributor,
-            EquipmentCategory.Battery
+            EquipmentCategory.Battery,
+            EquipmentCategory.Door
         };
 
         private sealed class SliderBinding
@@ -855,6 +856,7 @@ namespace RepairTasksEvolved.Client.UI
                 EquipmentCategory.StatusMonitor => T("rte.menu.cat.monitor", "Status Monitor"),
                 EquipmentCategory.PowerDistributor => T("rte.menu.cat.distributor", "Junction Box / Power"),
                 EquipmentCategory.Battery => T("rte.menu.cat.battery", "Battery / Supercapacitor"),
+                EquipmentCategory.Door => T("rte.menu.cat.door", "Doors & Hatches"),
                 _ => category.ToString()
             };
         }

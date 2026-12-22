@@ -47,6 +47,9 @@
   <rte.mg.rx_minesweeper>Core Sensor Grid Diagnostics</rte.mg.rx_minesweeper>
   <rte.mg.rx_pipe>7×7 Coolant Pipe Matrix</rte.mg.rx_pipe>
 
+  <!-- 2.10 Doors & Hatches (1) -->
+  <rte.mg.door_weld>Door / Hatch Seam Welding</rte.mg.door_weld>
+
   <!-- ===================================================================== -->
   <!-- 3. LOBBY UI & MULTIPLAYER SETTINGS                                    -->
   <!-- ===================================================================== -->
@@ -223,6 +226,24 @@
   <rte.ui.rx_pipe.state_open>OPEN</rte.ui.rx_pipe.state_open>
   <rte.ui.rx_pipe.status>COOLANT: {0} | SEGMENTS: {1} | MOVES: {2}</rte.ui.rx_pipe.status>
 
+  <!-- 4.10 Doors & Hatches: Seam Welding (DoorWeldBreachesMinigame) -->
+  <rte.ui.door_weld.rod_label>ROD DISTANCE</rte.ui.door_weld.rod_label>
+  <rte.ui.door_weld.temp_label>TEMP.</rte.ui.door_weld.temp_label>
+  <rte.ui.door_weld.quality_bar>QUAL. {0}%</rte.ui.door_weld.quality_bar>
+  <rte.ui.door_weld.fill_bar>FILL {0}%</rte.ui.door_weld.fill_bar>
+  <rte.ui.door_weld.hint_weld>HOLD LEFT-CLICK &amp; WELD</rte.ui.door_weld.hint_weld>
+  <rte.ui.door_weld.hint_good>GOOD WELD — STEADY</rte.ui.door_weld.hint_good>
+  <rte.ui.door_weld.hint_slow>TOO FAST — SLOW DOWN</rte.ui.door_weld.hint_slow>
+  <rte.ui.door_weld.hint_faster>KEEP MOVING</rte.ui.door_weld.hint_faster>
+  <rte.ui.door_weld.hint_pull_back>PULL BACK (SCROLL ↓)</rte.ui.door_weld.hint_pull_back>
+  <rte.ui.door_weld.hint_push_in>MOVE CLOSER (SCROLL ↑)</rte.ui.door_weld.hint_push_in>
+  <rte.ui.door_weld.hint_cool>RELEASE TO COOL!</rte.ui.door_weld.hint_cool>
+  <rte.ui.door_weld.hint_messy>MESSY OVERLAP</rte.ui.door_weld.hint_messy>
+  <rte.ui.door_weld.status>SEAM: {0}% | QUAL: {1}%</rte.ui.door_weld.status>
+  <rte.ui.door_weld.outcome_success>Weld Complete</rte.ui.door_weld.outcome_success>
+  <rte.ui.door_weld.outcome_low_quality>Low Quality Weld</rte.ui.door_weld.outcome_low_quality>
+  <rte.ui.door_weld.outcome_warped>Plate Warped</rte.ui.door_weld.outcome_warped>
+
   <!-- 5. Outcome Banners (Overlay) -->
   <rte.ui.outcome.verified>REPAIR VERIFIED</rte.ui.outcome.verified>
   <rte.ui.outcome.fault>REPAIR FAULT</rte.ui.outcome.fault>
@@ -282,6 +303,9 @@
   <rte.help.dist_terminals.steps>Hold left-click on each bolt in the highlighted order until full torque.|Keep the cursor steady so the screwdriver does not slip.</rte.help.dist_terminals.steps>
   <rte.help.dist_terminals.note>{assistant}, give me back my lucky screwdriver.</rte.help.dist_terminals.note>
 
+  <rte.help.door_weld.steps>Hold LMB and weld along the crack to 90% Fill with at least 80% average Quality.|Use Scroll (or W/S) to keep the rod in the green zone and release to cool before the plate warps.</rte.help.door_weld.steps>
+  <rte.help.door_weld.note>Overheat the plate or leave a weak weld and that door will never hold hull pressure.</rte.help.door_weld.note>
+
   <!-- 7. In-Game Settings Menu (ModSettingsMenu) -->
   <rte.menu.pause_btn>Repair Tasks Evolved</rte.menu.pause_btn>
   <rte.menu.open_btn>RTE Menu</rte.menu.open_btn>
@@ -312,6 +336,7 @@
   <rte.menu.cat.monitor>Status Monitor</rte.menu.cat.monitor>
   <rte.menu.cat.distributor>Junction Box / Power</rte.menu.cat.distributor>
   <rte.menu.cat.battery>Battery / Supercapacitor</rte.menu.cat.battery>
+  <rte.menu.cat.door>Doors &amp; Hatches</rte.menu.cat.door>
   <rte.menu.btn.reset>Reset Defaults</rte.menu.btn.reset>
   <rte.menu.btn.reset_tip>Restores default values (or only local overlay scale if non-admin).</rte.menu.btn.reset_tip>
   <rte.menu.btn.cancel>Close</rte.menu.btn.cancel>

@@ -19,6 +19,7 @@ namespace RepairTasksEvolved.Core
         private static readonly string[] PumpTokens = { "pump", "ballast" };
         private static readonly string[] LargePumpTokens = { "largepump", "ballastpump", "ballast" };
         private static readonly string[] PowerDistributorTokens = { "junctionbox", "powerdistributor", "relaycomponent", "chargingdock" };
+        private static readonly string[] DoorTokens = { "door", "hatch", "ductblock" };
 
         public static EquipmentCategory Classify(Item? item)
         {
@@ -88,6 +89,12 @@ namespace RepairTasksEvolved.Core
             if (item.GetComponent<PowerTransfer>() != null || Matches(PowerDistributorTokens))
             {
                 return EquipmentCategory.PowerDistributor;
+            }
+
+            // 9. Doors & Hatches (todas as portas, escotilhas, escotilhas com botões e dutos reparáveis)
+            if (item.GetComponent<Door>() != null || Matches(DoorTokens))
+            {
+                return EquipmentCategory.Door;
             }
 
             return EquipmentCategory.Unsupported;

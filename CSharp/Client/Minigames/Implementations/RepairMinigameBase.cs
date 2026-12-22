@@ -45,17 +45,15 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             : 0f;
         public virtual RepairSessionOutcome? OverlayFeedbackOutcome => _transitionOutcome;
         public virtual float OverlayFeedbackProgress => TransitionProgress;
+        public string? OutcomeBannerText { get; protected set; }
         protected bool IsEndingTransition => _transitionOutcome.HasValue;
 
         public virtual bool ShouldHideDefaultCursor(Rectangle canvasRect, Vector2 mousePos) => false;
 
         public virtual bool ShouldCloseOnRightClick(Rectangle windowRect, Rectangle canvasRect, Vector2 mousePos) => true;
 
-        protected static string T(string key, string fallback)
-        {
-            LocalizedString loc = TextManager.Get(key);
-            return loc.Loaded ? loc.Value : fallback;
-        }
+        protected static string T(string key, string fallback) =>
+            CrewNoteResolver.GetLocalized(key, fallback);
 
         protected static string Tf(string key, string fallback, params object[] args)
         {
@@ -150,6 +148,7 @@ namespace RepairTasksEvolved.Client.Minigames.Implementations
             _transitionOutcome = null;
             _transitionTimer = 0f;
             _transitionDuration = 0f;
+            OutcomeBannerText = null;
             OnInitialize();
         }
 
